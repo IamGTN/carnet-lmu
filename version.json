@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "nouveau": "",
+  "version": "1.0.1",
+  "nouveau": "Toutes tes courses se chargent, quel que soit le pseudo choisi au départ.",
   "fichiers": [
     {
       "chemin": "Accessibility.dll",
@@ -9,17 +9,17 @@
     },
     {
       "chemin": "Carnet LMU.deps.json",
-      "sha256": "35aa41345b8a49f621a92dda67a268119e56843eb547fb4f1ee870b1e757c5ab",
+      "sha256": "3a23c864da1f6ee5a336f2a2571fa0b837052c26fa9f827dfd55318c4a3fa76e",
       "taille": 37812
     },
     {
       "chemin": "Carnet LMU.dll",
-      "sha256": "f2b8de90b37095f426585863a25fdb5ee7d1105894348ec8c7a9fde40138daba",
+      "sha256": "f82f9b9002213e8bb71ed4c80c48513ab4427a61fefc28bcbde3b92cfd464890",
       "taille": 31744
     },
     {
       "chemin": "Carnet LMU.exe",
-      "sha256": "e5f896c571a85efeba14d7e38b04c6b5716dda461f1ab20947b98fe8fc28ab54",
+      "sha256": "ee69e560e7d03362c01a6dd1dd155e75c555a24acfc434de976feb4ddd1ff5c2",
       "taille": 161280
     },
     {
@@ -29,8 +29,8 @@
     },
     {
       "chemin": "Carnet.Core.dll",
-      "sha256": "642eed66bea802aee6c1b0a1793531d65a5b60643d8cd1e494207a64f995c2cc",
-      "taille": 301568
+      "sha256": "7b30a6844d4ddba848f24c5354971c661a957bccc04eb03ef3cf8293d456b718",
+      "taille": 309248
     },
     {
       "chemin": "clretwrc.dll",
@@ -2004,8 +2004,8 @@
     },
     {
       "chemin": "web\\js\\affichage.js",
-      "sha256": "fe64cf2dfe3ee06ab2916fc7e5d75e10bc5d8ddd080f1aefe64adcec78167f51",
-      "taille": 7986
+      "sha256": "bc26bbfff2d4ddf922f8fda4607ef0ca80b69e4e1b5a783d13d6852bee82cf1a",
+      "taille": 8075
     },
     {
       "chemin": "web\\js\\affiche.js",
@@ -2024,8 +2024,8 @@
     },
     {
       "chemin": "web\\js\\app.js",
-      "sha256": "2c6e0ac9c306e6d15f5d0f8a794dae40892a22e76792c6b3fb8216424b8df665",
-      "taille": 8506
+      "sha256": "7708a469191a80b03bf38676f1bbddcdd5d9bc589d5775fa0a2c1152577bd55a",
+      "taille": 8574
     },
     {
       "chemin": "web\\js\\atelier.js",
@@ -2104,8 +2104,8 @@
     },
     {
       "chemin": "web\\js\\charger.js",
-      "sha256": "a7bdccb942631cf9e664bbf16734ca06680bcb0259b972041aad7fe59fddaa2c",
-      "taille": 4474
+      "sha256": "462817703c3d561e9a7f1292eadb2187cdc98798917a7fdcf142604f349514f3",
+      "taille": 5050
     },
     {
       "chemin": "web\\js\\chiffres-calculs.js",
@@ -2419,8 +2419,8 @@
     },
     {
       "chemin": "web\\js\\seance.js",
-      "sha256": "714e0f5d4bc759153532e7931ba1354c579fc7f8ee8bdbb443cbcc27a1eb0165",
-      "taille": 15802
+      "sha256": "6d1bf8b36670e00730107cc9fe39c0c1a61cffd76c1936a7843189a0672ac0db",
+      "taille": 16225
     },
     {
       "chemin": "web\\js\\setups-calculs.js",

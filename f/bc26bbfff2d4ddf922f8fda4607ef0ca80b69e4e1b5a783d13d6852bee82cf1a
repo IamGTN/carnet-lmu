@@ -1,0 +1,45 @@
+import * as D from './donnees.js';
+import { h, $, $$, brut, annoncer } from './ui.js';
+import { teinter } from './couleurs.js';
+import { EQUIPE, NOM_PILOTE, SIGLE } from './identite.js';
+const ONGLETS = [['circuits', 'Circuits'], ['sessions', 'Sessions'], ['calendrier', 'Calendrier'], ['strategie', 'Stratégie'], ['equipiers', 'Coéquipiers'], ['garage', 'Garage'], ['setups', 'Setups'], ['donnees', 'Données'], ['casques', 'Casques'], ['trophees', 'Trophées'], ['bilan', 'Bilan'], ['nouveautes', 'Nouveautés']];
+const COULEURS = [['Bleu', '#16267a', '#5f83ff'], ['Turquoise', '#0f4f5e', '#5fe0e8'], ['Vert', '#0f4a38', '#6be3a4'], ['Or', '#5c4512', '#f4c04e'], ['Orange', '#6e3512', '#ff9d45'], ['Rouge', '#6b1020', '#ff6a72'], ['Rose', '#6b1f52', '#ff8bc8'], ['Violet', '#3f1d78', '#b18bff'], ['Gris', '#2b3142', '#c3cbdf']];
+const TAILLES = [[.9, 'Petit'], [1, 'Normal'], [1.12, 'Grand'], [1.25, 'Très grand']];
+const R = () => D.etat.carnet.reglages ??= {};
+export function appliquer() {
+  $('.marque').innerHTML = h`<b>${SIGLE}</b><span>${NOM_PILOTE}<small>${EQUIPE}</small></span>`;
+  $$('#barre [data-nav]').forEach(a => a.style.display = D.onglet(a.dataset.nav) ? '' : 'none');
+  document.documentElement.style.setProperty('--taille', R().taille ?? 1); teinter(document.documentElement.dataset.circuit || null, true);
+}
+const garder = () => { appliquer(); D.enregistrer(); };
+const couleurs = () => { const c = R().couleurs, libre = c && !COULEURS.some(x => x[2] === c.lisere && x[1] === c.brume); return h`<div class="a-couleurs" role="group" aria-label="Couleurs"><button type="button" data-teinte="" aria-pressed="${!c}"><i class="a-circuit"></i>Selon le circuit</button>${COULEURS.map(([n, b, l]) => h`<button type="button" data-teinte="${b},${l}" aria-pressed="${c?.lisere === l && c?.brume === b}"><i style="--a:${l};--b:${b}"></i>${n}</button>`)}<span class="a-libre ${libre ? 'choisie' : ''}"><label>Lumière<input type="color" name="lisere" value="${c?.lisere ?? '#5f83ff'}"></label><label>Fond<input type="color" name="brume" value="${c?.brume ?? '#16267a'}"></label></span></div>`; };
+const onglets = () => h`<div class="a-onglets" role="group" aria-label="Onglets">${ONGLETS.map(([i, n]) => h`<label><input type="checkbox" data-onglet="${i}" ${D.onglet(i) ? brut('checked') : ''}><span>${n}</span></label>`)}</div>`;
+const champs = (i = {}) => h`<div class="a-champs"><label class="champ"><span>Prénom</span><input name="prenom" required maxlength="20" value="${i.prenom}" autocomplete="off"></label><label class="champ"><span>Nom affiché en haut</span><input name="nom" maxlength="28" value="${i.nom}" placeholder="A. Dupont" autocomplete="off"></label><label class="champ court"><span>Numéro</span><input name="numero" maxlength="3" inputmode="numeric" pattern="[0-9]{0,3}" value="${i.numero}" autocomplete="off"></label><label class="champ"><span>Équipe</span><input name="equipe" maxlength="28" value="${i.equipe}" autocomplete="off"></label></div>
+  <fieldset class="a-jeu"><legend>Pseudo dans le jeu</legend><div class="a-noms"></div><input name="autre" maxlength="60" placeholder="Autre pseudo" aria-label="Autre pseudo" autocomplete="off"></fieldset>`;
+async function proposer(f, gardes = []) {
+  const lus = await D.api('GET', 'jeu/pilotes').catch(() => []), surs = lus.filter(v => v.sur), vus = surs.length ? surs : lus.filter(v => v.seances >= lus[0].seances / 4), z = $('.a-noms', f); if (!z) return; if (!gardes.length && vus[0]) gardes = surs.length ? surs.map(v => v.nom) : [vus[0].nom]; const l = [...new Set([...gardes, ...vus.map(v => v.nom)])];
+  z.innerHTML = h`${l.map(n => { const v = vus.find(x => x.nom === n); return h`<label><input type="checkbox" name="jeu" value="${n}" ${gardes.includes(n) ? brut('checked') : ''}><span>${n}${v ? h`<small>${v.seances} séance${v.seances > 1 ? 's' : ''}</small>` : ''}</span></label>`; })}`;
+}
+const lireIdentite = f => { const v = new FormData(f), t = k => (v.get(k) ?? '').trim(); return { prenom: t('prenom'), nom: t('nom') || t('prenom'), numero: t('numero'), equipe: t('equipe'), jeu: [...new Set([...v.getAll('jeu'), t('autre')].filter(Boolean))] }; };
+function ecouter(z) {
+  const refaire = () => { const l = $('.a-libre', z), c = R().couleurs; $$('[data-teinte]', z).forEach(b => b.setAttribute('aria-pressed', b.dataset.teinte === (c ? `${c.brume},${c.lisere}` : ''))); l.classList.toggle('choisie', !!c && !$('[data-teinte][aria-pressed=true]', z)); if (c) { $('[name=lisere]', l).value = c.lisere; $('[name=brume]', l).value = c.brume; } };
+  z.addEventListener('click', e => { const b = e.target.closest('[data-teinte],[data-taille]'); if (!b) return; if (b.dataset.taille) { R().taille = +b.dataset.taille; $$('[data-taille]', z).forEach(x => x.setAttribute('aria-pressed', x === b)); } else { const [brume, lisere] = b.dataset.teinte.split(','); if (lisere) R().couleurs = { brume, lisere }; else delete R().couleurs; refaire(); } garder(); });
+  z.addEventListener('input', e => { const x = e.target; if (x.type !== 'color') return; e.stopPropagation(); R().couleurs = { brume: $('[name=brume]', z).value, lisere: $('[name=lisere]', z).value }; refaire(); garder(); });
+  z.addEventListener('change', e => { const x = e.target; if (x.type === 'color') return e.stopPropagation(); if (!x.dataset.onglet && !['film', 'auto'].includes(x.name)) return; e.stopPropagation(); if (x.name === 'film') R().sansFilm = !x.checked; else if (x.name === 'auto') R().sansAuto = !x.checked; else { const s = new Set(R().sansOnglets); x.checked ? s.delete(x.dataset.onglet) : s.add(x.dataset.onglet); R().sansOnglets = [...s]; } garder(); });
+}
+export const reglerAffichage = () => h`<section class="affichage"><form class="a-identite"><h2>Le pilote</h2>${champs(R().identite)}<button class="principal">Enregistrer</button></form>
+  <h2>Couleurs</h2>${couleurs()}<h2>Onglets</h2>${onglets()}
+  <h2>Taille du texte</h2><div class="a-tailles" role="group" aria-label="Taille du texte">${TAILLES.map(([t, n]) => h`<button type="button" data-taille="${t}" aria-pressed="${(R().taille ?? 1) === t}">${n}</button>`)}</div>
+  <h2>Automatique</h2><div class="a-onglets"><label><input type="checkbox" name="auto" ${R().sansAuto ? '' : brut('checked')}><span>Ajout des séances du jeu</span></label><label><input type="checkbox" name="film" ${R().sansFilm ? '' : brut('checked')}><span>Cinématique au lancement</span></label></div></section>`;
+export function brancherAffichage(page) {
+  const z = $('.affichage', page), f = $('form', z); ecouter(z); proposer(f, R().identite?.jeu);
+  f.addEventListener('submit', async e => { e.preventDefault(); const i = lireIdentite(f); if (!i.prenom) return; R().identite = i; await D.enregistrer(); location.reload(); });
+}
+export function bienvenue() {
+  const f = document.createElement('form'), i = R().identite ?? {}; let n = 0; f.className = 'bienvenue affichage';
+  f.innerHTML = h`<div class="a-etape"><h1>Ton carnet de pilote</h1>${champs(i)}</div><div class="a-etape" hidden><h1>Tes couleurs</h1>${couleurs()}</div><div class="a-etape" hidden><h1>Tes onglets</h1>${onglets()}</div><footer><button type="button" class="a-retour" hidden>Retour</button><span class="a-points">${[0, 1, 2].map(() => h`<i></i>`)}</span><button class="principal">Continuer</button></footer>`;
+  document.body.append(f); document.body.classList.remove('ouvre'); document.body.classList.add('accueille'); ecouter(f); proposer(f, i.jeu);
+  const aller = k => { n = k; $$('.a-etape', f).forEach((e, j) => e.hidden = j !== n); $$('.a-points i', f).forEach((e, j) => e.classList.toggle('la', j === n)); $('.a-retour', f).hidden = !n; $('.principal', f).textContent = n === 2 ? 'Démarrer' : 'Continuer'; if (!n) $('[name=prenom]', f).focus(); }; aller(0);
+  $('.a-retour', f).onclick = () => aller(n - 1);
+  f.onsubmit = async e => { e.preventDefault(); if (n < 2) return aller(n + 1); R().identite = lireIdentite(f); try { await D.enregistrer(); sessionStorage.removeItem('ouverture'); location.hash = ''; location.reload(); } catch (x) { annoncer(x.message, true); } };
+}
