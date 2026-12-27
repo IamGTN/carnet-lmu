@@ -1,0 +1,39 @@
+import { PILOTE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { h, $, brut } from './ui.js';
+export const CLES = ['dr', 'sr'];
+export const suivi = cle => C.suiviRang(D.sessions(), D.etat.carnet.rangs, cle);
+export const texte = r => !r?.valeur ? C.VIDE : r.points == null ? r.valeur : `${r.valeur} ${r.points}/10`;
+export const apres = (s, cle) => suivi(cle).find(r => r.id === s.id) ?? null;
+export const texteApres = (s, cle) => { const r = apres(s, cle); return r ? texte(r) : s[cle] ?? null; };
+const fleches = r => r?.fleches != null ? h`<i class="${r.fleches > 0 ? 'plus' : r.fleches < 0 ? 'moins' : ''}">${C.texteFleches(r.fleches)}</i>` : r?.sens ? h`<i class="${r.sens === 'hausse' ? 'plus' : 'moins'}">${r.sens === 'hausse' ? '▲ en hausse' : '▼ en baisse'}</i>` : '';
+export function afficheRang(cle, r) {
+  return h`<div class="rang-${r?.valeur?.[0] ?? 'x'}"><span>${cle.toUpperCase()}</span><p><b title="${C.GRADES.includes(r?.valeur) ? C.nomGrade(r.valeur) : ''}">${r?.valeur ?? C.VIDE}</b>${r?.points != null ? h`<em>${r.points}/10</em>` : ''}${fleches(r)}</p>${r?.points != null ? h`<div class="jauge" role="img" aria-label="${r.points} sur 10">${Array.from({ length: 10 }, (_, i) => h`<u class="${i < r.points ? 'plein' : ''}"></u>`)}</div>` : ''}</div>`;
+}
+export const carteRangs = () => h`<div class="carte rangs">${CLES.map(c => afficheRang(c, suivi(c).at(-1)))}<button data-action="rangs" aria-label="Modifier mon DR et mon SR">Modifier</button></div>`;
+const NOMS = { '-3': 'perdu 3 flèches', '-2': 'perdu 2 flèches', '-1': 'perdu 1 flèche', 0: 'rien gagné, rien perdu', 1: 'gagné 1 flèche', 2: 'gagné 2 flèches', 3: 'gagné 3 flèches' };
+export const champFleches = (cle, v) => h`<div class="fleches l3 c" data-fleches="${cle}"><b>${cle.toUpperCase()}</b><div role="radiogroup" aria-label="Flèches de ${cle.toUpperCase()}">${[-3, -2, -1, 0, 1, 2, 3].map(n => h`<label class="${n > 0 ? 'plus' : n < 0 ? 'moins' : ''}" title="${NOMS[n]}"><input type="radio" name="${cle}Fleches" value="${n}" aria-label="${NOMS[n]}" ${n === v ? brut('checked') : ''}><span>${C.texteFleches(n)}</span></label>`)}</div><output></output></div>`;
+export function apercu(s, cle) {
+  const l = C.suiviRang([...D.sessions().filter(x => x.id !== s.id), { ...s, creeLe: s.creeLe ?? new Date().toISOString() }], D.etat.carnet.rangs, cle), i = l.findIndex(r => r.id === s.id);
+  if (s[cle + 'Fleches'] == null) return s[cle] ? `${s[cle]} après la course` : i < 0 && l.length ? texte(l.at(-1)) : '';
+  if (i < 0) return D.etat.carnet.rangs?.some(r => r[cle]) ? 'Course d\'avant ton dernier réglage : ton rang ne bouge pas' : 'Règle d\'abord ton rang sur l\'accueil';
+  return i > 0 ? `${texte(l[i - 1])} → ${texte(l[i])}` : texte(l[i]);
+}
+export function annonce(s) {
+  return CLES.map(cle => { const l = suivi(cle), i = l.findIndex(r => r.id === s.id), r = l[i], a = l[i - 1]; if (!r?.fleches || !a || r.points == null) return ''; const de = C.GRADES.indexOf(a.valeur), vers = C.GRADES.indexOf(r.valeur); return vers > de ? `${cle.toUpperCase()} : tu passes ${texte(r)} !` : vers < de ? `${cle.toUpperCase()} : ${PILOTE} redescend à ${texte(r)}` : `${cle.toUpperCase()} ${texte(r)}`; }).filter(Boolean).join('  ·  ');
+}
+export function modifierRangs(fini) {
+  const d = $('#confirme');
+  const un = cle => { const r = suivi(cle).at(-1); return h`<fieldset><legend>${cle.toUpperCase()}</legend><select name="${cle}" aria-label="Grade ${cle.toUpperCase()}"><option value="">-</option>${C.GRADES.map(g => h`<option value="${g}" ${g === r?.valeur ? brut('selected') : ''}>${g} · ${C.nomGrade(g)}</option>`)}</select><select name="${cle}Points" aria-label="Points ${cle.toUpperCase()}">${Array.from({ length: 11 }, (_, i) => h`<option value="${i}" ${i === (r?.points ?? 0) ? brut('selected') : ''}>${i}/10</option>`)}</select></fieldset>`; };
+  d.innerHTML = h`<form method="dialog" class="mes-rangs"><h2>Mon DR et mon SR aujourd'hui</h2><p>Recopie ceux du jeu. Ensuite, les flèches de tes courses font avancer le compte.</p>${CLES.map(un)}<footer><button value="non" formnovalidate>Annuler</button><button value="oui" class="principal">Enregistrer</button></footer></form>`;
+  d.onclick = d.onclose = null; const f = $('form', d);
+  f.onsubmit = e => {
+    if (e.submitter?.value !== 'oui') return;
+    const r = { date: C.aujourdhui(), le: new Date().toISOString() };
+    for (const c of CLES) { const g = f.elements[c].value, x = g ? C.avancerRang(g, +f.elements[c + 'Points'].value, 0) : null; r[c] = x?.valeur ?? null; r[c + 'Points'] = x?.points ?? null; }
+    if (!r.dr && !r.sr) return;
+    (D.etat.carnet.rangs ??= []).push(r); D.enregistrer(); fini();
+  };
+  d.showModal();
+}

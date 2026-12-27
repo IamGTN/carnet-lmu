@@ -1,0 +1,13 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+export const circuitDuMoment = () => C.aVenir(D.prevues())[0]?.circuit ?? C.trier(D.sessions())[0]?.circuit ?? null;
+export function teinter(c, force = false) {
+  const a = D.teintes(c), r = document.documentElement; if (!force && r.dataset.circuit === (c ?? '')) return;
+  r.dataset.circuit = c ?? ''; r.style.setProperty('--brume', a.brume); r.style.setProperty('--lisere', a.lisere);
+}
+export function circuitDePage(vue, id) {
+  if (vue === '') return circuitDuMoment();
+  if (vue === 'circuits' && id) return id;
+  if (['sessions', 'affiche', 'analyse', 'trophees'].includes(vue) && id) return D.session(id)?.circuit;
+  return document.documentElement.dataset.circuit === undefined ? circuitDuMoment() : undefined;
+}

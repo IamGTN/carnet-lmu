@@ -1,0 +1,56 @@
+import * as M from './mesures.js';
+import * as X from './calculs-course.js';
+export const FROLEMENT = 50, FORT = 500;
+const GOMME = 12;
+const MOTIFS = [[/nerg|能量/i, 'énergie dépassée'], [/speeding in pit/i, 'vitesse dans les stands'], [/exiting pits/i, 'sortie des stands au feu rouge'], [/track limits/i, 'limites de piste'], [/erratic/i, 'conduite dangereuse'], [/illegal pass/i, 'dépassement interdit'], [/jumped/i, 'départ anticipé'], [/out of position/i, 'mauvaise position au départ'], [/pitlane/i, 'faute dans les stands'], [/too slow/i, 'trop lent'], [/speeding/i, 'vitesse excessive']];
+export const motif = t => MOTIFS.find(([r]) => r.test(t ?? ''))?.[1] ?? (t || null);
+export const sanction = x => ({ Disqualify: 'Disqualification', 'Drive Thru': 'Passage par les stands', 'Stop/Go': `Arrêt${x.secondes ? ` de ${x.secondes} s` : ''} aux stands`, Time: x.secondes ? `${x.secondes} s de pénalité` : 'Pénalité de temps' })[x.nature] ?? x.nature;
+export const cause = c => ({ Engine: 'moteur', Suspension: 'suspension', Fuel: 'panne d\'essence', Accident: 'accident' })[c] ?? null;
+export const gomme = g => ({ Soft: 'tendres', Medium: 'medium', Hard: 'durs', Wet: 'pluie' })[g] ?? null;
+export function contacts(l) {
+  const r = []; let dernier = null;
+  for (const c of [...l].filter(x => x.t != null && x.force >= FROLEMENT).sort((a, b) => a.t - b.t)) {
+    if (dernier && c.t - dernier.fin < 3) { dernier.fin = c.t; dernier.force = Math.max(dernier.force, c.force); if (c.avec && !dernier.avec.includes(c.avec)) dernier.avec.push(c.avec); }
+    else r.push(dernier = { t: c.t, fin: c.t, force: c.force, qui: c.qui, avec: c.avec ? [c.avec] : [] });
+  }
+  return r;
+}
+export function film(r) {
+  const v = r.voitures.find(x => x.moi), f = r.film, T = v.tours, course = r.nature === 'R'; if (!T.length) return null;
+  const debut = T[0][M.T0], bout = T.at(-1)[M.T0], tourA = t => (T.findLast(x => x[M.T0] <= t) ?? T[0])[M.N], moi = qui => v.relais.some(q => q.moi && q.nom === qui);
+  const suivi = !!f?.suivi && f.de < bout, partiel = suivi && f.de > debut + 60 ? tourA(f.de) : null;
+  const heure = t => { const q = f.reprises?.findLast(x => x.t < t), d = new Date(Date.parse((q ?? f).depart.replace(' ', 'T')) + Math.round(t) * 1000); return `${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`; };
+  const evts = suivi ? [
+    ...contacts(f.contacts).map(c => ({ k: 'contact', n: tourA(c.t), h: heure(c.t), avec: c.avec, fort: c.force >= FORT, moi: moi(c.qui) })),
+    ...f.avertissements.map(a => ({ k: 'avert', n: tourA(a.t), h: heure(a.t), moi: moi(a.qui) })),
+    ...f.sanctions.map(p => ({ k: 'sanction', n: tourA(p.t), h: heure(p.t), quoi: sanction(p), motif: motif(p.motif), moi: moi(p.qui) })),
+  ] : [];
+  if (!course) return { suivi, partiel, evts };
+  const change = n => v.relais.find((q, i) => i && q.de === n + 1);
+  for (const a of X.arrets(v)) { const i = T.findIndex(t => t[M.N] === a.tour), b = T[i + 1], releve = change(a.tour); evts.push({ k: 'arret', n: a.tour, passage: a.plein === false && !a.roues && !releve && b?.[GOMME] === T[i][GOMME], pneus: gomme(b?.[GOMME]), change: !!b && b[GOMME] !== T[i][GOMME], roues: a.roues, avant: a.avant, apres: a.apres, perte: a.perte }); }
+  const places = M.places(v, r.voitures), noms = x => { if (x.inconnue) return [x.nom]; const l = [...new Set(x.relais.map(q => q.nom))].filter(n => n !== 'A Driver'); return l.length ? l : [x.nom]; };
+  const relais = v.relais.filter(q => q.nom !== 'A Driver').map(q => { const c = suivi ? f.changements.find(y => y.a === q.nom && tourA(y.t) === q.de - 1) : null; return { de: Math.max(q.de, T[0][M.N]), a: Math.min(q.a, T.at(-1)[M.N]), nom: q.nom, moi: q.moi, h: c ? heure(c.t) : null }; });
+  return {
+    suivi, partiel, evts: evts.sort((a, b) => a.n - b.n), places, depart: v.grille || null, arrivee: v.place || null, meilleure: places.length ? Math.min(...places.map(p => p[1])) : null,
+    statut: v.statut, cause: v.cause, relais: relais.length > 1 ? relais : [], tours: T.length,
+    classement: r.voitures.filter(x => x.tours.length).map(x => ({ place: x.place, noms: noms(x), equipe: x.equipe, auto: x.modele, tours: x.tours.length, meilleur: x.tours.reduce((m, t) => t[M.VALIDE] && t[M.MS] > 0 && (!m || t[M.MS] < m) ? t[M.MS] : m, null), statut: x.statut, cause: x.cause, moi: !!x.moi })),
+  };
+}
+export const compte = (f, k) => f.suivi ? { n: f.evts.filter(e => e.k === k).length, moi: f.evts.filter(e => e.k === k && e.moi).length } : null;
+export function pilote(f, e) {
+  const l = f.relais ?? []; if (l.length < 2) return null; const q = l.find(r => e.n >= r.de && e.n <= r.a) ?? l.at(-1); if (e.moi == null || !!q.moi === e.moi) return q;
+  return l.filter(r => !!r.moi === e.moi).sort((a, b) => Math.min(Math.abs(a.de - e.n), Math.abs(a.a - e.n)) - Math.min(Math.abs(b.de - e.n), Math.abs(b.a - e.n)))[0] ?? q;
+}
+export function parPilote(f, k) {
+  if (!(f.relais?.length > 1)) return null; const m = new Map(f.relais.map(r => [r.nom, { nom: r.nom, moi: !!r.moi, n: 0 }]));
+  for (const e of f.evts) if (e.k === k) m.get(pilote(f, e).nom).n++; return [...m.values()];
+}
+export function auTour(f, n, nommer = null) {
+  const l = f.evts.filter(e => e.n === n).map(e => ({ k: e.k, texte: {
+    contact: () => `${e.fort ? 'Gros contact' : 'Contact'} ${e.avec.length ? 'avec ' + e.avec.join(' et ') : 'avec le décor'}`,
+    avert: () => 'Avertissement, limites de piste',
+    sanction: () => `${e.quoi}${e.motif ? ` : ${e.motif}` : ''}`,
+    arret: () => e.passage ? 'Passage par les stands' : `Arrêt${e.roues === 4 ? ', 4 pneus neufs' : e.roues ? `, ${e.roues} pneu${e.roues > 1 ? 'x' : ''} neuf${e.roues > 1 ? 's' : ''}` : e.roues === 0 ? ', mêmes pneus' : ''}${e.pneus && (e.change || e.roues) ? ` (${e.pneus})` : ''}${e.apres != null && e.avant != null ? `, énergie ${e.avant} → ${e.apres} %` : ''}`,
+  }[e.k]() + (nommer && pilote(f, e) ? ` · ${nommer(pilote(f, e).nom, pilote(f, e).moi)}` : '') }));
+  return l.filter((x, i) => l.findIndex(y => y.texte === x.texte) === i).map(x => { const k = l.filter(y => y.texte === x.texte).length; return k > 1 ? { ...x, texte: `${x.texte}, ${k} fois` } : x; });
+}

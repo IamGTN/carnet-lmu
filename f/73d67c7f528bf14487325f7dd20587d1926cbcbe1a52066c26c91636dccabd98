@@ -1,0 +1,58 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { h, $, $$, drapeau, maquette, traceSvg, resultat, annoncer, confirmer } from './ui.js';
+const MOI = D.nomPilote('moi'), BLEU = '#2f7bff', s_ = n => n > 1 ? 's' : '', virgule = ms => (ms / 1000).toFixed(3).replace('.', ',');
+const TEINTES = ['#e8394a', '#f4b400', '#12b886', '#8b5cff', '#ff7a1a', '#22b8e6', '#e64ba4', '#9bd03c', '#f2f4fb', '#3a4157'];
+export const couleurDe = e => e.couleur ?? TEINTES[Math.max(0, D.etat.carnet.equipiers.indexOf(e)) % 8];
+const nomEpreuve = g => g.sessions.find(s => s.nom)?.nom.replace(/\s*\b20\d\d\b/, '') ?? 'Sans nom';
+const resume = g => `${g.courses} course${s_(g.courses)}${g.victoires ? ` · ${g.victoires} victoire${s_(g.victoires)}` : g.meilleure ? ` · au mieux ${C.position(g.meilleure)}` : ''}`;
+const bref = b => b.courses ? `${b.courses} course${s_(b.courses)}${b.victoires ? `, ${b.victoires} victoire${s_(b.victoires)}` : ''}` : 'Pas encore de course';
+const pour = x => x.toFixed(2).replace('.', ',');
+let gerer = false;
+export function equipiers(page, id, params = new URLSearchParams()) {
+  const vus = D.etat.carnet.equipiers.filter(e => !e.supprime).map(e => ({ e, b: C.avecEquipier(D.sessions(), e.id) })).sort((a, b) => !!a.e.parti - !!b.e.parti || b.b.courses - a.b.courses || (b.b.mesTours.total ?? 0) - (a.b.mesTours.total ?? 0) || a.e.nom.localeCompare(b.e.nom, 'fr'));
+  const ici = vus.filter(t => !t.e.parti), partis = vus.filter(t => t.e.parti), x = vus.find(t => t.e.id === id) ?? ici[0] ?? partis[0] ?? null, refaire = (i = x?.e.id) => equipiers(page, i, params);
+  const carte = t => gerer
+    ? h`<div class="e-carte gere" data-id="${t.e.id}" style="--c:${couleurDe(t.e)}"><input value="${t.e.nom}" maxlength="40" aria-label="Nom du coéquipier"><div class="e-teintes" role="group" aria-label="Couleur du pilote">${TEINTES.map(c => h`<button data-teinte="${c}" style="--c:${c}" aria-label="Couleur ${c}" aria-pressed="${c === couleurDe(t.e)}"></button>`)}</div>
+        <div class="e-gestes"><button data-e="${t.e.parti ? 'remettre' : 'retirer'}">${t.e.parti ? 'Remettre dans l\'équipe' : 'Retirer de l\'équipe'}</button><button data-e="supprimer" class="danger">Supprimer</button></div></div>`
+    : h`<a class="e-carte carte-pilote ${t === x ? 'actif' : ''}" href="#/equipiers/${t.e.id}" style="--c:${couleurDe(t.e)}" ${t === x ? h`aria-current="true"` : ''}><b>${t.e.nom}</b><small>${bref(t.b)}</small></a>`;
+  page.innerHTML = h`<section class="contenu e-page"><header class="tete ligne-tete"><h1>Coéquipiers</h1>${vus.length || gerer ? h`<button data-e="gerer" aria-pressed="${gerer}">${gerer ? 'Terminé' : 'Gérer l\'équipe'}</button>` : ''}</header>
+    <div class="e-equipe">${ici.map(carte)}${gerer || !vus.length ? h`<form class="e-carte e-ajout"><input name="nom" required maxlength="40" placeholder="Nouveau coéquipier" aria-label="Nom du nouveau coéquipier"><button>Ajouter</button></form>` : ''}</div>
+    ${partis.length ? h`<div class="e-passes"><h2 class="e-anciens">Anciens coéquipiers</h2><div class="e-equipe petits">${partis.map(carte)}</div></div>` : ''}
+    ${x && !gerer ? fiche(x, params) : ''}</section>`;
+  const racine = page.firstElementChild, de = el => D.equipier(el.closest('[data-id]')?.dataset.id);
+  racine.onchange = e => { const q = e.target.closest('.gere') && de(e.target); if (!q || e.target.tagName !== 'INPUT') return; const n = e.target.value.trim(); if (n) { q.nom = n; D.enregistrer(); } else e.target.value = q.nom; };
+  racine.onsubmit = e => { e.preventDefault(); const n = new FormData(e.target).get('nom').trim(); if (!n) return; const q = D.ajouterEquipier(n); annoncer(`${q.nom} est dans l'équipe.`); refaire(q.id); };
+  racine.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.teinte) { const q = de(b); q.couleur = b.dataset.teinte; D.enregistrer(); b.closest('.e-carte').style.setProperty('--c', q.couleur); $$('[data-teinte]', b.parentElement).forEach(z => z.setAttribute('aria-pressed', z === b)); return; }
+    if (b.dataset.e === 'gerer') { gerer = !gerer; return refaire(); }
+    if (b.dataset.e === 'retirer') { const q = de(b); q.parti = true; D.enregistrer(); annoncer(`${q.nom} passe dans les anciens coéquipiers.`); refaire(); }
+    if (b.dataset.e === 'remettre') { const q = de(b); delete q.parti; D.enregistrer(); annoncer(`${q.nom} est de retour dans l'équipe.`); refaire(); }
+    if (b.dataset.e === 'supprimer') {
+      const q = de(b), n = C.avecEquipier(D.sessions(), q.id).courses; if (!await confirmer(`Supprimer ${q.nom} ?`, n ? `Plus rien ne s'affichera sur cette page. Les ${n > 1 ? `${n} courses faites` : 'tours de la course faite'} ensemble restent dans le carnet, avec son nom.` : 'Aucune course faite ensemble : rien d\'autre ne change.', 'Supprimer')) return;
+      D.supprimerEquipier(q.id); annoncer(`${q.nom} est supprimé de l'équipe.`); refaire(null);
+    }
+  };
+}
+function course(s, e) {
+  const R = C.relaisDe(s, D.etat.carnet.equipiers), l = [{ id: 'moi', tours: s.tours, chrono: s.meilleur }, ...[...s.equipiers].sort((a, b) => (b.id === e.id) - (a.id === e.id))], max = Math.max(1, ...l.map(p => p.tours ?? 0)), chronos = l.map(p => p.chrono).filter(x => x > 0), mieux = chronos.length > 1 ? Math.min(...chronos) : null;
+  return h`<a href="#/sessions/${s.id}"><header>${drapeau(D.circuit(s.circuit).pays)}<span class="e-nom"><b>${s.nom || D.circuit(s.circuit).nom}</b><small>${C.dateCourte(s.date)}</small></span><strong>${s.arrivee || s.abandon ? resultat(s) : h`<small>Place inconnue</small>`}</strong></header>
+    ${l.map(p => { const z = D.equipier(p.id), r = R?.filter(x => x.id === p.id).length, premier = mieux && p.chrono === mieux; return h`<div class="e-ligne ${premier ? 'premier' : ''}" style="--c:${p.id === 'moi' ? BLEU : z ? couleurDe(z) : '#8b95b5'}"><b>${D.nomPilote(p.id)}</b><i><u style="width:${(p.tours ?? 0) / max * 100}%"></u></i><span class="e-tours"><b>${p.tours == null ? C.VIDE : C.nombre(p.tours)}</b> tour${s_(p.tours ?? 2)}${r ? h`<small> en ${r} relais</small>` : ''}</span><span class="e-mieux"><small>Meilleur tour</small><b>${C.chrono(p.chrono)}</b></span><em>${premier ? 'Le plus rapide' : mieux && C.comparables(p.chrono, mieux) ? `à ${virgule(p.chrono - mieux)} s` : ''}</em></div>`; })}</a>`;
+}
+function fiche({ e, b: tout }, params) {
+  const c = couleurDe(e), circuits = C.grouper(tout.sessions, s => s.circuit), lieu = circuits.find(g => g.cle === params.get('circuit')) ?? (circuits.length === 1 ? circuits[0] : null), noms = lieu ? C.grouper(lieu.sessions, s => C.cleCourse(s.nom)) : [], epreuve = noms.length > 1 ? noms.find(g => g.cle === params.get('course')) : null;
+  const vers = (circuit, course) => `#/equipiers/${e.id}${circuit ? '?' + new URLSearchParams(course == null ? { circuit } : { circuit, course }) : ''}`, actif = q => q ? 'actif' : '', b = lieu ? C.avecEquipier((epreuve ?? lieu).sessions, e.id) : tout, lui = s => s.equipiers.find(p => p.id === e.id);
+  const pistes = b.traces.filter(t => D.forme(t.circuit, t.trace)).slice(0, 3);
+  const cote = (qui, nom, tours, devant) => h`<div class="e-coin ${qui}"><b class="${qui === 'lui' ? 'grand-nom' : ''}">${nom}</b>${b.courses ? h`<strong>${tours == null ? C.VIDE : C.nombre(tours)}</strong><span>tours au volant</span>${devant ? h`<em>Plus rapide dans ${devant} course${s_(devant)} sur ${b.duels.length}</em>` : ''}` : ''}</div>`;
+  const tete = h`<div class="e-duel ${pistes.length % 2 ? 'uni' : ''}"><i class="e-moitie"></i>${cote('moi', MOI, b.mesTours.total, b.devant)}<div class="e-pistes n${pistes.length}">${pistes.map(t => h`<figure>${traceSvg(t.circuit, t.trace)}<figcaption>${D.circuit(t.circuit).nom}</figcaption></figure>`)}</div>${cote('lui', e.nom, b.sesTours.total, b.derriere)}
+      <div class="e-milieu">${b.courses ? h`<div><b>${b.courses}</b><span>course${s_(b.courses)} ensemble</span></div><div class="${b.victoires ? 'or' : ''}"><b>${b.victoires}</b><span>victoire${s_(b.victoires)}</span></div><div><b>${b.podiums}</b><span>podium${s_(b.podiums)}</span></div>${b.meilleure ? h`<div><b>${C.position(b.meilleure)}</b><span>meilleure place</span></div>` : ''}` : h`<p>Pas encore de course ensemble.</p>`}</div></div>`;
+  if (!b.courses) return h`<div class="e-fiche" style="--c:${c};--m:${BLEU}">${tete}</div>`;
+  return h`<div class="e-fiche" style="--c:${c};--m:${BLEU}">
+    ${circuits.length > 1 || noms.length > 1 ? h`<nav class="lieux" aria-label="Choisir un circuit">${circuits.length > 1 ? h`<a href="${vers()}" class="${actif(!lieu)}"><b>Tous les circuits</b><small>${resume(C.grouper(tout.sessions, () => '')[0])}</small></a>` : ''}${circuits.map(g => h`<a href="${vers(g.cle)}" class="${actif(g === lieu)}">${drapeau(D.circuit(g.cle).pays)}<b>${D.circuit(g.cle).nom}</b><small>${resume(g)}</small></a>`)}</nav>` : ''}
+    ${noms.length > 1 ? h`<div class="onglets"><a href="${vers(lieu.cle)}" class="${actif(!epreuve)}">Toutes les courses</a>${noms.map(g => h`<a href="${vers(lieu.cle, g.cle)}" class="${actif(g === epreuve)}">${nomEpreuve(g)} <small>× ${g.courses}</small></a>`)}</div>` : ''}
+    ${tete}
+    ${b.traces.length ? h`<h2>Meilleur tour, circuit par circuit</h2><div class="e-chronos">${b.traces.map(t => { const proche = C.comparables(t.moi, t.lui), d = proche ? t.moi - t.lui : null, k = D.circuit(t.circuit), E = C.energieAvec(b.sessions.filter(s => s.circuit === t.circuit && (s.trace ?? null) === t.trace), e.id, D.etat.carnet.equipiers); return h`<div class="${d == null || !d ? '' : d < 0 ? 'moi' : 'lui'}">${maquette(t.circuit, true)}<header>${drapeau(k.pays)}<b>${k.nom}</b><small>${D.nomTrace(t.circuit, t.trace)}</small></header><div>${[['moi', MOI, t.moi, E?.moi], ['lui', e.nom, t.lui, E?.lui]].map(([q, nom, tps, nrj]) => h`<dl class="${q}"><dt class="qui">${nom}</dt><dt>Meilleur tour</dt><dd>${C.chrono(tps)}</dd>${nrj ? h`<dt>Énergie par tour</dt><dd class="petit">${pour(nrj)} %</dd>` : ''}</dl>`)}</div>${d ? h`<p>${d < 0 ? MOI : e.nom} <b>plus rapide de ${virgule(Math.abs(d))} s</b></p>` : t.moi && t.lui && !proche ? h`<p>Chronos trop loin l'un de l'autre pour être comparés</p>` : ''}</div>`; })}</div>` : ''}
+    <h2>Course par course</h2><div class="e-courses">${b.sessions.map(s => course(s, e))}</div>
+    ${b.mesTours.absentes || b.sesTours.absentes ? h`<p class="mention">Des tours manquent dans certaines courses.</p>` : ''}</div>`;
+}

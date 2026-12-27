@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; style-src 'self' 'unsafe-inline'">
+<title>Carnet LMU</title>
+<link rel="stylesheet" href="/css/style.css">
+<script type="module" src="/js/app.js"></script>
+</head>
+<body class="ouvre">
+<header id="barre">
+  <a class="marque" href="#/" aria-label="Accueil"><b></b><span></span></a>
+  <nav aria-label="Pages"><a href="#/" data-nav="accueil">Accueil</a><a href="#/circuits" data-nav="circuits">Circuits</a><a href="#/sessions" data-nav="sessions">Sessions</a><a href="#/calendrier" data-nav="calendrier">Calendrier</a><a href="#/strategie" data-nav="strategie">Stratégie</a><a href="#/equipiers" data-nav="equipiers">Coéquipiers</a><a href="#/garage" data-nav="garage">Garage</a><a href="#/setups" data-nav="setups">Setups</a><a href="#/donnees" data-nav="donnees">Données</a><a href="#/casques" data-nav="casques">Casques</a><a href="#/trophees" data-nav="trophees">Trophées</a><a href="#/bilan" data-nav="bilan">Bilan</a><a href="#/reglages" data-nav="reglages">Réglages</a><a class="neuf" href="#/nouveautes" data-nav="nouveautes">Nouveautés</a></nav>
+  <div class="droite"><span id="etat" role="status"></span><button class="principal" data-action="nouvelle" title="Raccourci : N">+ Session</button></div>
+</header>
+<main id="page" tabindex="-1"></main>
+<dialog id="saisie" aria-label="Session"></dialog>
+<dialog id="prevue" aria-label="Course prévue"></dialog>
+<dialog id="confirme" aria-label="Confirmation"></dialog>
+<div id="infobulle" role="tooltip" hidden></div>
+</body>
+</html>

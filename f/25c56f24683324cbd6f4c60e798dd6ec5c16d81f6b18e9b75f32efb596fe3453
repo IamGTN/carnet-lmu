@@ -1,0 +1,87 @@
+import * as THREE from '/js/three/three.module.js';
+import { mergeGeometries } from '/js/three/BufferGeometryUtils.js';
+import { reperes } from './reperes.js';
+import { emblemes } from './emblemes.js';
+export const teinte = (g, c) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, t = new Float32Array(3 * n), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(t, 3 * i); g.setAttribute('color', new THREE.BufferAttribute(t, 3)); g.deleteAttribute('uv'); return g; };
+export const boite = (l, h, p, c) => teinte(new THREE.BoxGeometry(l, h, p), c), cylindre = (a, b, h, c, n = 24) => teinte(new THREE.CylinderGeometry(a, b, h, n), c);
+const PUBLIC = ['#e4574f', '#f3efe6', '#3d6fc4', '#f1c24a', '#2f3440', '#8fb7dd', '#d98a4a'];
+const SIEGES = [['#2f5fb3', '#dfe4ee'], ['#c23a40', '#e8e3dc'], ['#4f5a6b', '#8f98a6'], ['#d9ad38', '#565f6d'], ['#2f8560', '#dfe7e2'], ['#3f8fc4', '#24508c']], DRAPS = ['#e0202c', '#f4f6fb', '#2438c4', '#ffc531', '#2bd07f'];
+export function monuments(T, { sol, piste, hasard, ou, large, detail = false }) {
+  const pieces = [], foule = [], poser = (g, m, pied, axe) => { g.applyMatrix4(m); marquer(g, pied, axe); pieces.push(g); };
+  for (const [, ht, ...p] of T.tribunes ?? []) {
+    const P = []; for (let i = 0; i < p.length; i += 2) P.push([p[i], p[i + 1]]); if (P.length > 8 && T.bat) continue;
+    let a = 0, long = 0; P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % P.length], d = Math.hypot(u - x, v - y); if (d > long) { long = d; a = Math.atan2(v - y, u - x); } });
+    const ca = Math.cos(a), sa = Math.sin(a), U = P.map(([x, y]) => x * ca + y * sa), V = P.map(([x, y]) => y * ca - x * sa), u0 = Math.min(...U), u1 = Math.max(...U), v0 = Math.min(...V), v1 = Math.max(...V), uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, cx = uc * ca - vc * sa, cy = uc * sa + vc * ca, L = u1 - u0, D = v1 - v0; if (L < 6 || D < 3) continue;
+    const [tx, ty] = piste(cx, cy), cote = (tx - cx) * -sa + (ty - cy) * ca > 0 ? 1 : -1, z = Math.min(...P.map(q => sol(...q))), M = new THREE.Matrix4().makeRotationY(-a + (cote > 0 ? 0 : Math.PI)).setPosition(cx, z, cy), h = Math.max(6, Math.min(ht, D * .85)), rangs = Math.max(4, Math.min(12, Math.round(D / 2))), pas = D / rangs, couvert = T.tentes || (h > 9 && D > 10), tire = Math.abs(Math.round(cx * 7 + cy * 13)), S3 = detail ? SIEGES[tire % SIEGES.length] : null, forme3 = detail ? tire % 3 : 0;
+    for (let r = 0; r < rangs; r++) { const y = 2 + (h - 2) * r / rangs, m = M.clone().multiply(new THREE.Matrix4().makeTranslation(0, y / 2 - .7, D / 2 - pas * (r + .5))); poser(boite(L, y + 1.4, pas, r % 2 ? '#c9ccd2' : '#aab0ba'), m, z, [cx, cy]); if (S3) { const nb = Math.max(1, Math.round(L / 15)), w = L / nb; for (let b = 0; b < nb; b++) poser(boite(w - 1.3, .42, pas * .55, S3[(b + (r > rangs / 2 ? 1 : 0)) % 2]), M.clone().multiply(new THREE.Matrix4().makeTranslation(-L / 2 + w * (b + .5), y + .2, D / 2 - pas * (r + .6))), z, [cx, cy]); } }
+    if (S3 && !couvert) for (let i = 0; i <= Math.round(L / 16); i++) { const x = -L / 2 + L * i / Math.max(1, Math.round(L / 16)); poser(boite(.14, 6, .14, '#e4e7ee'), M.clone().multiply(new THREE.Matrix4().makeTranslation(x, h + 2.6, -D / 2 + .2)), z, [cx, cy]); poser(boite(1.9, 1.15, .06, DRAPS[(i + tire) % DRAPS.length]), M.clone().multiply(new THREE.Matrix4().makeTranslation(x + 1, h + 4.9, -D / 2 + .2)), z, [cx, cy]); }
+    if (couvert) {
+      const toit = h + 5; for (let i = 0; i <= Math.max(1, Math.round(L / 22)); i++) poser(boite(.7, toit, .7, '#e9e6de'), M.clone().multiply(new THREE.Matrix4().makeTranslation(-L / 2 + L * i / Math.max(1, Math.round(L / 22)), toit / 2, -D / 2 + .6)), z, [cx, cy]);
+      if (T.tentes) {
+        const n = Math.max(2, Math.round(L / 17)), w = L / n; for (let i = 0; i < n; i++) { const x = -L / 2 + w * (i + .5); poser(teinte(new THREE.ConeGeometry(w * .74, 6.5, 4, 1, true).rotateY(Math.PI / 4).scale(1, 1, D * .82 / w), i % 2 ? '#fbf7ee' : '#f1ebdd'), M.clone().multiply(new THREE.Matrix4().makeTranslation(x, toit + 2.4, -D * .1)), z, [cx, cy]); if (i % 2 === 0) poser(boite(2.4, 9, 2.4, '#e8dcc3'), M.clone().multiply(new THREE.Matrix4().makeTranslation(x, toit + 5, -D / 2 + 1.6)), z, [cx, cy]); }
+      } else if (forme3 === 1) {
+        for (let q = 0; q < 6; q++) { const a = (q + .5) / 6, b = a * Math.PI * .72 + .25; poser(boite(L, .3, D * .15, q % 2 ? '#f4f3ee' : '#e2e5ea'), M.clone().multiply(new THREE.Matrix4().makeTranslation(0, toit + Math.sin(b) * 2.4 - .8, D * (.36 - a * .82))).multiply(new THREE.Matrix4().makeRotationX(.5 - a * 1.15)), z, [cx, cy]); } poser(boite(L, .55, .3, S3[0]), M.clone().multiply(new THREE.Matrix4().makeTranslation(0, toit - .1, D * .4)), z, [cx, cy]);
+      } else if (forme3 === 2) {
+        const n = Math.max(2, Math.round(L / 15)), w = L / n; for (let i = 0; i < n; i++) for (const s of [-1, 1]) poser(boite(w * .53, .25, D * .78, s > 0 ? '#ffffff' : '#e8ebf0'), M.clone().multiply(new THREE.Matrix4().makeTranslation(-L / 2 + w * (i + .5) + s * w * .25, toit + 1.1, -D * .08)).multiply(new THREE.Matrix4().makeRotationZ(-s * .3)), z, [cx, cy]);
+      } else poser(boite(L, .7, D * .7, '#eceae4'), M.clone().multiply(new THREE.Matrix4().makeRotationX(-.09)).multiply(new THREE.Matrix4().makeTranslation(0, toit, -D * .13)), z, [cx, cy]);
+    }
+    const n = Math.min(800, Math.round(L * D / 3.6)), v = new THREE.Vector3(); for (let i = 0; i < n; i++) { const r = Math.floor(hasard() * rangs), y = 2 + (h - 2) * r / rangs; v.set((hasard() - .5) * (L - 1), y + .7, D / 2 - pas * (r + .5)).applyMatrix4(M); foule.push(v.x, v.y, v.z); }
+  }
+  if (T.tour) {
+    const [x, y, r, h] = T.tour, z = sol(x, y), M = new THREE.Matrix4().makeTranslation(x, z, y), a = [x, y], mettre = (g, ...t) => poser(g, M.clone().multiply(new THREE.Matrix4().makeTranslation(...t)), z, a), n = 9, e = h / n;
+    for (let i = 0; i < n; i++) { const k = i < 2 ? .72 : i > n - 3 ? 1.06 : .94; mettre(cylindre(r * k, r * k, e * .66, '#3c4452'), 0, e * (i + .4), 0); mettre(cylindre(r * k * 1.07, r * k * 1.07, e * .3, '#efe6d3'), 0, e * (i + .86), 0); }
+    for (let i = 0; i < 8; i++) { const b = i / 8 * Math.PI * 2; mettre(teinte(new THREE.ConeGeometry(r * .42, 7, 6, 1, true), '#fdfaf2'), Math.cos(b) * r * .68, h + 4, Math.sin(b) * r * .68); } mettre(teinte(new THREE.ConeGeometry(r * .6, 11, 8, 1, true), '#ffffff'), 0, h + 6, 0); mettre(cylindre(.4, .5, 16, '#f3efe6', 6), 0, h + 17, 0);
+  }
+  const toits = [], caches = []; reperes(T, { sol, piste, poser, toits, caches, large });
+  const objets = []; emblemes(T, { sol, piste, poser, toits, caches, objets }); const paires = p => { const r = []; for (let i = 0; i < p.length; i += 2) r.push([p[i], p[i + 1]]); return r; };
+  for (const [ht, couvert, ...p] of T.gradins ?? []) { const q = paires(p), n = q.length / 2; pieces.push(gradin(ht, couvert, q.slice(0, n), q.slice(n), sol, foule, hasard, detail)); }
+  for (const [x, y, r, h, c] of T.cuves ?? []) { const z = sol(x, y), M = new THREE.Matrix4().makeTranslation(x, z, y), m = (g, t) => poser(g, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, t, 0)), z, [x, y]); m(cylindre(r, r, h + 2, '#dfe3e6', 28), h / 2 - 1); m(cylindre(r * .97, r, .8, '#' + c, 28), h + .4); }
+  if (T.pagode) {
+    const [x, y] = T.pagode, z = sol(x, y), [a, b] = piste(x, y), M = new THREE.Matrix4().makeRotationY(Math.atan2(a - x, b - y)).setPosition(x, z, y), mettre = (g, h, d = 0) => poser(g, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, h, d)), z, [x, y]), n = 9, e = 4.6;
+    for (let i = 0; i < n; i++) { const k = i < 2 ? 1 : 1 - (i - 2) * .075; mettre(boite(26 * k, e * .72, 17 * k, i % 2 ? '#4d6378' : '#5b748b'), e * (i + .36)); mettre(boite(33 * k, .8, 23 * k, '#f6f4ee'), e * (i + .84), 1.2); } mettre(boite(8, 5, 7, '#e9e6de'), e * n + 2.2); mettre(cylindre(.25, .5, 13, '#f6f4ee', 6), e * n + 11);
+  }
+  if (T.briques) {
+    const q = paires(T.briques), [x1, y1] = q[0], [x2, y2] = q[q.length - 1], l = large * 2.1, [x, y] = piste((x1 + x2) / 2, (y1 + y2) / 2), h = Math.max(3.2, large * .28), carte = peinte(512, 64, c => { c.fillStyle = '#cdb9a6'; c.fillRect(0, 0, 512, 64); for (let j = 0; j < 4; j++) for (let i = -1; i < 33; i++) { c.fillStyle = ['#9c4a35', '#b0573d', '#8a3f2e', '#a8654c'][(i * 7 + j * 3 & 3)]; c.fillRect(i * 16 + (j % 2) * 8 + 1, j * 16 + 1, 14, 14); } });
+    for (const leve of [.32, 3.7]) { const g = new THREE.PlaneGeometry(l, h).rotateX(-Math.PI / 2).applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.atan2(y2 - y1, x2 - x1)).setPosition(x, ou(null, x, y) + leve, y)), o = (new THREE.Mesh(marquer(g, sol(x, y), [x, y]), new THREE.MeshStandardMaterial({ map: carte, roughness: .8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }))); o.surTrait = leve > 1; objets.push(o); }
+  }
+  if (T.arche) { const { corps, face } = pontDunlop(ou(T.arche), Math.max(1, large / 21)); pieces.push(corps); objets.push(face); }
+  for (const o of objets) o.castShadow = o.receiveShadow = true;
+  return { pieces, foule: new Float32Array(foule), objets, toits, caches };
+}
+function gradin(ht, couvert, avant, arriere, sol, foule, hasard, detail = false) {
+  const tire = Math.abs(Math.round(avant[0][0] * 7 + avant[0][1] * 13)), S3 = detail ? SIEGES[tire % SIEGES.length] : null, forme3 = detail ? tire % 3 : 0;
+  const n = avant.length, z = Math.min(...avant.map(q => sol(...q)), ...arriere.map(q => sol(...q))), P = [], C = [], c = new THREE.Color(), prof = avant.reduce((s, a, i) => s + Math.hypot(a[0] - arriere[i][0], a[1] - arriere[i][1]), 0) / n, rangs = Math.max(4, Math.min(12, Math.round(prof / 2)));
+  const au = (i, k) => [avant[i][0] + (arriere[i][0] - avant[i][0]) * k, avant[i][1] + (arriere[i][1] - avant[i][1]) * k], va = new THREE.Vector3(), vb = new THREE.Vector3(), vers = [0, 1, 0], tri = (a, b, d, couleur) => { va.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(vb.set(d[0] - a[0], d[1] - a[1], d[2] - a[2])); if (va.x * vers[0] + va.y * vers[1] + va.z * vers[2] < 0) [b, d] = [d, b]; P.push(...a, ...b, ...d); c.set(couleur); for (let i = 0; i < 3; i++) C.push(c.r, c.g, c.b); }, quad = (a, b, d, e, couleur) => { tri(a, b, d, couleur); tri(a, d, e, couleur); }, p3 = ([x, y], h) => [x, z + h, y];
+  const haut = r => 2 + (ht - 2) * r / rangs;
+  for (let i = 0; i < n - 1; i++) {
+    const dx = avant[i][0] - arriere[i][0], dy = avant[i][1] - arriere[i][1]; vers.splice(0, 3, dx, 60, dy);
+    for (let r = 0; r < rangs; r++) { const a = au(i, r / rangs), b = au(i + 1, r / rangs), d = au(i + 1, (r + 1) / rangs), e = au(i, (r + 1) / rangs), h = haut(r), avantH = r ? haut(r - 1) : -2; quad(p3(a, avantH), p3(b, avantH), p3(b, h), p3(a, h), '#8f96a2'); quad(p3(a, h), p3(b, h), p3(d, h), p3(e, h), S3 ? S3[(i + (r > rangs / 2 ? 1 : 0)) % 2] : r % 2 ? '#d3d5da' : '#b9bec7'); if (!i) quad(p3(a, -2), p3(a, h), p3(e, h), p3(e, -2), '#a7adb8'); if (i === n - 2) quad(p3(b, -2), p3(b, h), p3(d, h), p3(d, -2), '#a7adb8'); }
+    vers.splice(0, 3, -dx, 0, -dy); quad(p3(arriere[i], -2), p3(arriere[i + 1], -2), p3(arriere[i + 1], couvert ? ht + 5 : ht + 1.2), p3(arriere[i], couvert ? ht + 5 : ht + 1.2), '#c9ccd3');
+    vers.splice(0, 3, dx, 60, dy); if (couvert) { const a = au(i, .22), b = au(i + 1, .22), d = arriere[i + 1], e = arriere[i]; const c1 = au(i, .6), c2 = au(i + 1, .6), av = forme3 === 2 ? 8.6 : 6.4, mi = forme3 === 1 ? 8 : (av + 5) / 2, k = i % 2 && forme3 ? '#e1e5eb' : '#f1efe9'; quad(p3(a, ht + av), p3(b, ht + av), p3(c2, ht + mi), p3(c1, ht + mi), k); quad(p3(c1, ht + mi), p3(c2, ht + mi), p3(d, ht + 5), p3(e, ht + 5), k); quad(p3(a, ht + av - .8), p3(b, ht + av - .8), p3(b, ht + av), p3(a, ht + av), S3 ? S3[0] : '#ffffff'); }
+    const long = Math.hypot(avant[i][0] - avant[i + 1][0], avant[i][1] - avant[i + 1][1]), nb = Math.min(140, Math.round(long * prof / 4.2)); for (let q = 0; q < nb; q++) { const r = Math.floor(hasard() * rangs), k = (r + .5) / rangs, s = hasard(), a = au(i, k), b = au(i + 1, k); foule.push(a[0] + (b[0] - a[0]) * s, z + haut(r) + .7, a[1] + (b[1] - a[1]) * s); }
+  }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); G.computeVertexNormals(); const m = n >> 1; return marquer(G, z, avant[m]);
+}
+export const peinte = (l, h, f) => { const c = document.createElement('canvas'); c.width = l; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+function pontDunlop([x, z, y, cap], k) {
+  const R = 17, r = 12.6, H = .8, forme = new THREE.Shape(), arc = (k, sens) => { for (let i = 0; i <= 28; i++) { const a = Math.PI * (sens > 0 ? i : 28 - i) / 28, X = Math.cos(a) * k, Y = Math.sin(a) * k * H; i || sens < 0 ? forme.lineTo(X, Y) : forme.moveTo(X, Y); } }; arc(R, 1); arc(r, -1);
+  const corps = new THREE.ExtrudeGeometry(forme, { depth: 5, bevelEnabled: false }).translate(0, 0, -2.5), M = new THREE.Matrix4().makeRotationY(cap).scale(new THREE.Vector3(k, k, k)).setPosition(x, z - .4, y), a = marquer(teinte(corps, '#22252c').applyMatrix4(M), z, [x, y]);
+  const carte = peinte(1024, 512, c => { c.translate(512, 500); c.fillStyle = '#f6c51f'; c.beginPath(); c.arc(0, 0, 495, Math.PI, 0); c.arc(0, 0, 372, 0, Math.PI, true); c.fill(); c.fillStyle = '#15171c'; c.font = '900 118px "Archivo", "Arial Black", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; [...'DUNLOP'].forEach((l, i) => { c.save(); c.rotate((i - 2.5) * .27); c.fillText(l, 0, -432); c.restore(); }); });
+  const faces = [1, -1].map(s => { const g = new THREE.PlaneGeometry(2 * R, R * H * 1.03).translate(0, R * H / 2 + .1, 2.6); if (s < 0) g.rotateY(Math.PI); return marquer(g.applyMatrix4(M), z, [x, y]); });
+  return { corps: a, face: new THREE.Mesh(mergeGeometries(faces), new THREE.MeshStandardMaterial({ map: carte, alphaTest: .5, roughness: .6 })) };
+}
+export function marquer(g, pied, [x, y]) { const n = g.attributes.position.count, t = new Float32Array(3 * n); for (let i = 0; i < n; i++) t.set([x, pied, y], 3 * i); g.setAttribute('socle', new THREE.BufferAttribute(t, 3)); return g; }
+export function tribuneAnimee(foule, hasard) {
+  if (!foule.length) return null; const n = foule.length / 3, o = new THREE.InstancedMesh(new THREE.BoxGeometry(.75, 1.3, .75), new THREE.MeshStandardMaterial({ roughness: 1 }), n), m = new THREE.Matrix4(), c = new THREE.Color();
+  for (let i = 0; i < n; i++) { o.setMatrixAt(i, m.makeTranslation(foule[3 * i], foule[3 * i + 1], foule[3 * i + 2])); o.setColorAt(i, c.set(PUBLIC[Math.floor(hasard() * PUBLIC.length)])); } return o;
+}
+export function parkings(autos, sol, hasard) {
+  const n = autos.length / 2, g = mergeGeometries([new THREE.BoxGeometry(1.9, .8, 4.4).translate(0, .75, 0), new THREE.BoxGeometry(1.6, .6, 2.3).translate(0, 1.4, -.2)]), o = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .5 }), n), m = new THREE.Matrix4(), c = new THREE.Color(), T = ['#f4f4f2', '#f4f4f2', '#d8dade', '#2b2f37', '#7d828b', '#a33a35', '#355f9c', '#c9b48a'];
+  for (let i = 0; i < n; i++) { const x = autos[2 * i], y = autos[2 * i + 1]; o.setMatrixAt(i, m.makeTranslation(x, sol(x, y), y)); o.setColorAt(i, c.set(T[Math.floor(hasard() * T.length)])); } o.receiveShadow = true; return o;
+}
+export function eclairage(mats, sol, piste, cote) {
+  const n = mats.length / 2, H = 30, g = mergeGeometries([teinte(new THREE.CylinderGeometry(.35, .6, H, 5).translate(0, H / 2, 0), '#c8ccd4'), boite(6, 1.8, .8, '#fff6dc').translate(0, H, 0)]), o = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, emissive: '#6b5a34' }), n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), P = [], axe = new THREE.Vector3(0, 1, 0), un = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { const x = mats[2 * i], y = mats[2 * i + 1], z = sol(x, y), [a, b] = piste(x, y); o.setMatrixAt(i, m.compose(v.set(x, z, y), q.setFromAxisAngle(axe, Math.atan2(a - x, b - y)), un)); P.push(x, z + H, y); }
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), d = x.createRadialGradient(32, 32, 0, 32, 32, 32); d.addColorStop(0, '#fff'); d.addColorStop(.22, 'rgba(255,240,205,.75)'); d.addColorStop(1, 'rgba(255,225,165,0)'); x.fillStyle = d; x.fillRect(0, 0, 64, 64);
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const halos = new THREE.Points(G, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), size: cote * .012, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending })); halos.frustumCulled = false; o.castShadow = true; return [o, halos];
+}

@@ -1,0 +1,31 @@
+import { DE_PILOTE } from './identite.js';
+import { h, $, $$ } from './ui.js';
+import * as C from './calculs.js';
+const L = 1000, H = 340, G = 92, DR = 46, HT = 46, B = 40;
+const NOMS = { training: 'Training', qualif: 'Qualif', course: 'Course' };
+export function progression(points) {
+  if (points.length < 2) return h`<p class="vide">La courbe apparaît dès que deux sessions de ce tracé ont un chrono et une date.</p>`;
+  const ms = points.map(p => p.ms), mini = Math.min(...ms), maxi = Math.max(...ms), ecart = Math.max(maxi - mini, 200), n = points.length;
+  const pas = [100, 200, 500, 1000, 2000, 5000, 10000, 30000, 60000].find(p => ecart / p <= 4) ?? 120000, haut = mini - ecart * .08, bas = maxi + ecart * .12;
+  const x = i => G + 40 + i / (n - 1) * (L - G - DR - 40), y = v => HT + (v - haut) / (bas - haut) * (H - HT - B);
+  const grille = []; for (let v = Math.ceil(haut / pas) * pas; v <= bas; v += pas) grille.push(v);
+  const jours = []; points.forEach((p, i) => { const d = jours.at(-1); if (d?.date === p.date) d.b = i; else jours.push({ date: p.date, a: i, b: i }); }); const saut = Math.ceil(jours.length / 8), natures = [...new Set(points.map(p => p.nature))];
+  const record = ms.indexOf(mini), gagne = points[0].ms - mini, tous = n <= 8;
+  return h`<figure class="graphe" data-graphe>
+    <figcaption>${gagne > 0 ? h`<b class="plus">${(gagne / 1000).toFixed(3).replace('.', ',')} s gagnées</b> <span>depuis ma première session ici</span>` : h`<span>Le premier chrono est encore le meilleur.</span>`}</figcaption>
+    <svg viewBox="0 0 ${L} ${H}" role="img" aria-label="La progression : plus la courbe est haute, plus ça va vite">
+      ${grille.map(v => h`<line class="grille" x1="${G}" x2="${L - 10}" y1="${y(v)}" y2="${y(v)}"/><text x="${G - 12}" y="${y(v) + 5}" text-anchor="end">${C.chrono(v)}</text>`)}
+      <text x="4" y="18" class="sens">↑ plus rapide</text>
+      ${jours.map((d, i) => i % saut && i < jours.length - 1 ? '' : h`<text x="${(x(d.a) + x(d.b)) / 2}" y="${H - 10}" text-anchor="middle">${C.dateCourte(d.date).slice(0, 5)}</text>`)}
+      <polyline points="${points.map((p, i) => `${x(i)},${y(p.ms)}`).join(' ')}"/>
+      ${points.map((p, i) => h`<g class="point ${p.nature} ${i === record ? 'record-ici' : ''}" tabindex="0" data-bulle="${NOMS[p.nature]} · ${C.dateLongue(p.date)}|${C.chrono(p.ms)}"><circle class="cible" cx="${x(i)}" cy="${y(p.ms)}" r="18"/><circle cx="${x(i)}" cy="${y(p.ms)}" r="${i === record ? 8 : 6}"/>${tous || i === record || i === n - 1 ? h`<text class="valeur" x="${x(i)}" y="${y(p.ms) - 15}" text-anchor="middle">${C.chrono(p.ms)}</text>` : ''}</g>`)}
+    </svg><p class="cles">${natures.map(q => h`<span class="cle ${q}">${NOMS[q]}</span>`)}<span class="cle record-ici">Record ${DE_PILOTE}</span></p></figure>`;
+}
+export function activerBulles(racine) {
+  const b = $('#infobulle');
+  for (const g of $$('[data-bulle]', racine)) {
+    const montrer = () => { const [a, v] = g.dataset.bulle.split('|'), r = g.getBoundingClientRect(); b.innerHTML = h`<small>${a}</small><b>${v}</b>`; b.hidden = false; b.style.left = r.left + r.width / 2 + 'px'; b.style.top = r.top + 'px'; };
+    const cacher = () => b.hidden = true;
+    g.addEventListener('pointerenter', montrer); g.addEventListener('pointerleave', cacher); g.addEventListener('focus', montrer); g.addEventListener('blur', cacher);
+  }
+}

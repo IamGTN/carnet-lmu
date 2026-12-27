@@ -1,0 +1,38 @@
+import * as M from './mesures.js';
+import { beau } from './plateau.js';
+const { N, T0, MS, STAND } = M, mediane = l => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
+export const CAUSES = ['depart', 'piste', 'incident', 'stand', 'abandon', 'final'];
+const PERDU = 4;
+function passages(v) {
+  const p = new Map(), durees = [[], [], []], long = new Map();
+  for (const t of v.tours) {
+    if (!(t[MS] > 0)) continue; const k = t[N] * 3, fin = t[T0] + t[MS] / 1000, s = [t[5], t[6], t[7]];
+    if (s[0] > 0) p.set(k, t[T0] + s[0] / 1000); if (s[0] > 0 && s[1] > 0) p.set(k + 1, t[T0] + (s[0] + s[1]) / 1000); p.set(k + 2, fin);
+    s.forEach((x, i) => { if (x > 0) { durees[i].push(x); long.set(k + i, x); } });
+  }
+  const m = durees.map(mediane), tour = mediane(v.tours.filter(t => t[MS] > 0).map(t => t[MS])), arrets = new Set(v.tours.filter(t => t[STAND]).map(t => t[N])), T = new Map(v.tours.map(t => [t[N], t]));
+  return {
+    p, dernier: Math.max(-1, ...p.keys()),
+      stand: k => { const n = Math.floor(k / 3), s = k % 3; return arrets.has(n) && s === 2 || arrets.has(n - 1) && s === 0; },
+    incident: k => { const x = long.get(k), n = Math.floor(k / 3); if (x) return x - m[k % 3] > PERDU * 1000; const t = T.get(n); return !!t && t[MS] - tour > PERDU * 1000; },
+  };
+}
+export function batailles(r) {
+  const moi = r.voitures.find(v => v.moi); if (r.nature !== 'R' || !moi?.grille || !moi.tours.length || r.voitures.some(v => v.inconnue)) return null;
+  const A = passages(moi), autres = r.voitures.filter(v => v !== moi).map(v => ({ v, ...passages(v), devant: v.grille > 0 && v.grille < moi.grille })), cles = [...A.p.keys()].sort((a, b) => a - b), premier = Math.floor(cles[0] / 3), E = []; if (!cles.length) return null;
+  const depart = 1 + autres.filter(x => x.devant).length;
+  for (const k of cles) {
+    const t = A.p.get(k), n = Math.floor(k / 3);
+    for (const x of autres) {
+      const q = x.p.get(k); if (q == null && x.dernier > k) continue; const devant = q != null && q < t; if (devant === x.devant) continue; x.devant = devant;
+      const cause = n === premier ? 'depart' : devant ? A.stand(k) ? 'stand' : A.incident(k) ? 'incident' : 'piste' : q == null || x.dernier <= k && !x.v.fini ? 'abandon' : x.stand(k) ? 'stand' : x.incident(k) ? 'incident' : 'piste';
+      E.push({ n, secteur: k % 3 + 1, d: devant ? -1 : 1, cause, nom: beau(M.pilote(x.v, n)?.nom ?? x.v.nom), moi: M.estMoi(moi, n) });
+    }
+  }
+  const ligne = 1 + autres.filter(x => x.devant).length, arrivee = moi.fini && moi.place ? moi.place : null, bilan = Object.fromEntries(CAUSES.map(c => [c, E.filter(e => e.cause === c).reduce((a, e) => a + e.d, 0)]));
+  bilan.final = arrivee ? ligne - arrivee : 0; return { depart, grille: moi.grille, ligne, arrivee, echanges: E, bilan, voitures: r.voitures.length };
+}
+export function ensemble(l) {
+  const E = l.flatMap(b => b.echanges.filter(e => e.moi)), de = (c, d) => E.filter(e => e.cause === c && (!d || e.d === d)).length, departs = l.map(b => b.echanges.filter(e => e.moi && e.cause === 'depart').reduce((a, e) => a + e.d, 0));
+  return { courses: l.length, doubles: de('piste', 1), subis: de('piste', -1), depart: departs.reduce((a, b) => a + b, 0), departs: { mieux: departs.filter(x => x > 0).length, pareil: departs.filter(x => !x).length, moins: departs.filter(x => x < 0).length }, net: Object.fromEntries(CAUSES.map(c => [c, E.filter(e => e.cause === c).reduce((a, e) => a + e.d, 0)])) };
+}

@@ -1,0 +1,113 @@
+import { mediane } from './calculs-course.js';
+import * as V from './virages-calculs.js';
+export const PAS = 5;
+const moyenne = l => l.reduce((a, b) => a + b, 0) / l.length, quart = (l, q) => { const o = [...l].sort((a, b) => a - b); return o[Math.min(o.length - 1, Math.floor(o.length * q))]; };
+const F = { ms: 0, gaz: 1, rendu: 2, frein: 3, volant: 4, tourne: 5, regime: 6 };
+const rapport = (t, k) => { const i = Math.round(k * PAS / V.PAS), a = t.points[i - 2]?.[8], b = t.points[i]?.[8], c = t.points[i + 2]?.[8]; return a && a === b && b === c ? b : 0; };
+export function rapportsDe(T) {
+  const G = new Map(); for (const t of T) t.fin?.forEach((p, k) => { if (p[F.gaz] < 95 || p[F.frein] > 1) return; const r = rapport(t, k); if (r > 1) { const c = `${t.seance}|${r}`; if (!G.has(c)) G.set(c, []); G.get(c).push(p[F.regime]); } });
+  return new Map([...G].filter(([, l]) => l.length >= 40).map(([c, l]) => [c, quart(l, .08)]));
+}
+const patine = (t, k, G) => { const r = rapport(t, k), b = G.get(`${t.seance}|${r}`), x = b ? (t.fin[k][F.regime] / b - 1) * 100 : null; return x != null && x < 15 ? x : null; };
+export function gestes(t, b, p, G = new Map()) {
+  const L = t.fin; if (!L || !p || b.a * 2 >= L.length) return null; const de = b.de * 2, a = b.a * 2, v = Math.round(p.ici / PAS), s = (i, j) => (L[j][0] - L[i][0]) / 1000, r = {};
+  let f = null; for (let i = de; i <= v; i++) if (L[i][F.frein] >= 10) { f = i; break; }
+  let fin = f; if (f != null) {
+    let pic = 0, d = f, net = f; for (let i = f; i <= Math.min(a, v + 12); i++) pic = Math.max(pic, L[i][F.frein]); for (let i = f; i <= Math.min(a, v + 12); i++) if (L[i][F.frein] >= 5) fin = i;
+    while (d > de && L[d - 1][F.frein] >= 3) d--; while (net < fin && L[net][F.frein] < pic * .9) net++; let lache = net; for (let i = net; i <= fin; i++) if (L[i][F.frein] >= pic * .8) lache = i;
+    const tour = Math.max(...L.slice(Math.max(de, v - 8), Math.min(a, v + 8) + 1).map(x => Math.abs(x[F.tourne]))); let q = 0; for (let i = f; i < fin; i++) if (Math.abs(L[i][F.tourne]) > tour * .4 && L[i][F.frein] >= 5) q += s(i, i + 1);
+    r.attaque = pic >= 60 ? s(d, net) : null; r.relache = s(lache, fin); r.duree = s(f, fin); r.degressif = q; r.finFrein = (fin - v) * PAS;
+    const D = t.points.slice(Math.round(net / 2), Math.max(Math.round(net / 2) + 1, Math.round(lache / 2)) + 1).map(x => -x[6]).filter(x => x > 0); r.dec = pic >= 60 && D.length >= 2 ? moyenne(D) / 100 : null;
+  }
+  const g0 = Math.max(f == null ? v - 12 : fin, de); let g1 = null, g2 = null; for (let i = g0; i <= a; i++) if (L[i][F.gaz] >= 10) { g1 = i; break; } if (g1 != null) for (let i = g1; i + 3 <= a; i++) if ([0, 1, 2, 3].every(k => L[i + k][F.gaz] >= 95)) { g2 = i; break; }
+  if (f != null && g1 != null) r.trou = g1 > fin + 1 ? (s(fin, g1) + s(fin + 1, g1 - 1)) / 2 : s(fin, g1) / 2;   r.gaz1 = g1 == null ? null : (g1 - v) * PAS; r.plein = g2 == null ? null : (g2 - v) * PAS; r.rampe = g1 != null && g2 != null ? s(g1, g2) : null;
+  let haut = 0, n = 0; if (g1 != null) for (let i = g1; i <= (g2 ?? a); i++) { const x = L[i][F.gaz]; if (x < haut - 20) { n++; haut = x; } else haut = Math.max(haut, x); } r.reprises = g1 == null ? null : n ? 1 : 0;
+  let c = 0; const P = []; for (const [x, y] of t.tc ?? []) for (let i = Math.max(v - 6, Math.floor(x / PAS)); i < Math.min(a, Math.ceil(y / PAS) + 1); i++) { const q = L[i][F.gaz] - L[i][F.rendu]; if (q > 2 && rapport(t, i)) { c += q / 100 * s(i, i + 1); const z = patine(t, i, G); if (z != null) P.push(z); } }
+  r.coupe = c; r.patineTc = P.length ? moyenne(P) : null; const Z = []; if (g1 != null) for (let i = g1; i <= Math.min(a, (g2 ?? a) + 12); i++) if (L[i][F.gaz] >= 40) { const z = patine(t, i, G); if (z != null) Z.push(z); } r.patine = Z.length >= 4 ? quart(Z, .9) : null;
+  let sens = 0; for (let i = de; i <= a; i++) sens += L[i][F.volant] * L[i][F.tourne]; sens = Math.sign(sens) || 1; let contre = 0; for (let i = Math.max(de, v - 10); i < a; i++) if (Math.abs(L[i][F.volant]) > 30 && Math.abs(L[i][F.tourne]) > 40 && L[i][F.volant] * L[i][F.tourne] * sens < 0) contre += s(i, i + 1);
+  r.contre = contre; r.volant = moyenne(L.slice(Math.max(de, v - 4), Math.min(a, v + 4) + 1).map(x => Math.abs(x[F.volant]))) / 10;
+  const lat = t.points.slice(Math.max(b.de, b.creux - 2), b.creux + 3).filter(x => x.length >= 8).map(x => Math.abs(x[7])); r.lat = lat.length ? moyenne(lat) / 100 : null; return r;
+}
+export const CHAMPS = { frein: 6, pression: 6, attaque: .04, dec: .05, abs: .08, relache: .08, finFrein: 7, degressif: .08, absTourne: .06, trou: .07, vmin: 1.5, volant: 1, corde: .25, large: .3, gaz1: 7, plein: 10, reprises: .2, coupe: .04, patine: .8, contre: .1, sortie: .3 };
+export const PHASES = [{ k: 'freinage', nom: 'Freinage', champs: ['frein', 'dec', 'attaque', 'pression', 'abs'] }, { k: 'milieu', nom: 'Milieu', champs: ['finFrein', 'relache', 'degressif', 'absTourne', 'trou', 'vmin', 'volant', 'large', 'corde'] }, { k: 'sortie', nom: 'Sortie', champs: ['gaz1', 'plein', 'reprises', 'coupe', 'patine', 'contre', 'sortie'] }];
+export function courbePatinage(T, G) {
+  const B = new Map(); for (const t of T) t.fin?.forEach((p, k) => { if (p[F.gaz] < 97 || p[F.frein] > 1 || Math.abs(p[F.tourne]) > 45) return; const r = rapport(t, k), x = t.points[Math.round(k / 2)]; if (r < 2 || r > 4 || !x || x[1] < 600) return; const z = patine(t, k, G); if (z == null || z < -1 || z > 9) return; const c = `${r}|${Math.round(x[1] / 80)}`; if (!B.has(c)) B.set(c, []); B.get(c).push([z, x[6]]); });
+  const N = Array.from({ length: 5 }, () => []); for (const l of B.values()) { const ref = l.filter(x => x[0] < 2).map(x => x[1]); if (ref.length < 15) continue; const m = moyenne(ref); if (m < 15) continue; for (const [z, a] of l) N[Math.min(4, Math.max(0, Math.floor(z / 2)))].push(a / m); }
+  const points = N.map((l, i) => l.length >= 80 ? { de: i * 2, a: i === 4 ? null : i * 2 + 2, n: l.length, part: moyenne(l) } : null).filter(Boolean); if (points.length < 2 || points[0].de) return null; return { points, limite: points.find((p, i) => i && p.part < .95 && points.slice(i).every(q => q.part < .97))?.de ?? null };
+}
+const PLACES = new Set(['corde', 'large', 'sortie']), SOMMES = new Set(['coupe', 'abs', 'absTourne', 'reprises', 'contre', 'patineTc']);
+function versLesBons(l) {
+  const S = new Map(), R = {}; for (const p of l) { if (!S.has(p.seance)) S.set(p.seance, []); S.get(p.seance).push(p); }
+  for (const c of Object.keys(CHAMPS)) { const m = SOMMES.has(c) ? moyenne : mediane, D = []; for (const s of S.values()) { const o = s.filter(p => p[c] != null).sort((a, b) => a.temps - b.temps); if (o.length < 6) continue; const z = m(o.map(p => p[c])); D.push(...o.slice(0, Math.floor(o.length / 3)).map(p => p[c] - z)); } if (D.length >= 6) R[c] = m(D); } return R;
+}
+export function coacher(T, creux) {
+  const Q = T.filter(t => t.fin?.length > 200); if (Q.length < 12) return null; const A = V.analyser(Q, creux); if (!A) return null; const G = rapportsDe(Q), ref = Q.reduce((a, t) => t.ms < a.ms ? t : a), B = V.bornes(creux, ref.points), zones = V.freinages(Q, creux) ?? [], patinage = courbePatinage(Q, G);
+  for (const v of A.virages) {
+    const b = B[v.i], l = Q.map(t => { const p = V.passage(t, b), g = p && gestes(t, b, p, G); return g && { ...p, ...g, t }; }).filter(Boolean), val = c => { const x = l.map(p => p[c]).filter(y => y != null); return x.length >= l.length * .6 ? mediane(x) : null; }, moy = c => { const x = l.map(p => p[c]).filter(y => y != null); return x.length ? moyenne(x) : null; };
+    v.habitude = Object.fromEntries([...Object.keys(CHAMPS), 'duree', 'rampe', 'lat', 'patineTc'].map(c => [c, SOMMES.has(c) ? moy(c) : val(c)]));
+    v.compare = V.comparer(l, CHAMPS, 2.6); if (v.compare) { const D = versLesBons(l); for (const c of Object.keys(v.compare.ecarts)) { const d = D[c]; if (d == null || Math.sign(d) !== Math.sign(v.compare.ecarts[c]) || Math.abs(d) < (PLACES.has(c) ? .3 : CHAMPS[c] * .4)) delete v.compare.ecarts[c]; else v.compare.ecarts[c] = d; } } v.ecart = zones.find(z => z.i === v.i)?.ecart ?? null; const lat = l.map(p => p.lat).filter(x => x != null); v.tient = lat.length ? quart(lat, .9) : null;
+    const c = b.creux, x = Math.max(b.de, c - 4), y = Math.min(b.a, c + 4), part = (p, i, j) => (p.t.points[j][0] - p.t.points[i][0]) / 1000, o = [...l].sort((p, q) => p.temps - q.temps).slice(0, Math.max(3, Math.floor(l.length / 4))), M = [[b.de, x], [x, y], [y, b.a]].map(([i, j]) => j > i ? Math.max(0, mediane(l.map(p => part(p, i, j))) - mediane(o.map(p => part(p, i, j)))) : 0), tot = M.reduce((p, q) => p + q, 0) || 1;
+    v.gain = Math.max(0, v.temps - v.portee); v.pertes = PHASES.map((p, i) => ({ k: p.k, s: v.gain * M[i] / tot })); v.lignes = lignes(o.map(p => p.t), l.map(p => p.t), b);
+  }
+  const forts = A.virages.filter(v => v.pression >= 75 && v.habitude.attaque != null); A.attaque = forts.length >= 4 ? quart(forts.map(v => v.habitude.attaque), .25) : null; A.patinage = patinage; A.gain = A.virages.reduce((a, v) => a + v.gain, 0);
+  A.testAbs = [...A.virages].filter(v => v.ecart != null && v.ecart < 18).sort((a, b) => b.habitude.absTourne - a.habitude.absTourne).slice(0, 2).map(v => v.i);
+  for (const v of A.virages) { const e = v.compare?.ecarts?.vmin; v.cible = e > 0 ? v.vmin + e : null; v.appui = v.habitude.lat && v.tient ? Math.min(1, v.habitude.lat / v.tient) : null; v.conseils = conseils(v, A); v.aides = aides(v, A); } A.habitudes = habitudes(A); A.programme = programme(A); return A;
+}
+function lignes(bons, tous, b) { const m = (l, f) => mediane(l.map(f)), r = []; for (let k = b.de; k <= b.a; k++) { const v = t => t.points[k][1] / 10, f = t => t.fin[k * 2][F.frein], g = t => t.fin[k * 2][F.gaz]; r.push([k * V.PAS, m(tous, v), m(bons, v), m(tous, f), m(bons, f), m(tous, g), m(bons, g)]); } return r; }
+const nb = (x, n = 0) => Math.abs(x).toFixed(n).replace('.', ','), ou = m => Math.abs(m) < 3 ? 'pile au point le plus lent' : `${nb(m)} m ${m < 0 ? 'avant' : 'après'} le point le plus lent`;
+const dix = x => Math.max(1, Math.round(x * 10));
+const MOTS = {
+  frein: (e, h, v) => { const a = Math.round(v.m - h), b = Math.round(v.m - h - e); return [`Freine ${Math.abs(a - b)} m plus ${e > 0 ? 'tard' : 'tôt'}`, `D'habitude, tu freines ${a} m avant le point le plus lent. Tes bons passages commencent à ${b} m.`]; },
+  dec: (e, h) => e > 0 ? ['Freine plus fort dès le début', `Tu ralentis à ${nb(h, 2)} g. Tes bons passages tiennent ${nb(h + e, 2)} g : la voiture en a encore.`] : ['Freine un peu moins fort, et garde de la vitesse', `Tes bons passages ralentissent à ${nb(h + e, 2)} g, contre ${nb(h, 2)} g d'habitude.`],
+  attaque: (e, h) => ['Monte plus vite sur la pédale', `Tu mets ${nb(h, 2)} s à arriver à ta pression. Tes bons passages : ${nb(h + e, 2)} s.`],
+  pression: (e, h) => [`Appuie ${e > 0 ? 'plus' : 'moins'} fort : vise ${nb(Math.min(100, h + e))} %`, `D'habitude, ta pédale monte à ${nb(h)} %.`],
+  abs: (e, h) => e < 0 ? ['Reste juste sous l\'ABS', `Il travaille ${nb(h, 2)} s ici. Dans tes bons passages, ${nb(-e, 2)} s de moins.`] : ['Tu peux t\'appuyer sur l\'ABS', `Il travaille ${nb(e, 2)} s de plus dans tes bons passages : ici, le freinage appuyé paie.`],
+  finFrein: (e, h) => e < 0 ? ['Lâche le frein plus tôt', `Tu quittes la pédale ${ou(h)}. Tes bons passages la quittent ${nb(e)} m plus tôt : tu restes trop longtemps sur le frein.`] : ['Garde un filet de frein plus longtemps', `Tu quittes la pédale ${ou(h)}. Tes bons passages la gardent ${nb(e)} m de plus, pour faire tourner la voiture.`],
+  relache: (e, h) => e < 0 ? ['Relâche le frein plus franchement', `Tu mets ${nb(h, 2)} s à quitter la pédale, contre ${nb(h + e, 2)} s dans tes bons passages.`] : ['Relâche le frein plus doucement', `Tu lâches en ${nb(h, 2)} s. Tes bons passages prennent ${nb(h + e, 2)} s : l'avant reste appuyé et la voiture tourne mieux.`],
+  degressif: (e, h) => e < 0 ? ['Termine ton freinage avant de tourner', `Tu freines ${nb(h, 2)} s en tournant. Tes bons passages : ${nb(-e, 2)} s de moins.`] : ['Accompagne le début du virage au frein', `Tes bons passages freinent ${nb(e, 2)} s de plus pendant que la voiture tourne déjà.`],
+  absTourne: (e, h) => e < 0 ? ['Allège le frein dès que tu tournes le volant', `L'ABS travaille ${nb(h, 2)} s alors que la voiture tourne : l'avant est saturé. Tes bons passages : ${nb(-e, 2)} s de moins.`] : ['Tu peux garder du frein en tournant', `L'ABS travaille ${nb(e, 2)} s de plus en tournant dans tes bons passages.`],
+  trou: (e, h) => e < 0 ? ['Enchaîne frein puis accélérateur', `Tu restes ${nb(h, 2)} s sans aucune pédale. Tes bons passages : ${nb(-e, 2)} s de moins.`] : ['Laisse rouler un peu plus', `Tes bons passages attendent ${nb(e, 2)} s de plus avant de remettre les gaz.`],
+  vmin: (e, h) => e > 0 ? [`Passe ${nb(e)} km/h plus vite au milieu`, `D'habitude, tu tombes à ${nb(h)} km/h. Tes bons passages gardent ${nb(h + e)} km/h.`] : [`Ralentis ${nb(e)} km/h de plus au milieu`, `Tu passes à ${nb(h)} km/h. Tes bons passages ralentissent plus, et regagnent davantage en sortie.`],
+  volant: (e, h) => ['Tourne moins le volant', `Tu braques à ${nb(h)} %. Tes bons passages : ${nb(h + e)} %, et ils vont plus vite. Au-delà, les pneus avant glissent au lieu de tourner.`],
+  large: e => [`Entre ${nb(e, 1)} m plus ${e > 0 ? 'à l\'extérieur' : 'à l\'intérieur'}`, 'C\'est la place de tes bons passages avant de tourner.'],
+  corde: e => [`Passe ${nb(e, 1)} m plus ${e < 0 ? 'près' : 'loin'} de la corde`, 'C\'est la ligne de tes bons passages.'],
+  gaz1: (e, h) => [`Remets les gaz ${nb(e)} m plus ${e < 0 ? 'tôt' : 'tard'}`, `D'habitude, tu reprends l'accélérateur ${ou(h)}.${e > 0 ? ' Attendre un peu permet ensuite d\'ouvrir en grand.' : ''}`],
+  plein: (e, h) => [`Sois à fond ${nb(e)} m plus ${e < 0 ? 'tôt' : 'tard'}`, `D'habitude, tu es à fond ${ou(h)}.`],
+  reprises: (e, h) => ['Accélère en une seule fois', `Dans ${dix(h)} passages sur 10, tu relâches l'accélérateur avant d'être à fond. Tes bons passages le font moins.`],
+  coupe: (e, h) => e < 0 ? ['Ouvre plus progressivement', `L'antipatinage te retire ${nb(h, 2)} s de plein gaz. Tes bons passages en perdent ${nb(-e, 2)} s de moins.`] : ['Ouvre plus franchement', 'L\'antipatinage coupe plus dans tes bons passages, et tu vas quand même plus vite.'],
+  patine: (e, h) => e < 0 ? ['Fais moins patiner l\'arrière', `Les roues arrière patinent de ${nb(h, 1)} %. Tes bons passages : ${nb(-e, 1)} point${-e >= 2 ? 's' : ''} de moins.`] : ['L\'arrière peut patiner un peu plus', `Tes bons passages patinent de ${nb(e, 1)} point${e >= 2 ? 's' : ''} de plus.`],
+  contre: (e, h) => e < 0 ? ['Évite la glisse en sortie', `Tu contrebraques ${nb(h, 2)} s par passage. Tes bons passages : ${nb(-e, 2)} s de moins.`] : ['Une petite glisse passe ici', `Tes bons passages contrebraquent ${nb(e, 2)} s de plus.`],
+  sortie: e => [`Sors ${nb(e, 1)} m plus ${e > 0 ? 'large' : 'serré'}`, e > 0 ? 'Tes bons passages utilisent plus de piste en sortie.' : 'Tes bons passages gardent la voiture plus à l\'intérieur en sortie.'],
+};
+const NEGATIFS = new Set(['attaque', 'volant', 'reprises', 'coupe', 'patine', 'contre', 'abs', 'absTourne', 'trou']), QUANTITES = new Set(['reprises', 'coupe', 'contre', 'abs', 'absTourne', 'trou', 'degressif']);
+const muet = (c, e, h) => NEGATIFS.has(c) && e > 0 || c === 'vmin' && e > 0 || QUANTITES.has(c) && e < 0 && h < -e * .95;
+const poids = c => c === 'plein' || c === 'patine' ? .25 : ['corde', 'large', 'sortie', 'vmin', 'pression'].includes(c) ? .45 : 1;
+const RANG = { mesure: 0, indice: 1, repere: 2 }, CONFIANCE = { mesure: 1, indice: .8, repere: .6 };
+export function conseils(v, A) {
+  const e = v.compare?.ecarts ?? {}, h = v.habitude, r = [];
+  PHASES.forEach((p, i) => { for (const c of p.champs) if (e[c]) { if (muet(c, e[c], h[c])) continue; const [titre, texte] = MOTS[c](e[c], h[c], v); r.push({ phase: p.k, c, sur: v.compare.forces[c] >= 3.2 ? 'mesure' : 'indice', titre, texte, force: v.compare.forces[c], perte: v.pertes[i].s }); } });
+  const deja = c => r.some(x => x.c === c), dire = (phase, c, titre, texte) => { if (!deja(c)) r.push({ phase, c, sur: 'repere', titre, texte, force: 1, perte: v.pertes[PHASES.findIndex(p => p.k === phase)].s }); };
+  if (v.ecart >= 18) dire('freinage', 'regulier', 'Choisis un seul repère de freinage', `Huit de tes freinages sur dix s'étalent sur ${nb(v.ecart)} m. Tant que ça bouge autant, aucun réglage ne se verra.`);
+  if (A.attaque != null && v.pression >= 75 && h.attaque > A.attaque + .12 && !A.virages.some(x => x.compare?.ecarts?.attaque > 0)) dire('freinage', 'attaque', 'Monte plus vite sur la pédale', `Tu mets ${nb(h.attaque, 2)} s à arriver à ta pression. Ailleurs sur ce circuit, tu sais le faire en ${nb(A.attaque, 2)} s.`);
+  if (h.trou >= .6 && !(e.trou > 0) && !(e.gaz1 > 0)) dire('milieu', 'trou', 'Enchaîne frein puis accélérateur', `Tu restes ${nb(h.trou, 2)} s sans aucune pédale. Pendant ce temps, la voiture ne freine plus et n'accélère pas encore.`);
+  if (h.reprises >= .65) dire('sortie', 'reprises', 'Accélère en une seule fois', `Dans ${dix(h.reprises)} passages sur 10, tu relâches l'accélérateur avant d'être à fond : tu ouvres un peu trop tôt, ou trop fort.`);
+  const note = q => (q.perte + .01) * Math.min(8, q.force) * poids(q.c) * (q.sur === 'repere' ? 1 : Math.min(1.5, Math.abs(e[q.c] ?? 0) / CHAMPS[q.c])); return r.sort((a, b) => RANG[a.sur] - RANG[b.sur] || note(b) - note(a));
+}
+export function aides(v, A) {
+  const h = v.habitude, e = v.compare?.ecarts ?? {}, net = (n, nom, ou) => { const [a, b] = n.niveaux; return { quoi: 'changer', sur: n.sur, niveau: a.niveau, titre: `${nom} ${a.niveau} plutôt que ${b.niveau}`, texte: `${nb(n.ecart, 2)} s de mieux ${ou}, sur ${a.n} passages contre ${b.n}.${n.sur === 'indice' ? ' Un seul relais le montre : à confirmer.' : ''}` }; }; let abs, tc;
+  if (v.niveauxAbs?.sur) abs = net(v.niveauxAbs, 'ABS', 'au freinage');
+  else if (h.abs < .06) abs = { quoi: 'rien', titre: 'L\'ABS ne travaille pas ici', texte: 'Son niveau ne change rien dans ce virage.' };
+  else if (h.absTourne >= .15 && h.absTourne >= h.abs * .35) { const essai = v.nAbs != null && v.ecart != null && v.ecart < 18 && A.testAbs?.includes(v.i), n = v.nAbs >= 7 ? 6 : 9; abs = essai ? { quoi: 'essayer', niveau: n, titre: `Compare ${v.nAbs} et ${n} ici`, texte: `Il travaille ${nb(h.absTourne, 2)} s pendant que la voiture tourne : c'est un des virages où son réglage se sentira le plus.` } : { quoi: 'garder', titre: `Garde ${v.nAbs ?? 'ton niveau'}`, texte: `Il travaille ${nb(h.absTourne, 2)} s pendant que la voiture tourne. ${v.ecart >= 18 ? 'Mais ton point de freinage bouge trop pour voir l\'effet d\'un réglage.' : 'C\'est d\'abord la pédale à alléger en tournant.'}` }; }
+  else abs = { quoi: 'garder', titre: `Garde ${v.nAbs ?? 'ton niveau'}`, texte: `Il travaille ${nb(h.abs, 2)} s, presque tout en ligne droite : il fait son travail.` };
+  const lim = A.patinage?.limite; if (v.niveauxTc?.sur) tc = net(v.niveauxTc, 'Antipatinage', 'à la relance');
+  else if (h.coupe < .015) tc = { quoi: 'rien', titre: 'L\'antipatinage ne coupe presque pas ici', texte: 'Le baisser ne rapporterait rien dans ce virage.' };
+  else if (lim != null && h.patineTc != null && h.patineTc >= lim) tc = { quoi: 'garder', titre: `Garde ${v.nTc ?? 'ton niveau'}`, texte: `Quand il coupe, l'arrière patine de ${nb(h.patineTc, 1)} %. Au-delà de ${nb(lim)} %, ta voiture accélère moins : il te fait gagner du temps. C'est au pied droit de changer.` };
+  else if (lim != null && h.patineTc != null && h.coupe >= .04 && !(e.coupe < 0) && v.nTc > 1) tc = { quoi: 'essayer', niveau: v.nTc - 1, titre: `Essaie ${v.nTc - 1} ici`, texte: `Il te retire ${nb(h.coupe, 2)} s de plein gaz alors que l'arrière ne patine que de ${nb(h.patineTc, 1)} % : il coupe un peu tôt.` };
+  else tc = { quoi: 'garder', titre: `Garde ${v.nTc ?? 'ton niveau'}`, texte: `Il te retire ${nb(h.coupe, 2)} s de plein gaz. ${e.coupe < 0 ? 'Tes bons passages le font moins couper, au même niveau : c\'est la pédale qui compte.' : h.coupe < .04 ? 'C\'est trop peu pour qu\'un autre niveau se voie.' : 'Rien dans tes tours ne montre qu\'un autre niveau irait plus vite.'}` };
+  return { abs, tc };
+}
+export function habitudes(A) {
+  const m = new Map(); for (const v of A.virages) for (const q of v.conseils) { const s = Math.sign(v.compare?.ecarts?.[q.c] ?? -1), k = `${q.c}${q.sur === 'repere' ? -1 : s}`; if (!m.has(k)) m.set(k, { c: q.c, sens: s, titre: q.titre.replace(/ \d+([,.]\d+)? (m|km\/h)( de plus)?/, '').replace(/ : vise \d+ %/, ''), virages: [], perte: 0 }); const x = m.get(k); x.virages.push(v.i); x.perte += q.perte; }
+  return [...m.values()].filter(x => x.virages.length >= 3).sort((a, b) => b.perte - a.perte).slice(0, 4);
+}
+export function programme(A) { return [...A.virages].filter(v => v.gain >= .04 && v.conseils.length).sort((a, b) => b.gain * CONFIANCE[b.conseils[0].sur] - a.gain * CONFIANCE[a.conseils[0].sur]).slice(0, 3).map(v => ({ i: v.i, gain: v.gain, conseil: v.conseils[0] })); }

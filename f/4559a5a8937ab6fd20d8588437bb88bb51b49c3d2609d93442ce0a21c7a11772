@@ -1,0 +1,91 @@
+import * as C from './calculs.js';
+import * as F from './film.js';
+import { h, $, $$ } from './ui.js';
+const FAITS = { arret: ['arrêt', 'arrêts'], contact: ['contact', 'contacts'], avert: ['avertissement', 'avertissements'], sanction: ['pénalité', 'pénalités'] };
+const DESSUS = ['arret', 'contact', 'sanction'];
+const MOTS = { arret: 'Arrêt', contact: 'Contact', sanction: 'Pénalité' };
+const s_ = n => n > 1 ? 's' : '';
+export function faits(f, qui) {
+  const cles = f.places ? ['arret', 'contact', 'avert', 'sanction'] : ['contact', 'avert'];
+  return cles.filter(k => k === 'arret' || f.suivi).map(k => {
+    const l = f.evts.filter(e => e.k === k), part = F.parPilote(f, k), noms = [...new Set(l.flatMap(e => e.avec ?? []))], motifs = [...new Set(l.map(e => e.motif).filter(Boolean))];
+    const detail = part ? '' : k === 'contact' && noms.length ? `avec ${noms.slice(0, 2).join(', ')}${noms.length > 2 ? ` et ${noms.length - 2} autre${s_(noms.length - 2)}` : ''}` : k === 'sanction' ? motifs.join(', ') : k === 'avert' && l.length ? 'limites de piste' : '';
+    return { k, n: l.length, nom: FAITS[k][l.length > 1 ? 1 : 0], detail, part: part?.map(p => ({ nom: qui.nommer(p.nom, p.moi), c: qui.couleur(p.nom, p.moi), n: p.n })) };
+  });
+}
+const partage = l => h`<span class="b-part" title="${l.map(p => `${p.nom} ${p.n}`).join(', ')}">${l.filter(p => p.n).map(p => h`<em style="--p:${p.c};flex-grow:${p.n}">${p.n}</em>`)}</span>`;
+export const casesFaits = (l, actif = true) => h`<div class="resume-course b-faits">${l.map(x => h`<button type="button" class="b-fait ${x.k} ${x.n ? '' : 'zero'}" data-fait="${x.k}" aria-pressed="false" ${x.n && actif ? '' : h`disabled`}><b>${x.n}</b><span>${x.nom}</span>${x.part ? (x.n ? partage(x.part) : '') : h`<small>${x.detail}</small>`}</button>`)}</div>`;
+export function souplesse(l) {
+  const n = l.length, p = l.slice(1).map((q, i) => (q[1] - l[i][1]) / (q[0] - l[i][0])), m = l.map((_, i) => i === 0 ? p[0] ?? 0 : i === n - 1 ? p[i - 1] : p[i - 1] * p[i] <= 0 ? 0 : 2 * p[i - 1] * p[i] / (p[i - 1] + p[i])), t = x => x.toFixed(1);
+  return {
+    trace: l.map((q, i) => { if (!i) return `M${t(q[0])} ${t(q[1])}`; const a = l[i - 1], d = (q[0] - a[0]) / 3; return `C${t(a[0] + d)} ${t(a[1] + m[i - 1] * d)} ${t(q[0] - d)} ${t(q[1] - m[i] * d)} ${t(q[0])} ${t(q[1])}`; }).join(''),
+    y(x) { if (!n || x < l[0][0] - .5 || x > l[n - 1][0] + .5) return null; let i = 1; while (i < n - 1 && l[i][0] < x) i++; if (n < 2) return l[0][1]; const a = l[i - 1], b = l[i], d = b[0] - a[0], u = Math.max(0, Math.min(1, (x - a[0]) / d)), v = 1 - u; return v * v * (1 + 2 * u) * a[1] + v * v * u * d * m[i - 1] + u * u * (1 + 2 * v) * b[1] - u * u * v * d * m[i]; },
+  };
+}
+export function bobine(zone, f, qui) {
+  const pts = [...(f.depart ? [[0, f.depart]] : []), ...f.places], x0 = pts[0][0], fin = pts.at(-1)[0], N = Math.max(fin, x0 + 1), equipage = f.relais.length > 1;
+  const R = (equipage ? f.relais : [{ de: x0 + 1, a: N, nom: qui.seul, moi: true }]).map(r => ({ ...r, prenom: qui.nommer(r.nom, r.moi), c: qui.couleur(r.nom, r.moi) }));
+  const autres = (qui.peloton ?? []).map(l => l.filter(p => p[0] >= x0 && p[0] <= N)).filter(l => l.length > 1);
+  const haut = 1, bas = Math.max(5, ...pts.map(p => p[1]), ...autres.flatMap(l => l.map(p => p[1]))), P = new Map(pts), placeA = n => { for (let i = n; i >= x0; i--) if (P.has(i)) return P.get(i); return pts[0][1]; }, auVolant = n => R.find(r => n <= r.a) ?? R.at(-1);
+  const chute = f.statut === 'DNF' ? 'Abandon' : f.statut === 'DQ' ? 'Disqualifié' : null, terme = chute ?? (qui.coupe ? 'Fin des données' : 'Arrivée');
+  const pilotes = !equipage ? [] : qui.pilotes ?? [...new Set(R.map(r => r.prenom))].map(prenom => { const l = R.filter(r => r.prenom === prenom); return { prenom, c: l[0].c, tours: l.reduce((a, r) => a + r.a - r.de + 1, 0) }; });
+  const vite = k => Math.min(...pilotes.map(p => p[k]).filter(Boolean)), chrono = (p, k, nom) => p[k] ? h`<div class="${pilotes.length > 1 && p[k] === vite(k) ? 'tete' : ''}"><dt>${nom}</dt><dd>${C.chrono(p[k])}</dd></div>` : '';
+  zone.classList.add('bobine');
+  zone.innerHTML = h`<div class="b-tete"><b class="b-place"></b><div class="b-tour"><b></b><small></small></div><div class="b-dit" aria-live="off"></div></div>
+    <div class="b-plan" tabindex="0" role="slider" aria-label="Le film de la course, tour par tour" aria-valuemin="${x0}" aria-valuemax="${N}"><svg></svg></div>
+    ${pilotes.length ? h`<div class="pilotes-course">${pilotes.map(p => h`<article style="--p:${p.c}"><h3>${p.prenom}</h3><dl><div><dt>Tours</dt><dd>${p.tours}</dd></div>${chrono(p, 'moyenne', 'Tour moyen')}${chrono(p, 'meilleur', 'Meilleur tour')}</dl></article>`)}</div>` : ''}${casesFaits(faits(f, qui))}`;
+  const plan = $('.b-plan', zone), svg = $('svg', plan), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, G = 52 * rem, DR = 22 * rem, HC = (autres.length ? 330 : 230) * rem, HA = 34 * rem, RANG = 24 * rem;
+  let L = 0, HI = 0, epingles = [], filtre = null, ici = null, ruban = null, fils = [];
+  const px = n => G + (n - x0) / (N - x0) * (L - G - DR), py = p => HI + 10 * rem + (p - haut) / (bas - haut) * (HC - 24 * rem);
+  const ranger = () => {
+    const pres = (filtre ? 84 : 58) * rem, l = (filtre ? [filtre] : DESSUS).flatMap(k => { const r = []; for (const e of f.evts.filter(q => q.k === k)) { const d = r.at(-1); if (d && px(e.n) - px(d.tours[0]) < pres) { d.tours.push(e.n); d.fort ||= e.fort; } else r.push({ k, tours: [e.n], fort: e.fort }); } return r; }).sort((a, b) => a.tours[0] - b.tours[0]), rangs = [];
+    for (const e of l) {
+      const a = e.tours[0], b = e.tours.at(-1), n = e.tours.length; e.mot = filtre ? (a === b ? `Tour ${a}` : `Tours ${a} ${n === 2 ? 'et' : 'à'} ${b}`) : n > 1 ? `${n} ${FAITS[e.k][1]}` : e.k === 'contact' && e.fort ? 'Gros contact' : MOTS[e.k];
+      e.x = px(a); const w = e.mot.length * 4.3 * rem; e.tx = Math.max(G + w, Math.min(L - DR - w, e.x)); let i = rangs.findIndex(x => e.tx - w - x >= 10 * rem); if (i < 0) i = rangs.length < 4 ? rangs.length : rangs.indexOf(Math.min(...rangs)); rangs[i] = e.tx + w; e.rang = i;
+    }
+    HI = Math.max(filtre ? 2 : 1, rangs.length) * RANG + 14 * rem; for (const e of l) e.y = HI - 22 * rem - e.rang * RANG; return l;
+  };
+  const dessiner = () => {
+    L = plan.clientWidth; if (L < 200) return; epingles = ranger(); const courbe = l => souplesse(l.map(p => [px(p[0]), py(p[1])])); ruban = courbe(pts); fils = autres.map(courbe);
+    const H = HI + HC + HA, sol = HI + HC, ticks = bas <= 8 ? Array.from({ length: bas }, (_, i) => i + 1) : [1, ...Array.from({ length: Math.floor(bas / 5) }, (_, i) => 5 * i + 5)], pasx = [1, 2, 5, 10, 20, 50, 100].find(k => (N - x0) / k <= Math.max(3, L / 120 / rem)) ?? 200, tours = []; for (let v = pasx; v < N - pasx * .45; v += pasx) tours.push(v);
+    const bord = i => i ? px(R[i].de - 1) : -200, bout = i => i === R.length - 1 ? L + 200 : px(R[i].a), trait = (l, q = '') => h`<path d="${ruban.trace}" fill="none" stroke-width="${l * rem}" stroke-linejoin="round" stroke-linecap="round" class="${q}"/>`;
+    svg.setAttribute('viewBox', `0 0 ${L} ${H}`); svg.setAttribute('height', H);
+    svg.innerHTML = h`<defs><clipPath id="b-vu"><rect x="-200" y="-200" width="${L + 400}" height="${H + 400}"/></clipPath>${R.map((r, i) => h`<clipPath id="bz${i}"><rect x="${bord(i)}" y="-200" width="${Math.max(0, bout(i) - bord(i))}" height="${H + 400}"/></clipPath>`)}
+        <g id="b-scene">${fils.map(q => h`<path class="b-fil" d="${q.trace}"/>`)}${R.map((r, i) => h`<g class="b-relais" clip-path="url(#bz${i})" stroke="${r.c}">${trait(70, 'b-aura')}${trait(16, 'b-halo')}${trait(6.5)}</g>`)}${trait(1.6, 'b-coeur')}</g></defs>
+      ${ticks.map(v => h`<text class="b-axe" x="${G - 16 * rem}" y="${py(v) + 5 * rem}" text-anchor="end">P${v}</text>`)}
+      <text class="b-axe" x="${px(x0)}" y="${H - 5 * rem}">${x0 ? `Tour ${x0}` : 'Départ'}</text>${tours.filter(v => px(v) - px(x0) > 80 * rem).map(v => h`<text class="b-axe" x="${px(v)}" y="${H - 5 * rem}" text-anchor="middle">${v}</text>`)}<text class="b-axe" x="${L - DR + 10 * rem}" y="${H - 5 * rem}" text-anchor="end">${terme}</text>
+      ${epingles.map(e => h`<line class="b-tige ${e.k}" x1="${e.x}" x2="${e.x}" y1="${e.y + 7 * rem}" y2="${py(placeA(e.tours[0]))}"/>`)}
+      <g class="b-courbe"><use class="b-futur" href="#b-scene"/><g clip-path="url(#b-vu)"><use href="#b-scene"/></g></g><line class="b-aiguille" y1="${HI}" y2="${sol}"/>
+      ${epingles.map((e, i) => h`<g class="b-epingle ${e.k} ${e.fort ? 'fort' : ''}" data-i="${i}"><text x="${e.tx}" y="${e.y}" text-anchor="middle">${e.mot}</text></g>`)}
+      ${fils.map(() => h`<circle class="b-autre" r="${3.4 * rem}"/>`)}<circle class="b-tete-lecture" r="${9 * rem}"/>`.toString();
+    montrer(ici);
+  };
+  const dire = l => h`${l.map(d => h`<span class="${d.k}">${d.texte}</span>`)}`;
+  function aCeTour(n) {
+    const r = equipage ? R.findIndex((q, i) => i && q.de === n) : -1, q = R[r];
+    return [...(q ? [{ k: 'relais', texte: `${q.prenom} prend le volant${q.h ? ` à ${q.h}` : ''}` }] : []), ...F.auTour(f, n)];
+  }
+  function placer(t) {
+    const x = px(t ?? N), y = ruban.y(Math.min(x, px(fin))), tete = $('.b-tete-lecture', svg), a = $('.b-aiguille', svg); tete.setAttribute('cx', x); tete.setAttribute('cy', y); tete.style.stroke = auVolant(Math.max(x0 + 1, Math.ceil((t ?? N) - .001))).c; a.setAttribute('x1', x); a.setAttribute('x2', x);
+    $('#b-vu rect', svg).setAttribute('width', t == null ? L + 400 : x + 200); if (t == null) return;
+    $$('.b-autre', svg).forEach((c, i) => { const v = fils[i].y(x); c.style.display = v == null ? 'none' : ''; if (v != null) { c.setAttribute('cx', x); c.setAttribute('cy', v); } });
+  }
+  function montrer(n) {
+    ici = n; const t = n ?? N, p = placeA(t), r = auVolant(t), place = $('.b-place', zone); if (!L) return; placer(n);
+    zone.classList.toggle('en-cours', n != null); for (const g of $$('.b-epingle', svg)) g.classList.toggle('ici', n != null && epingles[g.dataset.i].tours.includes(n));
+    place.textContent = n == null ? (chute ?? `P${f.arrivee ?? p}`) : `P${p}`; place.style.color = n != null && equipage ? r.c : '';
+    $('.b-tour b', zone).textContent = n == null ? `${f.tours} tour${s_(f.tours)}` : n ? `Tour ${n}` : 'Départ'; $('.b-tour small', zone).textContent = `sur ${N}`;
+    const l = n == null ? [] : aCeTour(n); $('.b-dit', zone).innerHTML = n == null ? h`<p>${qui.verdict ?? (chute ? [chute, F.cause(f.cause)].filter(Boolean).join(' : ') : f.depart && f.arrivee ? `Départ P${f.depart}, arrivée P${f.arrivee}.` : '')}</p>` : dire(l);
+    plan.setAttribute('aria-valuenow', t); plan.setAttribute('aria-valuetext', `${n == null ? terme : `Tour ${t}`}, P${p}. ${l.map(d => d.texte).join('. ')}`);
+  }
+  const epingle = e => { const b = plan.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top; return my < HI ? epingles.find(p => Math.abs(p.tx - mx) < p.mot.length * 4.6 * rem && Math.abs(p.y - 5 * rem - my) < 13 * rem) : null; };
+  const viser = e => { const mx = e.clientX - plan.getBoundingClientRect().left, q = epingle(e); if (q) return q.tours[0]; return Math.max(x0, Math.min(N, Math.round(x0 + (mx - G) / (L - G - DR) * (N - x0)))); };
+  const contact = e => { const q = qui.voir && epingle(e); return q?.k === 'contact' ? q : null; };
+  plan.onpointermove = e => { if (!L) return; montrer(viser(e)); plan.classList.toggle('b-ouvre', !!contact(e)); };
+  plan.onpointerdown = e => montrer(viser(e)); plan.onclick = e => { const q = contact(e); if (q) qui.voir(q.tours[0]); };
+  plan.onpointerleave = () => montrer(null);
+  plan.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key]; if (!d && !['Home', 'End'].includes(e.key)) return; e.preventDefault(); montrer(e.key === 'Home' ? x0 : e.key === 'End' ? N : Math.max(x0, Math.min(N, (ici ?? (d > 0 ? x0 - 1 : N + 1)) + d))); };
+  let garde = null; const filtrer = k => { if (filtre === k) return; filtre = k; zone.dataset.filtre = k ?? ''; dessiner(); };
+  for (const b of $$('.b-fait:not(.zero)', zone)) { b.onpointerenter = () => filtrer(b.dataset.fait); b.onpointerleave = () => filtrer(garde); b.onclick = () => { garde = garde === b.dataset.fait ? null : b.dataset.fait; $$('.b-fait', zone).forEach(x => x.setAttribute('aria-pressed', x.dataset.fait === garde)); filtrer(garde); }; }
+  new ResizeObserver(() => { if (plan.clientWidth !== L) dessiner(); }).observe(plan); dessiner();
+}

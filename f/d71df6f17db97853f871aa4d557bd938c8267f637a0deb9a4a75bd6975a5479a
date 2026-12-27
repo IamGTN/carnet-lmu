@@ -1,0 +1,28 @@
+const PAS = 5, borne = (a, b, x) => Math.max(a, Math.min(b, x)), angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+export const PANNEAUX = [50, 100, 150, 200, 250, 300];
+export function endroit(points, m) {
+  const i = borne(0, points.length - 2, Math.floor(m / PAS)), f = borne(0, 1, m / PAS - i), a = points[i], b = points[i + 1], r = v => Math.round(v * 100) / 100;
+  return { x: r(a[5] + (b[5] - a[5]) * f), z: r(a[6] + (b[6] - a[6]) * f), cap: r(Math.atan2(b[5] - a[5], b[6] - a[6])) };
+}
+export function distance(points, e, de, a) {
+  let m = null, mieux = 20; for (let i = borne(0, points.length - 2, Math.floor(de / PAS)); i <= Math.min(points.length - 2, Math.ceil(a / PAS)); i++) {
+    const p = points[i], q = points[i + 1], x = q[5] - p[5], z = q[6] - p[6], f = borne(0, 1, ((e.x - p[5]) * x + (e.z - p[6]) * z) / (x * x + z * z || 1)), d = Math.hypot(p[5] + x * f - e.x, p[6] + z * f - e.z); if (d < mieux && angle(Math.atan2(x, z), e.cap) < 1) { mieux = d; m = (i + f) * PAS; }
+  } return m;
+}
+export function trouver(liste, points, q, ici) {
+  if (ici.lent == null) return null; const vise = ici.entree ?? ici.lent, l = [];
+  for (const r of liste ?? []) {
+    if (r.panneau) { const f = distance(points, r.panneau.f, ici.frein - 100, ici.frein + 100), m = f == null || Math.abs(f - ici.frein) > 60 ? null : distance(points, r.panneau, f, f + r.panneau.m + 80); if (m != null) l.push({ r, m }); }
+    else { const m = distance(points, r, q.de * PAS, ici.lent + 60); if (m != null && m > ici.frein - 60 && Math.abs(m - vise) <= 60) l.push({ r, m }); }
+  }
+  return l.sort((a, b) => !!b.r.panneau - !!a.r.panneau || Math.abs(a.m - vise) - Math.abs(b.m - vise))[0] ?? null;
+}
+export function retenir(liste, points, q, ici) {
+  if (ici.entree == null || !(ici.n >= 5)) return false; const t = trouver(liste, points, q, ici), sur = !ici.flou && ici.n >= 8; if (t && (t.r.sur || !sur && t.r.n >= ici.n || t.r.panneau)) return false;
+  const neuf = { ...endroit(points, ici.entree), sur, n: ici.n }; if (t) Object.assign(t.r, neuf); else liste.push(neuf); return true;
+}
+export function calerPanneau(liste, points, q, ici, habituel, m) {
+  let r = trouver(liste, points, q, ici)?.r; if (!m) { if (r) { delete r.panneau; if (r.x == null) liste.splice(liste.indexOf(r), 1); } return; }
+  if (!r) liste.push(r = ici.entree == null ? {} : { ...endroit(points, ici.entree), sur: false, n: ici.n }); r.panneau = { ...endroit(points, habituel + m), m, f: endroit(points, habituel) };
+}
+export function avant(repere, debut, fin, flou) { if (repere == null || debut == null || repere - debut < 5) return null; const p = flou ? 10 : fin ? 1 : 5; return `${flou ? 'environ ' : ''}${Math.max(p, Math.round((repere - debut) / p) * p)} m`; }

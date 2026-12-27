@@ -1,0 +1,17 @@
+const NUIT_BLEUE = { sol: ['#081138', '#223a92'], courbe: [.16, .3, .95], lisere: '#5f83ff', arbre: [.47, .55, .17], eau: '#2f7dff', mur: '#8ea3e6', soleil: '#fff4e4', force: 3.1, vers: [-.8, 1.05, -.55], ciel: '#a9c0ff', bas: '#1a2a70', diffus: 1.7, brume: '#16267a' };
+const de = x => ({ ...NUIT_BLEUE, ...x });
+const FORET = de({ sol: ['#0b2a1c', '#3d7a48'], courbe: [.2, .75, .4], lisere: '#6be3a4', arbre: [.37, .5, .19], mur: '#cdd6df', soleil: '#fff0d2', ciel: '#cfe4ff', bas: '#17402a', brume: '#0f4a38' });
+const COUCHANT = de({ sol: ['#1d1a47', '#7f78b4'], courbe: [1, .62, .35], lisere: '#ffc48a', arbre: [.4, .3, .2], mur: '#ffe2c2', soleil: '#ffc48f', force: 3.6, vers: [-1, .55, -.35], ciel: '#a9a4ff', bas: '#2b2360', diffus: 1.7, brume: '#6a3a6e' });
+const DESERT = de({ vie: 'sable', sol: ['#5a4636', '#cdb795'], courbe: [1, .62, .25], lisere: '#ffbd78', arbre: [.22, .35, .24], mur: '#f4e2c8', soleil: '#ffe2bd', force: 3.3, vers: [-.95, .62, -.4], ciel: '#ffdcb8', bas: '#50290f', diffus: 1.4, brume: '#7d4520' });
+const NUIT = de({ vie: 'nuit', sol: ['#070b22', '#26316b'], courbe: [.2, .3, .8], lisere: '#7f98ff', arbre: [.52, .4, .11], mur: '#ffcf87', lumieres: .75, soleil: '#9db4ff', force: 1.5, ciel: '#6f88e6', bas: '#141c4a', diffus: 1.9, brume: '#0e1645' });
+const AZUR = de({ sol: ['#0c2a45', '#3f86a0'], courbe: [.25, .75, 1], lisere: '#6fdcff', arbre: [.42, .4, .22], mur: '#e8f0f6', soleil: '#fff6df', ciel: '#c9efff', bas: '#15405c', brume: '#11567d' });
+const LIEUX = {
+  spa: de({ ...FORET, vie: 'brume' }), monza: FORET, interlagos: de({ ...FORET, sol: ['#0d3320', '#5a9a45'], soleil: '#ffe3a8' }), silverstone: de({ ...FORET, sol: ['#17392a', '#6f9c58'], brume: '#2b5560' }),
+  imola: de({ ...FORET, sol: ['#24381b', '#97a052'], courbe: [.75, .8, .3], lisere: '#d9e07c', soleil: '#ffe6b0', brume: '#4a5a22' }),
+  'road-atlanta': de({ ...FORET, sol: ['#1f3420', '#7f8a55'], courbe: [1, .7, .35], lisere: '#ffc48a', brume: '#4d4526' }),
+  'watkins-glen': de({ ...FORET, sol: ['#33210f', '#84633a'], courbe: [1, .6, .25], lisere: '#ffb45e', arbre: [.065, .72, .34], brume: '#6b3512', vie: 'feuilles' }),
+  fuji: de({ sol: ['#27233f', '#8587b5'], courbe: [1, .55, .8], lisere: '#ffb3d6', arbre: [.93, .5, .55], mur: '#f3e6f0', soleil: '#ffe9f0', ciel: '#ffd9ec', bas: '#3b2c55', brume: '#64325f', vie: 'petales' }),
+  castellet: COUCHANT, barcelone: COUCHANT, portimao: COUCHANT, cota: de({ ...COUCHANT, sol: ['#3a3420', '#a99a62'], brume: '#6e5230' }), 'laguna-seca': de({ ...DESERT, sol: ['#564a2e', '#c9b888'], arbre: [.26, .4, .2], brume: '#76571a' }),
+  bahrein: DESERT, lusail: de({ ...NUIT, sol: ['#1c1424', '#7a5746'], courbe: [1, .55, .4], lisere: '#ffb38a', brume: '#43233f' }), 'le-mans': NUIT, daytona: NUIT, 'long-beach': AZUR, sebring: AZUR,
+};
+export const ambiance = c => LIEUX[c] ?? NUIT_BLEUE;

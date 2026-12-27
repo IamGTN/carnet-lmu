@@ -1,0 +1,41 @@
+import { h, $ } from './ui.js';
+let G, DR = 20, B;
+let numero = 0;
+const pasRond = (etendue, n) => { const b = 10 ** Math.floor(Math.log10(etendue / n)); return [1, 2, 5, 10].map(k => k * b).find(p => etendue / p <= n); };
+export function courbe(zone, o) {
+  const X = [...o.series.flatMap(s => s.points.map(p => p[0])), ...(o.bandes ?? []).flatMap(b => b.marques.flatMap(m => [m.x, m.x1 ?? m.x]))], Y = o.series.flatMap(s => s.points.map(p => p[1])), x0 = Math.min(...X), x1 = Math.max(...X, x0 + 1e-6);
+  let [y0, y1] = o.y ?? [Math.min(...Y), Math.max(...Y)]; if (o.zero) { y0 = Math.min(0, y0); y1 = Math.max(0, y1); } if (y0 === y1) { y0 -= 1; y1 += 1; }
+  if (!o.y) { const m = (y1 - y0) * .06; y0 -= m; y1 += m; }
+  if (o.zero && o.haut) { const e = (y1 - y0) * .24; y0 = Math.min(y0, -e); y1 = Math.max(y1, e); }
+  zone.classList.add('courbe'); zone.innerHTML = h`<figcaption><b>${o.titre}</b>${o.note ? h`<small>${o.note}</small>` : ''}<span>${o.series.length > 1 ? o.series.map(s => h`<i class="${s.classe}">${s.nom}</i>`) : ''}</span></figcaption><div class="plan" tabindex="0" role="img" aria-label="${o.titre}. Flèches gauche et droite pour lire les valeurs."><svg></svg><div class="lecture" hidden></div></div>`;
+  const plan = $('.plan', zone), svg = $('svg', zone), lu = $('.lecture', zone), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, H = Math.round(o.hauteur * rem); G = Math.round((o.bandes?.length ? 132 : 70) * rem); const LB = Math.round(30 * rem), HB = (o.bandes?.length ?? 0) * LB; B = Math.round(26 * rem); const HT = Math.round((o.reperes ? 26 : 12) * rem), cle = ++numero; let L = 0, px, py, curseur = null;
+  const dessiner = () => {
+    L = plan.clientWidth; if (L < 60) return;
+    px = x => G + (x - x0) / (x1 - x0) * (L - G - DR); py = y => HT + (o.inverse ? y - y0 : y1 - y) / (y1 - y0) * (H - HT - B);
+    let pas = pasRond(y1 - y0, H > 150 ? 5 : 3), pasx = pasRond(x1 - x0, Math.max(3, L / 110 / rem)); if (o.entier) pas = Math.max(1, pas); pasx = Math.max(1, pasx);
+    const gy = [], gx = []; for (let v = Math.ceil(y0 / pas) * pas; v <= y1 + 1e-9; v += pas) gy.push(v); for (let v = o.depuis ?? Math.ceil(x0 / pasx) * pasx; v <= x1 + 1e-9; v += pasx) gx.push(v);
+    svg.setAttribute('viewBox', `0 0 ${L} ${H + HB}`); svg.setAttribute('height', H + HB);
+    const zero = py(0), forme = o.aire ? `M${px(o.series[0].points[0][0])} ${zero}` + o.series[0].points.map(p => `L${px(p[0]).toFixed(1)} ${py(p[1]).toFixed(1)}`).join('') + `V${zero}Z` : '';
+    svg.innerHTML = h`${(o.reperes ?? []).map((r, i) => h`<rect class="repere ${i % 2 ? '' : 'pair'}" x="${px(r.x0)}" y="0" width="${px(r.x1) - px(r.x0)}" height="${H - B}"/><text class="num" x="${(px(r.x0) + px(r.x1)) / 2}" y="${16 * rem}" text-anchor="middle">${r.nom}</text>`)}${gy.map(v => h`<line class="${o.zero && Math.abs(v) < 1e-9 ? 'zero' : 'trait'}" x1="${G}" x2="${L - DR}" y1="${py(v)}" y2="${py(v)}"/><text x="${G - 10}" y="${py(v) + 4 * rem}" text-anchor="end">${o.fy(v)}</text>`)}
+      ${gx.map(v => h`<text x="${px(v)}" y="${H - 6}" text-anchor="middle">${o.fx(v)}</text>`)}
+      ${o.aire ? h`<clipPath id="h${cle}"><rect x="0" y="0" width="${L}" height="${zero}"/></clipPath><clipPath id="b${cle}"><rect x="0" y="${zero}" width="${L}" height="${H}"/></clipPath><path class="aire sa" clip-path="url(#h${cle})" d="${forme}"/><path class="aire sb" clip-path="url(#b${cle})" d="${forme}"/>` : ''}<svg x="0" y="0" width="${L}" height="${H - B + 4}">${o.series.map(s => h`<path class="${s.classe}" d="${s.points.map((p, i) => `${i && !p[2]?.coupe ? 'L' : 'M'}${px(p[0]).toFixed(1)} ${py(p[1]).toFixed(1)}`).join('')}"/>${s.ronds ? s.points.map(p => h`<circle class="${s.classe} ${p[2]?.creux ? 'creux' : ''}" cx="${px(p[0])}" cy="${py(p[1])}" r="4"/>`) : ''}`)}</svg>
+      ${o.haut ? h`<text class="sens" x="${G + 8}" y="${HT + 15 * rem}">↑ ${o.haut}</text>` : ''}${o.bas ? h`<text class="sens" x="${G + 8}" y="${H - B - 8 * rem}">↓ ${o.bas}</text>` : ''}
+      ${(o.bandes ?? []).map((b, i) => { const y = H + LB * (i + .5); return h`<g class="bande ${b.classe}"><line class="trait" x1="${G}" x2="${L - DR}" y1="${y}" y2="${y}"/><text x="${G - 14}" y="${y + 5 * rem}" text-anchor="end">${b.nom}</text>${b.marques.map(m => { if (m.x1 == null) return h`<circle cx="${px(m.x)}" cy="${y}" r="${(m.gros ? 8 : 5) * rem}"/>`; const a = px(m.x), l = Math.max(3, px(m.x1) - a - 2); return h`<rect class="${m.moi ? 'moi' : ''}" x="${a}" y="${y - 11 * rem}" width="${l}" height="${22 * rem}" rx="5"/>${l > (m.nom.length * 8 + 14) * rem ? h`<text class="nom" x="${a + l / 2}" y="${y + 5 * rem}" text-anchor="middle">${m.nom}</text>` : ''}`; })}</g>`; })}
+      <line class="curseur" y1="${HT}" y2="${H - B + (HB ? B + HB : 0)}" visibility="hidden"/>`.toString();
+    if (curseur != null) poser(curseur);
+  };
+  const proche = (s, x) => { let a = 0, b = s.points.length - 1; while (b - a > 1) { const m = (a + b) >> 1; s.points[m][0] <= x ? a = m : b = m; } return Math.abs(s.points[a][0] - x) <= Math.abs(s.points[b][0] - x) ? s.points[a] : s.points[b]; };
+  function poser(x) {
+    curseur = x; const c = $('.curseur', svg); if (!c) return; lu.hidden = x == null; c.setAttribute('visibility', x == null ? 'hidden' : 'visible'); if (x == null) return;
+    c.setAttribute('x1', px(x)); c.setAttribute('x2', px(x));
+    lu.innerHTML = h`<small>${(o.lireX ?? o.fx)(x)}</small>${o.series.map(s => { const p = proche(s, x); return Math.abs(p[0] - x) > (x1 - x0) / 20 ? '' : h`<b class="${s.classe}">${o.lireY ? o.lireY(p) : o.fy(p[1])}</b>`; })}${(o.detail?.(x) ?? []).map(d => h`<span class="dit ${d.k}">${d.texte}</span>`)}`;
+    const droite = px(x) > L * .7; lu.style.left = droite ? '' : px(x) + 12 + 'px'; lu.style.right = droite ? L - px(x) + 12 + 'px' : '';
+  }
+  const grille = [...new Set(X)].sort((a, b) => a - b), caler = x => grille.reduce((m, v) => Math.abs(v - x) < Math.abs(m - x) ? v : m, grille[0]), dire = x => { poser(x); o.survol?.(x); };
+  plan.onpointermove = e => { if (!px) return; const f = (e.clientX - plan.getBoundingClientRect().left - G) / (L - G - DR); dire(f < -.02 || f > 1.02 ? null : caler(x0 + Math.max(0, Math.min(1, f)) * (x1 - x0))); };
+  plan.onpointerleave = () => dire(null);
+  plan.onkeydown = e => { const s = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!s) return; e.preventDefault(); const saut = Math.max(1, Math.round(grille.length / 200)), i = curseur == null ? (s > 0 ? -saut : grille.length) : grille.indexOf(caler(curseur)); dire(grille[Math.max(0, Math.min(grille.length - 1, i + s * saut))]); };
+  new ResizeObserver(() => { if (plan.clientWidth !== L) dessiner(); }).observe(plan); dessiner();
+  return { poser };
+}
+export function relier(options, zones, enPlus) { const l = zones.map((z, i) => courbe(z, { ...options[i], survol: x => { l.forEach((c, j) => j !== i && c.poser(x)); enPlus?.(x); } })); return x => l.forEach(c => c.poser(x)); }

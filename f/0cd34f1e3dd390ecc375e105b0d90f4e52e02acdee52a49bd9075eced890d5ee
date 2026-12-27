@@ -1,0 +1,78 @@
+import * as C from './calculs.js';
+import { h, $ } from './ui.js';
+import { COULEURS, etat, MOTS, hauteur, RANGE, bande, dessiner as graphique, plan as tracerPlan, virage } from './duel-frise.js';
+const ALLURES = [[1, 'Vitesse réelle'], [.5, 'Ralenti ½'], [.25, 'Ralenti ¼']], VUES = [['suivre', 'Poursuite'], ['dessus', 'Au-dessus'], ['bord', 'Cockpit']], MAXI = 4;
+export async function ouvrir(zone, { d, s, quand, prendre, sobre = false }) {
+  zone.innerHTML = h`<div class="d-scene"><p class="d-attente" aria-live="polite">Construction du circuit…</p></div>
+    <div class="d-ecart" hidden><b></b><span></span><p class="d-virage"><strong></strong><em></em></p></div>
+    ${[[0, 2], [1, 3]].map((c, j) => h`<div class="d-col c${j}">${c.map(k => h`<div class="d-pilote p${k}" data-face="${k}" hidden><div class="d-nom"><strong></strong><span class="d-delta"></span></div><div class="d-vite"><b></b><span>km/h</span><i></i></div><p class="d-etat"></p><div class="d-pedale d-frein"><em>Frein</em><u><s></s></u></div><div class="d-pedale d-gaz"><em>Gaz</em><u><s></s></u></div><div class="d-pedale d-volant"><em>Volant</em><u><s></s></u></div></div>`)}</div>`)}
+    <svg class="d-plan" viewBox="0 0 114 114" role="img" aria-label="Le plan du circuit et la place des voitures" hidden></svg>
+    <div class="d-lecon" aria-live="polite" hidden></div>
+    <div class="d-bas" hidden><div class="d-frise" role="slider" tabindex="0" aria-label="Avancement" aria-valuemin="0" aria-valuemax="100"><div class="d-noms">${Array.from({ length: MAXI }, (_, k) => h`<p class="p${k}" hidden><b></b><span></span></p>`)}</div><div class="d-toile"><canvas></canvas><u hidden></u><i></i></div></div>
+      <div class="d-rang"><button type="button" class="d-jouer" aria-label="Pause"></button><button type="button" class="d-debrief">Débrief</button><button type="button" class="d-ranger">Graphique</button><span></span><button type="button" class="d-accord"></button><button type="button" class="d-allure"></button><div class="d-vues">${VUES.map(([id, nom]) => h`<button type="button" data-vue="${id}">${nom}</button>`)}</div><button type="button" class="d-plein">Plein écran</button></div></div>`;
+  const scene = $('.d-scene', zone), attente = $('.d-attente', zone), frise = $('.d-frise', zone), toile = $('canvas', frise), large = $('.d-toile', frise), curseur = $('i', large), survol = $('u', large), rangs = [...frise.querySelectorAll('.d-noms p')], svgPlan = $('.d-plan', zone), vEcart = $('.d-virage', zone), bEcart = $('.d-ecart b', zone), carte = $('.d-lecon', zone), P = Array.from({ length: MAXI }, (_, k) => $(`.d-pilote.p${k}`, zone)).map(e => ({ e, d: $('.d-delta', e), v: $('.d-vite b', e), r: $('.d-vite i', e), m: $('.d-etat', e), f: $('.d-frein s', e), g: $('.d-gaz s', e), o: $('.d-volant s', e) }));
+  const { duel } = await import('./duel3d.js'); let L = null, I = [0, 1], dernier = 0, lecon = null, carteP = null, vise = null, place = 0; const vu = {};
+  const ecrire = (cle, x, f) => { if (vu[cle] !== x) { vu[cle] = x; f(x); } };
+  const surPlace = q => {
+    place = q.i; q.autos.forEach((a, k) => { const p = P[k]; ecrire('v' + k, Math.round(a.v), x => { p.v.textContent = x; }); ecrire('r' + k, a.rapport, x => { p.r.textContent = `${x}e`.replace('1e', '1re'); }); ecrire('f' + k, Math.round(a.frein), x => { p.f.style.transform = `scaleX(${x / 100})`; }); ecrire('g' + k, Math.round(a.gaz), x => { p.g.style.transform = `scaleX(${x / 100})`; }); ecrire('o' + k, Math.round(a.volant), x => { p.o.style.transform = `translateX(${Math.max(-50, Math.min(50, x))}%)`; }); ecrire('F' + k, etat(a), x => { p.m.textContent = MOTS[x]; p.e.dataset.etat = x; }); if (vise == null) ecrire('n' + k, Math.round(a.v), x => { $('span', rangs[k]).textContent = x; });
+      if (k) ecrire('d' + k, Math.round(q.ecarts[k] * 100), x => { p.d.textContent = x ? `${C.nombre(Math.abs(x) / 100, 2)} s ${x > 0 ? 'devant' : 'derrière'}` : 'à égalité'; p.d.className = `d-delta ${!x ? '' : x > 0 !== !!L?.inverse ? 'f-perdu' : 'f-gagne'}`; }); });
+    carteP?.poser(q.autos.map(a => a.i)); annoncer(q.i);
+    ecrire('e', Math.round((L?.inverse ? -q.ecart : q.ecart) * 100) / 100, x => { bEcart.textContent = `${x > 0 ? '+' : x < 0 ? '−' : ''}${C.nombre(Math.abs(x), 2)} s`; bEcart.className = x > 0 ? 'f-perdu' : x < 0 ? 'f-gagne' : ''; });
+    curseur.style.transform = `translateX(${Math.min(1, Math.max(0, (q.i - I[0]) / (I[1] - I[0]))) * large.clientWidth}px)`; const n = performance.now(); if (n - dernier > 80 || !q.joue) { dernier = n; if (!lecon) quand(Math.max(I[0], Math.min(I[1], Math.round(q.i)))); ecrire('p', Math.round(q.part * 100), x => frise.setAttribute('aria-valuenow', Math.min(100, x))); }
+    ecrire('j', q.joue, x => { const b = $('.d-jouer', zone); b.classList.toggle('pause', x); b.setAttribute('aria-label', x ? 'Pause' : 'Lecture'); });
+  };
+  const ctl = await duel(scene, { d, s, surPlace, dire: t => { attente.textContent = t; } }); if (!ctl) return null;
+  let ranges = { bord: true, autre: false }; try { ranges = { bord: localStorage.getItem('duel-graphique-cockpit') !== 'ouvert', autre: localStorage.getItem('duel-graphique') === 'range' }; } catch {   } if (sobre) ranges = { bord: true, autre: true }; const lieuVue = () => ctl.vue === 'bord' ? 'bord' : 'autre', clos = () => ranges[lieuVue()];
+  function dessiner() {
+    if (!L) return; const n = L.tours.length, range = clos(); bas.classList.toggle('range', range); frise.style.setProperty('--h', `${range ? RANGE : hauteur(n)}px`); const l = large.clientWidth, H = large.clientHeight; if (!l || !H) return;
+    if (range) return bande(toile, l, H, { tours: L.tours, zones: L.zones, cadre: I });
+    const y = graphique(toile, l, H, { tours: L.tours, zones: L.zones, cadre: I, couleurs: L.couleurs, inverse: !!L.inverse }); rangs.forEach((e, k) => { e.hidden = k >= n; if (k < n) { e.style.top = `${y[k]}px`; $('b', e).textContent = L.noms[k]; } });
+  }
+  function annoncer(i) {
+    const v = lecon || !L ? null : virage(L.zones, i), t = v && (v.resultat != null ? `${v.resultat > .005 ? '+' : v.resultat < -.005 ? '−' : ''}${C.nombre(Math.abs(v.resultat), 2)} s` : v.dans ? `dans ${v.dans} m` : '');
+    ecrire('V', v ? `${v.z.n}|${t}` : '', x => { vEcart.hidden = !x; if (!x) return; $('strong', vEcart).textContent = v.z.nom ?? `Freinage ${v.z.n}`; const e = $('em', vEcart); e.textContent = t; e.className = v.resultat > .005 ? 'f-perdu' : v.resultat < -.005 ? 'f-gagne' : ''; });
+  }
+  const bas = $('.d-bas', zone);
+  const boutons = () => { { const b = $('.d-ranger', zone); const range = clos(); b.classList.toggle('actif', !range); b.setAttribute('aria-pressed', !range); if (L && bas.classList.contains('range') !== range) dessiner(); } zone.querySelectorAll('[data-vue]').forEach(b => { const x = b.dataset.vue === ctl.vue; b.classList.toggle('actif', x); b.setAttribute('aria-pressed', x); }); $('.d-allure', zone).textContent = ALLURES.find(a => a[0] === ctl.vitesse)[1]; $('.d-accord', zone).textContent = ctl.ensemble ? 'Côte à côte' : 'Au même moment'; $('.d-debrief', zone).textContent = lecon ? 'Arrêter le débrief' : 'Débrief'; };
+  const lire = e => { const o = large.getBoundingClientRect(); return Math.max(I[0], Math.min(I[1], I[0] + (e.clientX - o.left) / o.width * (I[1] - I[0]))); }, viser = e => ctl.aller(lire(e));
+  const regarder = i => { vise = i; survol.hidden = i == null; if (i != null) survol.style.transform = `translateX(${(i - I[0]) / (I[1] - I[0]) * large.clientWidth}px)`; L?.tours.forEach((t, k) => { vu['n' + k] = null; if (i != null) $('span', rangs[k]).textContent = Math.round(t.points[Math.min(t.points.length - 1, Math.round(i))][1]); }); if (i == null) ctl.redessiner(); };
+  frise.onpointerdown = e => { frise.setPointerCapture(e.pointerId); regarder(null); viser(e); }; frise.onpointermove = e => { if (frise.hasPointerCapture(e.pointerId)) viser(e); else regarder(lire(e)); }; frise.onpointerleave = () => regarder(null);
+  svgPlan.onclick = e => { if (!carteP || lecon) return; const m = svgPlan.getScreenCTM().inverse(), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); ctl.aller(carteP.proche(p.x, p.y)); };
+  const seconde = v => `${C.nombre(Math.abs(v), 2)} s`, ou = zone2 => { $('.d-ecart>span', zone).textContent = (L?.tours.length > 2 ? `sur ${L.noms[1]}, ` : L?.qui ? `${L.qui}, ` : '') + (zone2 ? 'depuis l\'entrée du virage' : 'depuis la ligne'); };
+  const montrer = html => { carte.innerHTML = html; carte.hidden = false; carte.classList.remove('entre'); void carte.offsetWidth; carte.classList.add('entre'); };
+  function debriefer() {
+    const B = L.debrief(); lecon = { B, k: 0, avant: ctl.vitesse, vue: ctl.vue }; if (ctl.ensemble) ctl.accorder(false); ctl.regarder('suivre');
+    if (!B.etapes.length) { montrer(h`<h3>${B.qui} ne perd de temps dans aucun virage</h3><p>${B.total <= 0 ? `Son tour est plus rapide de ${seconde(B.total)}.` : 'L\'écart se fait par petits bouts, sans virage à corriger.'}</p>`); boutons(); return; } etape();
+  }
+  function etape() {
+    const { B, k } = lecon, e = B.etapes[k], M = Math.max(.05, ...e.ph.map(Math.abs)); I = e.cadre; ctl.allure(.5); ctl.cadrer(e.cadre, () => { if (!lecon) return; if (++lecon.k < B.etapes.length) etape(); else conclure(); });
+    montrer(h`<small>${k + 1} sur ${B.etapes.length}</small><h3>${e.titre}</h3><strong class="f-perdu">${B.qui} perd ${seconde(e.v)}</strong><p>${e.mot}</p><div class="d-phases">${['Entrée', 'Milieu', 'Sortie'].map((m, i) => h`<div class="${e.ph[i] > .015 ? 'f-perdu' : e.ph[i] < -.015 ? 'f-gagne' : ''}" style="--v:${Math.abs(e.ph[i]) / M}"><span>${m}</span><b>${e.ph[i] > .005 ? '+' : e.ph[i] < -.005 ? '−' : ''}${seconde(e.ph[i])}</b></div>`)}</div>`); ou(true); boutons(); dessiner();
+  }
+  function conclure() {
+    const { B } = lecon; ctl.cadrer(B.etapes[0].cadre); I = B.etapes[0].cadre; dessiner();
+    montrer(h`<h3>À retenir</h3><strong class="f-perdu">${seconde(B.somme)} à gagner</strong><ol>${B.etapes.map(e => h`<li><b>${e.titre}</b><span>${e.mot}</span></li>`)}</ol>`); boutons();
+  }
+  function arreter(revenir = true) { if (!lecon) return; const { avant, vue } = lecon; lecon = null; carte.hidden = true; ctl.allure(avant); if (vue !== ctl.vue) ctl.regarder(vue); if (revenir) { I = L.cadre; ctl.cadrer(L.cadre); ou(L.zone); dessiner(); } boutons(); }
+  zone.onclick = e => {
+    const f = +e.target.closest('.d-pilote')?.dataset.face; if (f > 1) { e.stopPropagation(); return prendre?.(f); }
+    const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.matches('.d-jouer')) ctl.jouer(); else if (b.matches('.d-debrief')) lecon ? arreter() : debriefer(); else if (b.matches('.d-ranger')) { const q = lieuVue(); ranges[q] = !ranges[q]; if (!sobre) try { localStorage.setItem(q === 'bord' ? 'duel-graphique-cockpit' : 'duel-graphique', ranges[q] ? 'range' : 'ouvert'); } catch {   } dessiner(); } else if (b.matches('.d-accord')) ctl.accorder(!ctl.ensemble); else if (b.matches('.d-allure')) ctl.allure(ALLURES[(ALLURES.findIndex(a => a[0] === ctl.vitesse) + 1) % 3][0]); else if (b.dataset.vue) ctl.regarder(b.dataset.vue); else if (b.matches('.d-plein')) { if (e.timeStamp - bascule > 600) { bascule = e.timeStamp; plein(!zone.classList.contains('plein')); } } boutons();
+  };
+  let bascule = -1e4;
+  const plein = v => {
+    if (v === zone.classList.contains('plein')) return; zone.classList.toggle('plein', v); Object.assign(document.documentElement.style, { overflow: v ? 'hidden' : '', scrollbarGutter: v ? 'auto' : '' }); if (v) { zone.popover = 'manual'; zone.showPopover(); } else { if (zone.isConnected) zone.hidePopover(); zone.popover = null; }
+    if (window.chrome?.webview) window.chrome.webview.postMessage(v ? 'plein' : 'normal'); else if (v) document.documentElement.requestFullscreen().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen(); $('.d-plein', zone).textContent = v ? 'Quitter' : 'Plein écran'; $('.toile3d', zone)?.focus({ preventScroll: true });
+  };
+  { const sorti = () => { if (!document.fullscreenElement && !window.chrome?.webview) plein(false); }; document.addEventListener('fullscreenchange', sorti); addEventListener('hashchange', () => { plein(false); document.removeEventListener('fullscreenchange', sorti); }, { once: true }); }
+  zone.onkeydown = e => { if (e.key === 'Escape' && zone.classList.contains('plein')) plein(false); else if (e.key === 'Enter' && e.target.matches('.d-pilote')) e.target.click(); else if (e.key === ' ' && !e.target.closest('button')) ctl.jouer(); else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') ctl.avancer((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 2 : .25)); else return; e.preventDefault(); };
+  new ResizeObserver(() => requestAnimationFrame(() => { if (!zone.isConnected) return; dessiner(); ctl.marge(bas.offsetHeight + 16); })).observe(bas);
+  let pret = false;
+  return {
+    ctl, async charger(x) {
+      arreter(false); if (x.inverse) x.couleurs = [COULEURS[1], COULEURS[0], ...COULEURS.slice(2)]; L = x; I = x.cadre; zone.dataset.n = x.tours.length; await ctl.charger(x); if (!zone.isConnected) return; if (!pret) { pret = true; await ctl.pret(); attente.remove(); for (const e of [$('.d-ecart', zone), bas, svgPlan]) e.removeAttribute('hidden'); }
+      for (const c of Object.keys(vu)) delete vu[c]; P.forEach((p, k) => { p.e.hidden = k >= x.tours.length; $('strong', p.e).textContent = x.noms[k] ?? ''; if (k > 1) { p.e.tabIndex = 0; p.e.setAttribute('role', 'button'); p.e.setAttribute('aria-label', `Comparer avec ${x.noms[k] ?? ''}`); } }); carteP = tracerPlan(svgPlan, x); ou(x.zone); boutons(); dessiner(); ctl.redessiner();
+    }, aller: i => { if (!lecon) ctl.aller(i); },
+    accorder: () => boutons(),
+    coacher(e) { if (!L) return; I = e?.cadre ?? L.cadre; ctl.allure(e ? .5 : 1); ctl.cadrer(I); if (e) montrer(e.html); else carte.hidden = true; ou(!!e); boutons(); dessiner(); }
+  };
+}

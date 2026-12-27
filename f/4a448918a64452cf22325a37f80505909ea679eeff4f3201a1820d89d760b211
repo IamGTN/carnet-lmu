@@ -1,0 +1,2 @@
+const GT3 = [[/911|992/, 'porsche'], [/296/, 'ferrari'], [/m4/, 'bmw'], [/z06/, 'corvette'], [/rc ?f/, 'lexus'], [/vantage(?!.*gte)/, 'aston'], [/mustang/, 'mustang'], [/hurac[aá]n/, 'lamborghini'], [/720s/, 'mclaren'], [/mercedes|amg/, 'mercedes']];
+export const corps = nom => { const m = (nom ?? '').toLowerCase(); return /rsr|cup| pc$/.test(m) ? null : GT3.find(([r]) => r.test(m))?.[1] ?? null; };

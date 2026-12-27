@@ -1,0 +1,64 @@
+import { dansScene } from './duel-calculs.js';
+const borne = (a, b, x) => Math.max(a, Math.min(b, x)), melange = (a, b, t) => a + (b - a) * t, doux = (a, b, x) => { const t = borne(0, 1, (x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const tourner = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), mediane = l => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
+const lisse = (a, b, c, d, t) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+export const LONG = 4.6, LARGE = 2;
+const ROUES = -.002;
+export function rapports(P, pas) {
+  const r = P.map(p => p[10]), court = Math.round(.24 / pas); for (let i = 0; i < r.length; i++) if (!r[i]) { let j = i; while (j < r.length && !r[j]) j++; if (j - i <= court) r.fill(j < r.length ? r[j] : r[i - 1] ?? 0, i, j); i = j; } return r;
+}
+export function preparerAuto(a, C, piste, sol, pas) {
+  const P = a.points, n = P.length, F = () => new Float64Array(n), X = F(), Y = F(), Z = F(), cap = F(), route = F(), pente = F(), devers = F(), tan = F(), rou = F(), avance = F(), leve = F(), lat = new Array(n).fill(null);
+  const de = a.de ?? 0, fin = a.a ?? n - 1, brut = F(), boite = rapports(P, pas);
+  P.forEach((p, i) => { [X[i], brut[i], Z[i]] = dansScene(C, p[0], p[2], p[1]); const s0 = -Math.sin(p[3]), c0 = -Math.cos(p[3]), h = Math.atan2(s0 * C.co + c0 * C.si, s0 * C.si - c0 * C.co); cap[i] = i ? cap[i - 1] + tourner(cap[i - 1], h) : h; });
+  { const e = Math.round(.32 / pas); let h = null; const brute = P.map((_, i) => { const u = Math.max(de, i - e), w = Math.min(fin, i + e), dx = X[w] - X[u], dz = Z[w] - Z[u]; return Math.hypot(dx, dz) > .5 + (w - u) * pas * 2 ? Math.atan2(dx, dz) : null; }); const premier = brute.find(x => x != null) ?? cap[0]; for (let i = 0; i < n; i++) { const x = brute[i] ?? h ?? premier; h = h == null ? x : h + tourner(h, x); route[i] = h; } }
+  const L = P.map((_, i) => piste.lire(X[i], Z[i], brut[i])), bord = i => L[i] && L[i].t >= 0 && L[i].t <= 1, assise = mediane(P.map((_, i) => i).filter(bord).map(i => brut[i] - L[i].y));
+  for (let i = 0; i < n; i++) {
+    const l = L[i], dans = l && l.t > -.12 && l.t < 1.12, g = sol(X[i], Z[i], brut[i] - assise), saut = l && l.t >= 0 && l.t <= 1 ? borne(-.05, 4, brut[i] - assise - g) : 0;
+    if (l) { const w = l.t * l.large; lat[i] = { m: w, dehors: l.t < 0 ? -w : l.t > 1 ? w - l.large : 0, cote: l.t < .5 ? 'gauche' : 'droite', j: l.j, large: l.large }; }
+    const p0 = dans ? l.pente * Math.cos(tourner(l.route, cap[i])) + Math.tan(l.devers) * Math.sin(tourner(l.route, cap[i])) : P[i][4], d0 = dans ? l.devers * Math.cos(tourner(l.route, cap[i])) - l.pente * Math.sin(tourner(l.route, cap[i])) : P[i][5], ex = tourner(d0, P[i][5]), ep = tourner(p0, P[i][4]);
+    tan[i] = borne(-.05, .05, ep); rou[i] = borne(-.05, .05, ex); pente[i] = p0 + ep - tan[i]; devers[i] = d0 + ex - rou[i]; if (Math.abs(ep) < .09) pente[i] = p0; if (Math.abs(ex) < .09) devers[i] = d0; leve[i] = .95 * Math.abs(Math.sin(devers[i] - d0)) + .55 * (1 - Math.cos(devers[i] - d0)); Y[i] = g + Math.max(saut, leve[i]);
+    if (i) { const dx = X[i] - X[i - 1], dz = Z[i] - Z[i - 1]; avance[i] = avance[i - 1] + dx * Math.sin(cap[i]) + dz * Math.cos(cap[i]); }
+  }
+  for (const A of [Y, pente, devers]) for (let q = 0; q < 2; q++) { const c = A.slice(); for (let i = 1; i < n - 1; i++) A[i] = (c[i - 1] + 2 * c[i] + c[i + 1]) / 4; }
+  const M = i => borne(de, fin, i), cub = (A, i, f) => lisse(A[M(i - 1)], A[M(i)], A[M(i + 1)], A[M(i + 2)], f), lin = (A, i, f) => melange(A[M(i)], A[M(i + 1)], f), pt = (c, i, f) => melange(P[M(i)][c], P[M(i + 1)][c], f);
+  const lire = (t, r = {}) => {
+    const y = borne(de, fin, t / pas), i = Math.min(n - 2, Math.floor(y)), f = y - i, k = M(Math.round(y)); r.x = cub(X, i, f); r.y = lin(Y, i, f); r.z = cub(Z, i, f); r.cap = lin(cap, i, f); r.route = lin(route, i, f); r.pente = lin(pente, i, f); r.devers = lin(devers, i, f); r.plonge = lin(tan, i, f); r.penche = lin(rou, i, f); r.avance = lin(avance, i, f);
+    r.v = pt(6, i, f); r.gaz = pt(7, i, f); r.frein = pt(8, i, f); r.volant = pt(9, i, f); r.braque = borne(-.5, .5, r.volant * ROUES); r.rapport = boite[k]; r.regime = pt(11, i, f); r.bloque = P[k][12]; r.patine = P[k][13]; r.dehors = lat[k]?.dehors ?? 0; r.la = t >= de * pas - .02 && t <= fin * pas + .02; return r;
+  };
+  return { n, pas, lire, X, Y, Z, cap, route, lat, points: P, de, fin, auto: a };
+}
+export function vuDe(a, b) { const dx = b.x - a.x, dz = b.z - a.z, s = Math.sin(a.cap), c = Math.cos(a.cap); return { devant: dx * s + dz * c, droite: -dx * c + dz * s }; }
+export const milieu = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+export function freinage(A, t) {
+  const p = A.points, au = i => p[i]?.[8] >= 10; let i = Math.min(p.length - 1, Math.round((t - .04) / A.pas)); const fin = i; while (i > A.de && !au(i) && fin - i < .4 / A.pas) i--; if (!au(i)) return null;
+  let trou = 0, debut = i; for (; i >= A.de; i--) if (au(i)) { debut = i; trou = 0; } else if (++trou > .25 / A.pas) break; return t - debut * A.pas;
+}
+const nb = (v, n = 1) => v.toFixed(n).replace('.', ','), km = v => v < 8 ? 'presque à l\'arrêt' : `à ${Math.round(v)} km/h`;
+export const deNom = n => /^[aeiouyàâéèêëîïôöùûü]/i.test(n) ? `d'${n}` : `de ${n}`;
+const part = m => m < .7 ? null : m < 1.7 ? 'un quart de voiture' : m < 2.9 ? 'une demi-voiture' : 'trois quarts de voiture';
+const perdue = (X, i) => X.points[i]?.[6] > 6 && Math.abs(tourner(X.route[i], X.cap[i])) > .7;
+function ecarts(A, B, t, na, nb2) {
+  const i = Math.round((t - .1) / A.pas), j = i - Math.round(1 / A.pas), l = [A.lat[j], A.lat[i], B.lat[j], B.lat[i]]; if (j < Math.max(A.de, B.de) || l.some(x => !x || x.dehors > .5) || Math.max(...l.map(x => x.large)) - Math.min(...l.map(x => x.large)) > 1.5) return null;
+  const s = Math.sign(l[3].m - l[1].m) || 1, avant = (l[2].m - l[0].m) * s, apres = (l[3].m - l[1].m) * s; if (avant - apres < .5) return null; const a = (l[1].m - l[0].m) * s, b = (l[2].m - l[3].m) * s;
+  if (a > .5 && b > .5) return 'Les deux se rapprochent l\'un de l\'autre'; const [n, m, e] = a > b ? [na, nb2, b] : [nb2, na, a]; return e > -.5 ? `${n} se décale vers ${m}, qui garde sa ligne` : `Les deux vont vers la ${(a > b ? s : -s) > 0 ? 'droite' : 'gauche'}, ${n} plus ${deNom(m).replace(/^d(e )?/, x => x === 'de ' ? 'que ' : 'qu')}`;
+}
+export function expliquer(A, B, t, [na, nb2]) {
+  const avant = Math.max(0, t - .2), a = A.lire(avant), faits = [], i0 = Math.round(t / A.pas), av = Math.max(0, i0 - Math.round(.4 / A.pas));
+  const apres = (X, nom) => { const i1 = Math.min(X.fin, i0 + Math.round(4 / X.pas)); let tete = false, dehors = false; for (let i = i0; i <= i1; i++) { if (X.points[i][6] > 20 && Math.abs(tourner(X.route[i], X.cap[i])) > 1.2) tete = true; if ((X.lat[i]?.dehors ?? 0) > 1.5) dehors = true; } const deja = (X.lat[Math.max(0, i0 - 2)]?.dehors ?? 0) > 1.5; return tete && !perdue(X, av) ? `${nom} part en tête-à-queue après le choc` : dehors && !deja ? `${nom} sort de la piste après le choc` : null; };
+  if (!B) {
+    const l = A.lat[Math.max(0, Math.round(avant / A.pas))], g = Math.abs(tourner(a.route, a.cap)); faits.push(`${na} arrive ${km(a.v)}`);
+    if (l) faits.push(l.dehors > 1 ? `La voiture est déjà sortie, à ${l.cote} de la piste` : `C'est au bord ${l.cote === 'droite' ? 'droit' : 'gauche'} de la piste`); if (a.v > 15 && g > .3) faits.push(g > 2 ? 'Elle recule déjà avant le choc' : 'Elle est déjà de travers avant le choc'); const f = freinage(A, t); if (f != null) faits.push(`${na} freine depuis ${nb(f)} s`); return { genre: 'decor', titre: `${na} touche le décor`, faits };
+  }
+  const b = B.lire(avant), c1 = A.lire(t), c2 = B.lire(t), p = vuDe(c1, c2), dev = Math.abs(p.devant), cot = Math.abs(p.droite), croise = Math.abs(tourner(c1.cap, c2.cap)) > .85, d = p.devant > 0 ? 0 : 1, N = [na, nb2], S = [a, b], q = N[d], r = N[1 - d], plus = S[d].v - S[1 - d].v;
+  const genre = croise ? 'travers' : dev > 3.2 ? cot < 1.3 ? 'arriere' : 'coin' : 'cote';
+  const titre = genre === 'arriere' ? `L'avant ${deNom(q)} contre l'arrière ${deNom(r)}` : genre === 'coin' ? `Le coin avant ${deNom(q)} contre le coin arrière ${deNom(r)}` : genre === 'cote' ? `${na} et ${nb2} se touchent côte à côte` : `${na} et ${nb2} se touchent de travers`;
+  for (const [X, n] of [[A, na], [B, nb2]]) if (perdue(X, av)) faits.push(`${n} est déjà en perdition avant le choc`);
+  if (Math.abs(a.v - b.v) < 3) faits.push(`Même vitesse pour les deux : ${Math.round(a.v)} km/h`); else if ((genre === 'arriere' || genre === 'coin') && plus > 0) faits.push(`${q} arrive ${Math.round(plus)} km/h plus vite : ${Math.round(S[d].v)} contre ${Math.round(S[1 - d].v)} km/h`); else faits.push(`${na} est ${km(a.v)}, ${nb2} ${km(b.v)}`);
+  { const j = t - 1, x = j >= Math.max(A.de, B.de) * A.pas ? vuDe(A.lire(j), B.lire(j)) : null, e = x ? Math.abs(x.devant) - LONG : 0; if (e > 1.5 && Math.abs(x.devant) - dev > 1.5) faits.push(`Une seconde avant, ${x.devant > 0 ? na : nb2} était ${Math.round(e)} m derrière`); }
+  if (genre === 'cote') { const m = part(dev); faits.push(m ? `${r} a ${m} d'avance` : 'Les deux voitures sont à la même hauteur'); }
+  const fa = freinage(A, t), fb = freinage(B, t); if (fa != null && fb != null) faits.push(Math.abs(fa - fb) < .25 ? 'Les deux freinent en même temps' : `${fa > fb ? na : nb2} commence à freiner ${nb(Math.abs(fa - fb))} s avant ${fa > fb ? nb2 : na}`); else faits.push(fa == null && fb == null ? 'Personne ne freine' : `${fa != null ? na : nb2} freine, pas ${fa != null ? nb2 : na}`);
+  if (genre === 'cote' || genre === 'coin') { const m = ecarts(A, B, t, na, nb2); if (m) faits.push(m); }
+  faits.push(...[apres(A, na), apres(B, nb2)].filter(Boolean)); return { genre, titre, faits };
+}
+export const ralenti = (t, chocs) => Math.min(1, ...chocs.map(c => melange(.2, 1, t < c ? doux(.6, 1.2, c - t) : doux(.5, 1.1, t - c))));

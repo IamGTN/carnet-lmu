@@ -1,0 +1,14 @@
+{"version":1,"equipiers":[],"circuits":[],"voitures":[{"id":"296-gt3-evo","nom":"Ferrari 296 LMGT3 Evo","cat":"LMGT3"}],"traces":{},"longueurs":{},"categories":{},"notesCircuits":{},"coupes":{},"casques":[],"rangs":[],"sessions":[],
+"reglages":{"porscheRangee":true,"bmwRangee":true,"gt3Rangees":true,"ferrariSeparees":true},
+"garage":[
+{"id":"ferrari-evo","nom":"Ferrari 296 LMGT3 Evo","voiture":"296-gt3-evo","image":"/voitures/ferrari-evo.webp"},
+{"id":"ferrari","nom":"Ferrari 296 LMGT3","voiture":"296-gt3","image":"/voitures/ferrari.webp"},
+{"id":"porsche","nom":"Porsche 911 LMGT3 R","voiture":"911-gt3","image":"/voitures/porsche.webp"},
+{"id":"bmw","nom":"BMW M4 LMGT3","voiture":"m4-gt3","image":"/voitures/bmw.webp"},
+{"id":"corvette","nom":"Corvette Z06 LMGT3.R","voiture":"z06-gt3","image":"/voitures/corvette.webp"},
+{"id":"lexus","nom":"Lexus RC F LMGT3","voiture":"rcf-gt3","image":"/voitures/lexus.webp"},
+{"id":"aston","nom":"Aston Martin Vantage LMGT3","voiture":"vantage-gt3","image":"/voitures/aston.webp"},
+{"id":"mustang","nom":"Ford Mustang LMGT3","voiture":"mustang-gt3","image":"/voitures/mustang.webp"},
+{"id":"lamborghini","nom":"Lamborghini Huracán LMGT3","voiture":"huracan-gt3","image":"/voitures/lamborghini.webp"},
+{"id":"mclaren","nom":"McLaren 720S LMGT3 Evo","voiture":"720s-gt3","image":"/voitures/mclaren.webp"},
+{"id":"mercedes","nom":"Mercedes-AMG LMGT3","voiture":"amg-gt3","image":"/voitures/mercedes.webp"}]}

@@ -1,0 +1,36 @@
+import { h, $, $$ } from './ui.js';
+import { circuit } from './donnees.js';
+const cartes = new Map(), PRES = 15; let stands = null;
+const lire = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+const releve = (d, t) => typeof d?.traces[t] === 'string' ? d.traces[d.traces[t]] : d?.traces[t];
+const paires = (l, pas) => { const r = []; for (let i = 0; i < l.length; i += pas) r.push([l[i], l[i + 1]]); return r; };
+export async function carte(c, t) {
+  if (!cartes.has(c)) cartes.set(c, lire(`/data/relief/${c}.json`));
+  const d = await cartes.get(c), x = releve(d, t); if (!x) return null;
+  stands ??= lire('/data/stands.json');
+  const base = circuit(c).traces.find(v => d.traces[v.id])?.id ?? t, a = paires(x.p, 3), b = paires(releve(d, base).p, 3), autre = x !== releve(d, base);
+  return { ...d, trace: x, ecarts: { propres: autre ? morceaux(a, b) : [], absents: autre ? morceaux(b, a) : [], stands: paires((await stands)?.[`${c}/${t}`] ?? [], 2) } };
+}
+export function morceaux(a, b) {
+  const loin = a.map(([x, y]) => !b.some(([u, v]) => (u - x) ** 2 + (v - y) ** 2 < PRES * PRES)), n = a.length, debut = loin.indexOf(false), r = [];
+  if (debut < 0) return [[...a, a[0]]];
+  for (let k = 0, m = null; k <= n; k++) {
+    const i = (debut + k) % n;
+    if (loin[i]) (m ??= [a[(i + n - 1) % n]]).push(a[i]);
+    else if (m) { m.push(a[i]); r.push(m); m = null; }
+  }
+  return r;
+}
+const trait = p => 'M' + p.map(q => q.map(Math.round).join(' ')).join('L');
+const boite = p => { const X = p.map(q => q[0]), Y = p.map(q => q[1]), x = Math.min(...X), y = Math.min(...Y); return { x, y, l: Math.max(...X) - x, h: Math.max(...Y) - y }; };
+export async function dessinerVersions(racine, c) {
+  for (const a of $$('[data-version]', racine)) {
+    const t = a.dataset.version, d = await carte(c, t); if (!a.isConnected) return; if (!d) continue;
+    if (d.ecarts.propres.length || d.ecarts.stands.length) $('.couleurs', racine)?.classList.add('vu');
+    const { propres, absents, stands: S } = d.ecarts, B = boite(Object.keys(d.traces).flatMap(v => paires(releve(d, v).p, 3))), cote = Math.max(B.l, B.h), m = cote * .07;
+    const petits = propres.map(boite).filter(b => Math.hypot(b.l, b.h) < cote * .14);
+    $('.mini', a).innerHTML = h`<svg viewBox="${[B.x - m, B.y - m, B.l + 2 * m, B.h + 2 * m].map(Math.round).join(' ')}" aria-hidden="true">
+      <path class="absent" d="${absents.map(trait).join('')}"/><path d="${trait(paires(d.trace.p, 3))}Z"/><path class="propre" d="${propres.map(trait).join('')}"/>${S.length ? h`<path class="propre stands" d="${trait(S)}"/>` : ''}
+      ${petits.map(b => h`<circle cx="${Math.round(b.x + b.l / 2)}" cy="${Math.round(b.y + b.h / 2)}" r="${Math.round(cote * .06)}"/>`)}</svg>`;
+  }
+}

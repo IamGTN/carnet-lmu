@@ -1,0 +1,42 @@
+import { h, $ } from './ui.js';
+import { souplesse } from './bobine.js';
+const pasRond = (etendue, n) => { const b = 10 ** Math.floor(Math.log10(etendue / n)); return [1, 2, 5, 10].map(k => k * b).find(p => etendue / p <= n); };
+export function peloton(zone, o) {
+  zone.classList.add('courbe', 'peloton');
+  zone.innerHTML = h`<div class="plan" role="img" aria-label="${o.nom}"><svg></svg><div class="lecture" hidden></div></div>`;
+  const plan = $('.plan', zone), svg = $('svg', zone), lu = $('.lecture', zone), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, H = Math.round(o.hauteur * rem), G = Math.round(74 * rem), B = Math.round(28 * rem), HT = Math.round(14 * rem), DR = Math.round((o.tous ? 230 : 190) * rem);
+  const X = o.lignes.flatMap(l => l.points.map(p => p[0])), x0 = Math.min(...X), x1 = Math.max(...X, x0 + 1), [ya, yb] = o.y; let L = 0, vise = null;
+  const px = x => G + (x - x0) / (x1 - x0) * (L - G - DR), py = y => HT + (y - ya) / (yb - ya) * (H - HT - B);
+  const trace = l => { const bouts = []; l.points.forEach((p, i) => { if (!i || p[2]?.coupe) bouts.push([]); bouts.at(-1).push([px(p[0]), py(p[1])]); }); return bouts.map(b => souplesse(b).trace).join(''); }, ordre = [...o.lignes].sort((a, b) => (a.genre === 'moi') - (b.genre === 'moi') || (a.genre === 'rival') - (b.genre === 'rival'));
+  const dessiner = () => {
+    L = plan.clientWidth; if (L < 200) return;
+    const bas = Math.min(ya, yb), haut = Math.max(ya, yb), pas = o.pas ? o.pas.find(p => (haut - bas) / p <= 7) ?? o.pas.at(-1) : Math.max(o.entier ? 1 : 0, pasRond(haut - bas, 7)), pasx = Math.max(1, pasRond(x1 - x0, Math.max(3, (L - G - DR) / 80 / rem))), gy = [], gx = [];
+    for (let v = Math.ceil(bas / pas) * pas; v <= haut + 1e-9; v += pas) gy.push(v); for (let v = Math.ceil(x0 / pasx) * pasx; v <= x1; v += pasx) gx.push(v);
+    const bouts = o.lignes.filter(l => l.points.length && (o.tous || l.genre)).map(l => ({ l, y: py(o.tous ? l.bout : Math.max(bas, Math.min(haut, l.points.at(-1)[1]))) })).sort((a, b) => a.y - b.y), ecart = (o.tous ? 15 : 20) * rem;
+    for (let i = 1; i < bouts.length; i++) bouts[i].y = Math.max(bouts[i].y, bouts[i - 1].y + ecart);
+    svg.setAttribute('viewBox', `0 0 ${L} ${H}`); svg.setAttribute('height', H);
+    svg.innerHTML = h`${gy.map(v => h`<line class="${o.zero && Math.abs(v) < 1e-9 ? 'zero' : 'trait'}" x1="${G}" x2="${L - DR}" y1="${py(v)}" y2="${py(v)}"/><text x="${G - 10}" y="${py(v) + 4 * rem}" text-anchor="end">${o.fy(v)}</text>`)}
+      ${gx.map(v => h`<text x="${px(v)}" y="${H - 6}" text-anchor="middle">${v ? v : 'Départ'}</text>`)}
+      <svg x="0" y="0" width="${L}" height="${H - B + 4}">${ordre.map(l => h`<path data-id="${l.id}" class="${l.genre}" d="${trace(l)}"/>`)}</svg>
+      ${o.lignes.filter(l => o.stands?.get(l.id)?.length).flatMap(l => o.stands.get(l.id).map(t => [l, lire(l, t)]).filter(q => q[1] && q[1][1] >= bas && q[1][1] <= haut).map(([, p], i, T) => h`<g class="au-stand ${l.genre}"><title>Arrêt de ${l.nom}, tour ${p[0]}</title><line x1="${px(p[0])}" x2="${px(p[0])}" y1="${py(p[1]) - 7 * rem}" y2="${py(p[1]) + 7 * rem}"/><text x="${px(p[0])}" y="${py(p[1]) + (py(p[1]) > H - B - 34 * rem ? -13 : 22) * rem}" text-anchor="middle">${i && px(p[0]) - px(T[i - 1][1][0]) < 34 * rem ? '' : 'Arrêt'}</text></g>`))}
+      ${bouts.map(({ l, y }) => h`<text data-id="${l.id}" class="bout ${l.genre}" x="${L - DR + 12}" y="${y + 4 * rem}">${o.tous ? `${l.bout}. ` : ''}${l.nom.length > 25 ? l.nom.slice(0, 24) + '…' : l.nom}</text>`)}
+      ${o.haut ? h`<text class="sens" x="${G + 8}" y="${HT + 15 * rem}">↑ ${o.haut}</text>` : ''}${o.bas ? h`<text class="sens" x="${G + 8}" y="${H - B - 8 * rem}">↓ ${o.bas}</text>` : ''}
+      <line class="curseur" y1="${HT}" y2="${H - B}" visibility="hidden"/>`.toString();
+  };
+  const viser = id => { if (vise === id) return; vise = id; for (const e of svg.querySelectorAll('[data-id]')) e.classList.toggle('vise', id != null && +e.dataset.id === id); };
+  const lire = (l, n) => { let r = null; for (const p of l.points) if (p[0] <= n) r = p; else break; return r && n - r[0] < 3 ? r : null; };
+  plan.onpointermove = e => {
+    if (!L) return; const b = plan.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top, c = $('.curseur', svg), bout = e.target.closest?.('.bout');
+    if (bout) { viser(+bout.dataset.id); lu.hidden = true; c.setAttribute('visibility', 'hidden'); return; }
+    if (mx < G - 8 || mx > L - DR + 8) return sortir();
+    const n = Math.round(x0 + Math.max(0, Math.min(1, (mx - G) / (L - G - DR))) * (x1 - x0)); let proche = null, d = 26 * rem;
+    for (const l of o.lignes) { const p = lire(l, n); if (p) { const k = Math.abs(py(p[1]) - my) - (l.genre ? 4 : 0); if (k < d) { d = k; proche = l; } } }
+    viser(proche ? proche.id : null); c.setAttribute('visibility', 'visible'); c.setAttribute('x1', px(n)); c.setAttribute('x2', px(n));
+    const montre = [...new Set([...o.lignes.filter(l => l.genre === 'moi'), ...o.lignes.filter(l => l.genre === 'rival'), ...(proche ? [proche] : [])])].map(l => [l, lire(l, n)]).filter(q => q[1]);
+    lu.hidden = !montre.length; lu.innerHTML = h`<small>${n ? `Tour ${n}` : 'Départ'}</small>${montre.map(([l, p]) => h`<span class="dit ${l.genre || 'autre'}"><b>${o.lire(p[1])}</b> ${l.nom}</span>`)}`;
+    const droite = px(n) > L * .55; lu.style.left = droite ? '' : px(n) + 14 + 'px'; lu.style.right = droite ? L - px(n) + 14 + 'px' : '';
+  };
+  const sortir = () => { viser(null); lu.hidden = true; $('.curseur', svg)?.setAttribute('visibility', 'hidden'); };
+  plan.onpointerleave = sortir; plan.onclick = e => { const id = e.target.closest?.('.bout')?.dataset.id ?? vise; if (id != null) o.choisir?.(+id); };
+  new ResizeObserver(() => { if (plan.clientWidth !== L) dessiner(); }).observe(plan); dessiner();
+}

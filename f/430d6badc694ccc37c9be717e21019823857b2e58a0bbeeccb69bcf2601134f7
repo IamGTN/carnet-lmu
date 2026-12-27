@@ -1,0 +1,19 @@
+import * as THREE from '/js/three/three.module.js';
+import { greffer } from './nature.js';
+export function fondreEnIle(M) {
+  const { l, h, N } = M, v = new THREE.Vector3(), P = []; for (let i = 0; i < N; i += Math.max(1, Math.floor(N / 700))) { M.point(i, v); P.push([v.x, v.z]); }
+  const X = P.map(p => p[0]), Z = P.map(p => p[1]), x = (Math.min(...X) + Math.max(...X)) / 2, z = (Math.min(...Z) + Math.max(...Z)) / 2, rayon = Math.max(...P.map(p => Math.hypot(p[0] - x, p[1] - z)));
+  const k = 512 / Math.max(l, h), c = document.createElement('canvas'); c.width = Math.ceil(l * k); c.height = Math.ceil(h * k); const g = c.getContext('2d'), e = rayon * k; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  g.filter = `blur(${(e * .075).toFixed(1)}px)`; g.fillStyle = g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.lineWidth = e * .38; g.beginPath(); P.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo']((a + l / 2) * k, (b + h / 2) * k)); g.closePath(); g.fill(); g.stroke();
+  const carte = new THREE.CanvasTexture(c); carte.flipY = false; carte.generateMipmaps = false; carte.minFilter = THREE.LinearFilter;
+  const U = { ileCarte: { value: carte }, ileInv: { value: new THREE.Matrix4() }, ilePx: { value: new THREE.Vector2(1, 1) }, ileTaille: { value: new THREE.Vector2(l, h) } }, vues = new Set();
+  let a = 0, b = 0; for (const p of P) { const u = p[0] - x, w = p[1] - z; a += u * u - w * w; b += 2 * u * w; } const axe = Math.atan2(b, a) / 2; let rot = -axe - .3; while (rot > Math.PI / 2 - .5) rot -= Math.PI; while (rot < -Math.PI / 2 - .5) rot += Math.PI;
+  return { x, z, rayon, rot,
+    poser(scene) { scene.traverse(o => { for (const m of [o.material].flat()) if (m && !vues.has(m)) { vues.add(m); const clair = m.transparent; greffer(m, 'ile' + clair, s => {
+      Object.assign(s.uniforms, U); const i = s.fragmentShader.lastIndexOf('}');
+      s.fragmentShader = 'uniform sampler2D ileCarte; uniform mat4 ileInv; uniform vec2 ilePx, ileTaille;\n' + s.fragmentShader.slice(0, i) + `
+        { vec4 q = ileInv * vec4(gl_FragCoord.xy / ilePx * 2. - 1., gl_FragCoord.z * 2. - 1., 1.); q.xyz /= q.w; vec2 u = q.xz / ileTaille + .5, b = min(u, 1. - u); float f = smoothstep(.04, .85, texture2D(ileCarte, u).r) * smoothstep(0., .05, min(b.x, b.y)); ${clair ? 'gl_FragColor.a *= f;' : 'gl_FragColor *= f;'} }
+      }`;
+    }); m.needsUpdate = true; } }); },
+    suivre(cam, toile) { cam.updateMatrixWorld(); U.ileInv.value.copy(cam.matrixWorld).multiply(cam.projectionMatrixInverse); U.ilePx.value.set(toile.width, toile.height); } };
+}

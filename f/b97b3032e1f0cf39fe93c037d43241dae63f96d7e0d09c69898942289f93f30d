@@ -1,0 +1,61 @@
+const FREINE = 5;
+export const etat = p => p.frein >= FREINE ? 'freine' : p.gaz < 8 && p.v > 40 ? 'libre' : p.gaz >= 90 ? 'fond' : 'dose';
+export const MOTS = { freine: 'Freine', libre: 'Roue libre', fond: 'À fond', dose: 'Dose les gaz' }, COULEURS = ['#3d9bff', '#ff9b45', '#c58bff', '#4fe0d0'];
+const TEINTES = { freine: '#ff4152', libre: '#ffd83d', fond: '#7f8bb0', dose: '#2fd889' }, PAS = 5, TETE = 21, LIGNE = 16;
+export function morceaux(points, a = 0, b = points.length - 1) {
+  const l = []; for (let i = a; i < b; i++) { const p = points[i], e = etat({ v: p[1], gaz: p[2], frein: p[3] }), d = l.at(-1); if (d?.e === e) d.b = i + 1; else l.push({ e, a: i, b: i + 1 }); } return l;
+}
+export function ecrit(s, k, zones, coupe) {
+  const m = MOTS[s.e]; if (coupe) return [m]; if (s.e === 'libre') return [`${m} sur ${(s.b - s.a) * PAS} m`, m]; if (s.e !== 'freine') return [m];
+  const d = zones.map(q => q.avant?.[k]).find(d => d?.texte && d.debut >= (s.a - 1) * PAS && d.debut <= s.b * PAS)?.texte; return d ? [`${m} à ${d} du virage`, `${m} à ${d}`, m] : [m];
+}
+export function ecarter(x, large, a, b) {
+  const c = [...x]; for (let t = 0; t < 60; t++) { let bouge = false; for (let i = 0; i < c.length; i++) { const d = (large[i] ?? 0) / 2, v = Math.max(a + d, Math.min(b - d, c[i])); if (v !== c[i]) { c[i] = v; } if (i) { const m = (large[i] + large[i - 1]) / 2 - (c[i] - c[i - 1]); if (m > .5) { c[i - 1] -= m / 2; c[i] += m / 2; bouge = true; } } } if (!bouge) break; } return c;
+}
+const RANGS = [[], [90], [112, 62], [104, 56, 56], [96, 48, 48, 48]];
+export function ecartsDeVitesse(A, B, a, b) {
+  const l = [], fin = Math.min(b, A.length - 1, B.length - 1); for (let i = a; i < fin; i++) { const m = (A[i][1] + A[i + 1][1] - B[i][1] - B[i + 1][1]) / 2, perdu = m < 0, d = l.at(-1); if (d?.perdu === perdu) d.b = i + 1; else l.push({ a: i, b: i + 1, perdu }); } return l;
+}
+const signe = v => `${v > .005 ? '+' : v < -.005 ? '−' : ''}${Math.abs(v).toFixed(2).replace('.', ',')}`, teinte = v => v > .005 ? '#ff7a84' : v < -.005 ? '#3fe09a' : '#c9d1ea';
+export const hauteur = n => TETE + (n - 1) * LIGNE + 6 + RANGS[n].reduce((s, h) => s + h, 0);
+export function dessiner(toile, l, H, { tours, zones, cadre: [a, b], couleurs = COULEURS, inverse = false }) {
+  const r = Math.min(2, devicePixelRatio); toile.width = Math.round(l * r); toile.height = Math.round(H * r); const x = toile.getContext('2d'); x.scale(r, r);
+  const n = tours.length, T = tours.map(t => t.points), tete = TETE + (n - 1) * LIGNE + 6, e0 = (H - tete) / RANGS[n].reduce((s, h) => s + h, 0), rangs = RANGS[n].map(h => h * e0), debut = k => tete + rangs.slice(0, k).reduce((s, h) => s + h, 0), X = i => (i - a) / (b - a) * l, entier = (b - a) > T[0].length * .8, dedans = zones.filter(z => { const c = (z.de + z.bout) / 2; return c > a && c < b; }), police = (g, t) => { x.font = `${g} ${t}px Archivo, sans-serif`; };
+  let m = Infinity, M = 0; for (const t of T) for (let i = a; i <= Math.min(b, t.length - 1); i++) { m = Math.min(m, t[i][1]); M = Math.max(M, t[i][1]); } const Y = (v, k) => debut(k + 1) - 21 - (v - m) / Math.max(20, M - m) * (rangs[k] - 27), sol = k => debut(k + 1) - 16;
+  for (const z of zones) { const u = Math.max(0, X(z.de)), w = Math.min(l, X(z.bout)); if (w > u) { x.fillStyle = '#ffffff0f'; x.beginPath(); x.roundRect(u, 0, w - u - 1, H, 6); x.fill(); } }
+  x.textBaseline = 'middle'; x.textAlign = 'center';
+  const titres = dedans.map(z => entier || !z.nom ? `${z.n}` : z.nom), larges = titres.map(t => { police(750, 14); const w = x.measureText(t).width; police(700, 13); return Math.max(w, x.measureText('−0,00').width + 13) + 9; }), cx = ecarter(dedans.map(z => (z.de + z.bout) / 2).map(X), larges, 0, l);
+  dedans.forEach((z, i) => {
+    police(750, 14); x.fillStyle = '#fff'; x.fillText(titres[i], cx[i], 10); police(700, 13); z.pertes.forEach((v, k) => { const y = TETE + 7 + k * LIGNE, t = signe(v), w = x.measureText(t).width; x.fillStyle = couleurs[k + 1]; x.beginPath(); x.arc(cx[i] - w / 2 - 3, y, 4, 0, 7); x.fill(); x.fillStyle = teinte(v); x.fillText(t, cx[i] + 6, y + .5); });
+  });
+  T.forEach((t, k) => {
+    const fin = Math.min(b, t.length - 1), bas = sol(k);
+    if (!k && n > 1) {
+      const o = T[1], bout = Math.min(fin, o.length - 1); for (const z of ecartsDeVitesse(t, o, a, fin)) { x.beginPath(); for (let i = z.a; i <= z.b; i++) x.lineTo(X(i), Y(t[i][1], 0)); for (let i = z.b; i >= z.a; i--) x.lineTo(X(i), Y(o[i][1], 0)); x.closePath(); x.fillStyle = z.perdu !== inverse ? '#ff97a0c8' : '#7df0bcb8'; x.fill(); }
+      x.beginPath(); for (let i = a; i <= bout; i++) x.lineTo(X(i), Y(o[i][1], 0)); x.strokeStyle = couleurs[1]; x.lineWidth = 2; x.lineJoin = 'round'; x.stroke();
+    }
+    for (const s of morceaux(t, a, fin)) {
+      const trace = () => { for (let i = s.a; i <= s.b; i++) x.lineTo(X(i), Y(t[i][1], k)); };
+      x.beginPath(); x.moveTo(X(s.a), bas); trace(); x.lineTo(X(s.b), bas); if (k || n < 2) { x.fillStyle = TEINTES[s.e] + (s.e === 'fond' ? '14' : '55'); x.fill(); } x.beginPath(); trace(); x.strokeStyle = TEINTES[s.e]; x.lineWidth = 3.6; x.lineJoin = 'round'; x.stroke();
+      if (!entier) { const w = X(s.b) - X(s.a), c = (X(s.a) + X(s.b)) / 2, coupe = s.a === a || s.b === fin; police(750, 13); const mot = ecrit(s, k, zones, coupe).find(q => x.measureText(q).width < w - 10); if (mot) { x.lineWidth = 4; x.strokeStyle = 'rgba(9,13,27,.85)'; x.strokeText(mot, c, bas - 8); x.fillStyle = '#fff'; x.fillText(mot, c, bas - 8); } }
+    }
+    const v = dedans.map(z => z.lents[k]).filter(q => q && q[0] >= a && q[0] <= fin); police(700, 13); const mots = v.map(q => entier ? `${Math.round(q[1])}` : `${Math.round(q[1])} km/h`), px = ecarter(v.map(q => X(q[0])), mots.map(q => x.measureText(q).width + 7), 0, l); x.fillStyle = '#e6ebfa'; mots.forEach((q, i) => x.fillText(q, px[i], bas + 8));
+  });
+  return T.map((_, k) => debut(k) + (rangs[k] - 14) / 2);
+}
+export function bande(toile, l, H, { tours, zones, cadre: [a, b] }) {
+  const r = Math.min(2, devicePixelRatio); toile.width = Math.round(l * r); toile.height = Math.round(H * r); const x = toile.getContext('2d'), t = tours[0].points, X = i => (i - a) / (b - a) * l; x.scale(r, r); x.save(); x.beginPath(); x.roundRect(0, 18, l, H - 18, 5); x.clip();
+  for (const s of morceaux(t, a, Math.min(b, t.length - 1))) { x.fillStyle = TEINTES[s.e] + (s.e === 'fond' ? '55' : ''); x.fillRect(X(s.a), 18, X(s.b) - X(s.a) + .5, H - 18); }
+  x.restore(); x.textBaseline = 'middle'; x.textAlign = 'center'; x.font = '750 14px Archivo, sans-serif'; const entier = (b - a) > t.length * .8, V = zones.filter(z => (z.de + z.bout) / 2 > a && (z.de + z.bout) / 2 < b), c = ecarter(V.map(z => X((z.de + z.bout) / 2)), V.map(z => x.measureText(entier || !z.nom ? `${z.n}` : z.nom).width + 8), 0, l); V.forEach((z, i) => { x.fillStyle = teinte(z.perte); x.fillText(entier || !z.nom ? `${z.n}` : z.nom, c[i], 8); });
+}
+export const RANGE = 34;
+export function plan(svg, { tours, zones, couleurs = COULEURS }) {
+  const P = tours[0].points.map(p => [p[5], -p[6]]), xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), L = Math.max(...xs) - x0, H = Math.max(...ys) - y0, e = 100 / Math.max(L, H), Q = P.map(([x, y]) => [(x - x0) * e + (100 - L * e) / 2 + 7, (y - y0) * e + (100 - H * e) / 2 + 7]);
+  const ch = (a, b) => 'M' + Q.slice(Math.max(0, a), b + 1).map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L');
+  svg.innerHTML = `<path d="${ch(0, Q.length)}Z" class="d-route"/>${zones.map(z => `<path d="${ch(z.de, z.bout)}" class="${z.perte > .005 ? 'perdu' : z.perte < -.005 ? 'gagne' : ''}"/>`).join('')}${tours.map((_, k) => `<circle r="${k ? 4 : 4.6}" fill="${couleurs[k]}"/>`).reverse().join('')}`;
+  const C = [...svg.querySelectorAll('circle')].reverse(), ici = i => { const j = Math.max(0, Math.min(Q.length - 1.001, i)), a = Math.floor(j), f = j - a, b = Math.min(Q.length - 1, a + 1); return [Q[a][0] + (Q[b][0] - Q[a][0]) * f, Q[a][1] + (Q[b][1] - Q[a][1]) * f]; };
+  return { poser: places => places.forEach((i, k) => { const p = ici(i); C[k]?.setAttribute('transform', `translate(${p[0].toFixed(2)} ${p[1].toFixed(2)})`); }), proche: (x, y) => Q.reduce((m, p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); return d < m[0] ? [d, i] : m; }, [Infinity, 0])[1] };
+}
+export function virage(zones, i) {
+  const z = zones.findLast(q => i >= q.de); if (z && i <= z.bout) return { z, dans: 0 }; if (z && i <= z.bout + 28) return { z, resultat: z.perte }; const s = zones.find(q => q.de > i); return s ? { z: s, dans: Math.max(10, Math.round((s.de - i) * PAS / 10) * 10) } : null;
+}

@@ -1,0 +1,98 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as A from './affiche.js';
+import { h, brut, $, $$, annoncer, chemin } from './ui.js';
+import { decrire } from './trophees.js';
+import { modeleCircuit, traceVisible } from './maquette.js';
+const DEPART = { circuit: [-.5, .82], casque: [-.62, .1], coupe: [0, .1] };
+export const nomFichier = (titre, format, date) => ['affiche', titre, date, format].filter(Boolean).join('-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90);
+async function ouvrirObjet(quoi, s, zone) {
+  if (quoi === 'circuit') {
+    const perso = D.urlModele(modeleCircuit(s.circuit, s.trace)), t = traceVisible(s.circuit, s.trace); let v = null;
+    try { if (perso) v = await (await import('./scene3d.js')).montrer(zone, [perso], { auto: false, distance: 5.4 }); v ||= await (await import('./circuit3d.js')).montrerCircuit(zone, s.circuit, t); } catch (e) { console.error(e); }
+    if (v) return v.photo;
+    const f = D.forme(s.circuit, s.trace); if (!f) return null;
+    return cote => { const c = document.createElement('canvas'); c.width = c.height = cote; const x = c.getContext('2d'), k = cote * .8 / (2 * Math.max(...f.pts.map(Math.abs))); x.translate(cote / 2, cote / 2); x.scale(k, k); x.lineJoin = 'round'; const p = new Path2D(chemin(f)); x.lineWidth = 22 / k; x.strokeStyle = '#2450ff'; x.stroke(p); x.lineWidth = 12 / k; x.strokeStyle = '#eef2ff'; x.stroke(p); return c; };
+  }
+  if (quoi === 'voiture') {
+    const i = await A.chargerImage(D.imageDe(D.voitureDuGarage(s)));
+    return Object.assign(cote => {
+      const c = document.createElement('canvas'), k = cote / Math.max(i.width, i.height), l = i.width * k, ht = i.height * k, bas = (cote + ht) / 2; c.width = c.height = cote;
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.save(); x.translate(cote / 2, bas - ht * .06); x.scale(1, .1);
+      const g = x.createRadialGradient(0, 0, 0, 0, 0, l / 2); g.addColorStop(0, 'rgba(0,0,8,.95)'); g.addColorStop(.7, 'rgba(0,0,8,.7)'); g.addColorStop(1, 'rgba(0,0,8,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(0, 0, l / 2, 0, 7); x.fill(); x.restore(); x.drawImage(i, (cote - l) / 2, bas - ht, l, ht); return c;
+    }, { proportion: i.height / Math.max(i.width, i.height) });
+  }
+  const { montrer } = await import('./scene3d.js');
+  if (quoi === 'casque') { const k = D.etat.carnet.casques.find(k => C.coursesDuCasque([s], k)?.length) ?? C.casqueActuel(D.etat.carnet.casques), u = k && D.urlModele(k.modele); return u ? (await montrer(zone, [u], { auto: false, distance: 5.6 }))?.photo ?? null : null; }
+  const { coupe } = await import('./coupes.js'); return (await montrer(zone, [() => coupe(decrire(s))], { auto: false, distance: 5.6 }))?.photo ?? null;
+}
+export async function atelier(page, id) {
+  const s = D.session(id), c = D.circuit(s.circuit), g = D.etat.carnet.reglages.affiche ??= { format: 'portrait', sujet: 'circuit', caches: [] }, infos = A.contenu(s), caches = new Set(g.caches), f = D.forme(s.circuit, s.trace);
+  const sujets = [['circuit', 'Circuit'], ['casque', 'Casque'], ...(D.voitureDuGarage(s) ? [['voiture', 'Voiture']] : []), ...(C.estPodium(s) ? [['coupe', 'Coupe']] : []), ['photo', 'Photo']];
+  let format = A.FORMATS[g.format] ? g.format : 'portrait', sujet = sujets.some(x => x[0] === g.sujet) && g.sujet !== 'photo' ? g.sujet : 'circuit', titre = s.nom || c.nom, choix = s.images?.[0] ?? null, vue, photo = null, objet = null, tour = 0, attente = 0, drapeau = null;
+  const neuf = () => { const [rot, inc] = DEPART[sujet] ?? [0, 0]; vue = { zoom: 1, dx: 0, dy: 0, rot, inc }; const z = $('#taille'); if (z) z.value = 1; }; neuf();
+  page.innerHTML = h`<section class="contenu atelier"><a class="retour" href="#/sessions/${s.id}">${s.nom || c.nom}</a><div class="etabli">
+    <div class="apercu"><canvas id="affiche" tabindex="0" role="img" aria-label="Aperçu de l'affiche. Flèches pour tourner ou déplacer."></canvas></div>
+    <div class="reglages-affiche"><h1>Affiche</h1>
+      <h2>Format</h2><div class="puces" data-groupe="format">${Object.entries(A.FORMATS).map(([k, [n, l, ht]]) => h`<button data-v="${k}">${n} <small>${l} × ${ht}</small></button>`)}</div>
+      <h2>Image</h2><div class="puces" data-groupe="sujet">${sujets.map(([k, n]) => h`<button data-v="${k}">${n}</button>`)}</div>
+      <div class="photos" id="choixPhotos" hidden></div><input type="file" id="fichierPhoto" accept="image/*" hidden>
+      <label class="champ taille"><span>Taille</span><input type="range" id="taille" min=".6" max="2" step=".01" value="1"></label><p class="aide" id="geste"></p>
+      <label class="champ"><span>Titre</span><input id="titre" value="${titre}" maxlength="60"></label>
+      ${infos.length ? h`<h2>Informations</h2><div class="puces cases">${infos.map(i => h`<button data-info="${i.cle}">${i.nom}</button>`)}</div><p class="mention" id="retires" hidden></p>` : ''}
+      ${s.aConfirmer ? h`<p class="mention">Le tour en ${C.chrono(s.aConfirmer.chrono)} n'y figure pas : son pilote reste <a class="suite" href="#/sessions/${s.id}">à confirmer</a>.</p>` : ''}
+      ${f?.approche || !s.trace ? h`<p class="mention" id="approche">Tracé non précisé dans la session ou indisponible : l'image montre le tracé ${f?.approche ?? 'principal'}.</p>` : ''}
+      <div class="boutons"><button class="principal" data-a="enregistrer">Enregistrer l'image</button><button data-a="copier">Copier</button></div></div></div><div class="coulisse" aria-hidden="true"></div></section>`;
+  const toile = $('#affiche'), ici = () => toile.isConnected;
+  const rendre = () => { attente = 0; if (!ici()) return; const r = A.dessiner(toile, s, format, { titre: titre.trim() || c.nom, caches, sujet, drapeau, photo: sujet === 'photo' ? photo : null, objet: sujet !== 'photo' && objet ? cote => objet(cote, vue.rot, vue.inc) : null, proportion: objet?.proportion, ...vue }), p = $('#retires'); if (p) { p.hidden = !r.length; p.textContent = 'Pas la place dans ce format : ' + r.join(', ') + '.'; } };
+  const bientot = () => { attente ||= setTimeout(rendre, 16); };
+  const marquer = () => {
+    for (const [k, v] of [['format', format], ['sujet', sujet]]) $$(`[data-groupe=${k}] button`).forEach(b => { b.classList.toggle('actif', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); });
+    $$('[data-info]').forEach(b => { const a = !caches.has(b.dataset.info); b.classList.toggle('actif', a); b.setAttribute('aria-pressed', a); if (b.dataset.info === 'tours') b.hidden = !caches.has('equipage') && infos.some(i => i.cle === 'equipage'); });
+    $('#geste').textContent = sujet === 'photo' ? 'Fais glisser l\'aperçu pour cadrer la photo.' : sujet === 'voiture' ? 'Fais glisser l\'aperçu pour déplacer la voiture.' : 'Fais glisser l\'aperçu pour tourner l\'objet. Avec Maj, tu le déplaces.';
+    const z = $('#choixPhotos'), p = $('#approche'); if (p) p.hidden = sujet !== 'circuit'; z.hidden = sujet !== 'photo';
+    if (sujet === 'photo') z.innerHTML = h`${(s.images ?? []).map(n => h`<button class="photo ${n === choix ? 'choisie' : ''}" data-photo="${n}" aria-label="Utiliser cette photo" aria-pressed="${n === choix}"><img src="/images/${n}" alt=""></button>`)}<button data-a="photo">Ajouter une photo</button>`;
+  };
+  const garder = () => { Object.assign(g, { format, sujet, caches: [...caches] }); D.enregistrer(); };
+  const preparer = async () => {
+    const n = ++tour; objet = null; neuf(); marquer(); const coulisse = $('.coulisse'); coulisse.innerHTML = '';
+    toile.parentElement.classList.add('charge');
+    try {
+      if (sujet === 'photo') { const i = choix ? await A.chargerImage('/images/' + choix) : null; if (n === tour) photo = i; }
+      else { const z = document.createElement('div'); coulisse.append(z); const o = await ouvrirObjet(sujet, s, z); if (n === tour) { objet = o; if (sujet === 'circuit' && o?.depart != null) vue.rot = o.depart; } }
+    } catch (e) { console.error(e); if (n === tour) annoncer('Cette image n\'a pas pu être chargée.', true); }
+    if (n === tour && ici()) { toile.parentElement.classList.remove('charge'); rendre(); toile.dataset.pret = `${sujet}-${n}`; }
+  };
+  page.onclick = async e => {
+    const b = e.target.closest('button'); if (!b || !ici()) return; const d = b.dataset, k = b.parentElement.dataset.groupe;
+    if (k === 'format') { format = d.v; marquer(); garder(); rendre(); }
+    else if (k === 'sujet') { sujet = d.v; garder(); preparer(); }
+    else if (d.info) { caches.has(d.info) ? caches.delete(d.info) : caches.add(d.info); marquer(); garder(); rendre(); }
+    else if (d.photo) { choix = d.photo; preparer(); }
+    else if (d.a === 'photo') $('#fichierPhoto').click();
+    else if (d.a) {
+      b.disabled = true;
+      try {
+        rendre(); const png = new Promise((ok, non) => toile.toBlob(x => x ? ok(x) : non(new Error('L\'image n\'a pas pu être créée.')), 'image/png'));
+        if (d.a === 'copier') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); annoncer('Affiche copiée.'); }
+        else { const r = await D.api('POST', 'affiches/' + (nomFichier(titre || c.nom, format, s.date) || 'affiche'), await (await png).arrayBuffer()); annoncer('Affiche enregistrée : ' + r.fichier); }
+      } catch (err) { annoncer(d.a === 'copier' ? 'La copie n\'a pas marché. Utilise « Enregistrer l\'image ».' : err.message, true); }
+      b.disabled = false;
+    }
+  };
+  page.onchange = async e => {
+    const x = e.target; if (x.id !== 'fichierPhoto' || !x.files[0]) return; const fichier = x.files[0]; x.value = '';
+    try { choix = await D.envoyerImage(fichier); (s.images ??= []).push(choix); D.poserSession(s); if (sujet === 'photo') preparer(); } catch (err) { annoncer(err.message, true); }
+  };
+  $('#titre').oninput = e => { titre = e.target.value; bientot(); };
+  $('#taille').oninput = e => { vue.zoom = +e.target.value; bientot(); };
+  let tenu = null; const bouger = (dx, dy, deplacer) => { if (sujet === 'photo' || sujet === 'voiture' || deplacer) { const k = toile.width / toile.clientWidth; vue.dx += dx * k; vue.dy += dy * k; } else { vue.rot += dx * .008 * (sujet === 'circuit' && !D.urlModele(modeleCircuit(s.circuit, s.trace)) ? -1 : 1); vue.inc = Math.max(sujet === 'circuit' ? .18 : -.5, Math.min(1.45, vue.inc + dy * .005)); } bientot(); };
+  toile.onpointerdown = e => { tenu = [e.clientX, e.clientY]; toile.setPointerCapture(e.pointerId); };
+  toile.onpointermove = e => { if (!tenu) return; bouger(e.clientX - tenu[0], e.clientY - tenu[1], e.shiftKey); tenu = [e.clientX, e.clientY]; };
+  toile.onpointerup = toile.onpointercancel = () => tenu = null;
+  toile.onkeydown = e => { const p = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key]; if (p) { e.preventDefault(); bouger(...p, e.shiftKey); } };
+  marquer(); toile.width = A.FORMATS[format][1]; toile.height = A.FORMATS[format][2];
+  [drapeau] = await Promise.all([A.chargerDrapeau(c.pays), A.polices().catch(() => {})]);
+  if (ici()) await preparer();
+}

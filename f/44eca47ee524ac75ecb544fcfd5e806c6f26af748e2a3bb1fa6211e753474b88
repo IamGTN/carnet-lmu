@@ -1,0 +1,21 @@
+import { DE_PILOTE, EQUIPE, NOM_PILOTE, SIGLE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { h, maquette, traceSvg } from './ui.js';
+const s_ = n => n > 1 ? 's' : '';
+export function souvenir(page, id) {
+  const p = D.etat.carnet.saisons.find(s => s.id === id) ?? null, L = C.dansPeriode(D.sessions(), p), b = C.bilan(L, D.longueur), m = C.meilleurMoment(L), retour = `#/bilan/${p?.id ?? 'carriere'}`;
+  if (!L.length) { page.innerHTML = h`<section class="contenu"><a class="retour" href="${retour}">Bilan</a><header class="tete"><h1>${p?.nom ?? `La carrière ${DE_PILOTE}`}</h1></header><p class="vide">Pas encore de session sur cette période.</p></section>`; return; }
+  const lieux = C.grouper(L, s => s.circuit).map(g => ({ c: D.circuit(g.cle), t: C.trier(g.sessions).find(s => s.trace)?.trace ?? null, n: g.sessions.length, r: C.records(g.sessions).absolu })).sort((x, y) => y.n - x.n), fond = m?.session.circuit ?? lieux[0].c.id;
+  const fv = C.favori(L, 'voiture'), auto = D.etat.carnet.garage.find(g => g.image && L.some(s => s.voiture === g.voiture)) ?? null, equipe = [...new Set(L.flatMap(s => (s.equipiers ?? []).map(e => e.id)))].map(D.nomPilote).filter(n => n !== C.VIDE);
+  const dates = L.map(s => s.date).filter(Boolean).sort(), periode = dates.length ? (dates[0] === dates.at(-1) ? C.dateLongue(dates[0]) : `Du ${C.dateLongue(dates[0])} au ${C.dateLongue(dates.at(-1))}`) : '';
+  const grand = m && (m.nature === 'remontee' ? `+${C.places(m.session)}` : C.position(m.session.arrivee)), chiffres = [['Course' + s_(b.courses), b.courses], ['Victoire' + s_(b.victoires), b.victoires, 'or'], ['Podium' + s_(b.podiums), b.podiums], ['Tours', b.tours.total && C.nombre(b.tours.total)], ['Kilomètres', b.km.total && C.nombre(b.km.total)]].filter(x => x[1]);
+  page.innerHTML = h`<section class="souvenir ${m?.nature ?? ''}"><div class="arriere-plan">${maquette(fond)}</div>
+    <div class="haut-s"><div><b class="n927">${SIGLE}</b><span>${NOM_PILOTE}<small>${EQUIPE}</small></span></div><a class="bouton" href="${retour}">Fermer</a></div>
+    <header><h1>${p?.nom ?? `La carrière ${DE_PILOTE}`}</h1><p>${periode}</p></header>
+    ${m ? h`<a class="exploit" href="#/sessions/${m.session.id}"><b>${grand}</b><span><strong>${m.session.nom || D.circuit(m.session.circuit).nom}</strong><small>${{ victoire: 'Victoire', podium: 'Podium', remontee: `Place${s_(C.places(m.session))} gagnée${s_(C.places(m.session))}` }[m.nature]}, ${C.dateLongue(m.session.date)}</small></span></a>` : ''}
+    ${auto ? h`<img class="auto-s" src="${D.imageDe(auto)}" alt="${auto.nom}">` : ''}
+    <dl>${chiffres.map(([n, v, cl]) => h`<div class="${cl ?? ''}"><dd>${v}</dd><dt>${n}</dt></div>`)}</dl>
+    <footer><div class="lieux-s">${lieux.slice(0, 6).map(x => h`<a href="#/circuits/${x.c.id}${x.t ? '?trace=' + x.t : ''}">${traceSvg(x.c.id, x.t)}<span><b>${x.c.nom}</b>${x.r ? h`<small class="chrono">${C.chrono(x.r.ms)}</small>` : ''}</span></a>`)}</div>
+      ${equipe.length || fv ? h`<p>${fv ? h`<span>Voiture favorite : ${D.nomVoiture(fv.id)}</span>` : ''}${equipe.length ? h`<span>Avec ${equipe.join(', ').replace(/, ([^,]*)$/, ' et $1')}</span>` : ''}</p>` : ''}</footer></section>`;
+}

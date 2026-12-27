@@ -1,0 +1,61 @@
+export const DOSSIERS = { Bahrain: 'bahrein', 'Circuit De Barcelona': 'barcelone', 'Circuit Of The Americas': 'cota', Daytonarc: 'daytona', Fuji: 'fuji', Imola: 'imola', 'Indianapolis Road Course': 'indianapolis', Interlagos: 'interlagos', Lagunaseca: 'laguna-seca', Lemans: 'le-mans', Longbeach: 'long-beach', Monza: 'monza', Paulricard: 'castellet', Portimao: 'portimao', Qatar: 'lusail', 'Road Atlanta': 'road-atlanta', Sebring: 'sebring', Silverstone: 'silverstone', Silverstonewec: 'silverstone', Silverstone_International: 'silverstone', Silverstone_National: 'silverstone', Spa: 'spa', 'Watkins Glen International': 'watkins-glen', 'Watkinsglen Short': 'watkins-glen' };
+const PRECIS = { Silverstonewec: 'Silverstone (WEC)', Silverstone_International: 'Silverstone International', Silverstone_National: 'Silverstone National', 'Watkinsglen Short': 'Watkins Glen (court)' };
+export const nomDossier = (d, nomCircuit) => PRECIS[d] ?? (DOSSIERS[d] ? nomCircuit(DOSSIERS[d]) : d);
+const CODES = [['Bahrain', /^(BRN|BHR|BAH|BIC)/], ['Paulricard', /^(PAR|PRI|PR|LEC|CAS)(?![A-Z]{2})/], ['Monza', /^(MON|MNZ)/], ['Imola', /^IMO/], ['Lemans', /^(LMS|LEM|LM24)/], ['Spa', /^SPA/], ['Circuit De Barcelona', /^(BAR|BCN|CAT)/], ['Circuit Of The Americas', /^(COT|AUS)/], ['Daytonarc', /^DAY/], ['Fuji', /^FUJ/], ['Indianapolis Road Course', /^IND/], ['Interlagos', /^(INT|SAO|SPL)/], ['Lagunaseca', /^LAG/], ['Longbeach', /^(LBH|LONG)/], ['Portimao', /^(POR(?!SCHE)|ALG)/], ['Qatar', /^(QAT|LUS)/], ['Road Atlanta', /^ATL/], ['Sebring', /^SEB/], ['Silverstone', /^SIL/], ['Watkins Glen International', /^(WGL|WAT)/]];
+export function deviner(nom, dossiers) {
+  const mots = nom.split(/[\s_/\\.-]+/), l = new Set();
+  for (const m of mots) for (const [d, r] of CODES) if (r.test(m) || (m.length > 4 && r.test(m.toUpperCase()))) l.add(d);
+  const [d] = l; return l.size === 1 && dossiers.includes(d) ? d : null;
+}
+const AUTOS = [['911', /911|992/, 'Porsche 911'], ['296', /296/, 'Ferrari 296'], ['m4', /\bm4/, 'BMW M4'], ['z06', /z06|corvette/, 'Corvette Z06'], ['mustang', /mustang/, 'Ford Mustang'], ['720s', /720s/, 'McLaren 720S'], ['amg', /amg|mercedes/, 'Mercedes-AMG'], ['rcf', /rc ?f/, 'Lexus RC F'], ['vantage', /vantage/, 'Aston Martin Vantage'], ['huracan', /huracan/, 'Lamborghini Huracán'], ['488', /488/, 'Ferrari 488']];
+export function auto(texte) {
+  const t = String(texte ?? '').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('_', ' ').toLowerCase(), a = AUTOS.find(([, r]) => r.test(t)); if (a) return { cle: a[0], nom: a[2] };
+  const mot = String(texte ?? '').split(' ').sort((x, y) => y.length - x.length)[0]?.replaceAll('_', ' ') ?? ''; return { cle: mot.toLowerCase(), nom: mot || 'Autre voiture' };
+}
+const USAGES = { R: 'Course', Q: 'Qualif', ENDU: 'Endurance' };
+export function lireNom(s) {
+  const pluie = /wet|pluie|rain/i.test(s.reglages?.['AVG.Compound'] ?? ''), a = /^(\S+ V?[\d.]+) (\S+) (?:LMGT3|GTE|HYPER|LMP\d) ([A-Z]{2,4})(\S*) (R|Q|Endu)\b\s*(.*)$/.exec(s.nom), b = !a && /^(\S+ V?[\d.]+) (\S+) ([A-Z]{2,4})(\S*) ([A-Z]?)([QR])$/.exec(s.nom);
+  if (!a && !b) return { lot: null, usage: null, nom: s.nom, trace: null, pluie };
+  const [, lot, , , trace] = a ?? b, usage = USAGES[(a ? a[5] : b[6]).toUpperCase()], reste = a ? a[6].replace(/\bwet\b/i, 'Pluie').trim() : pluie ? 'Pluie' : b[5] ? b[5] + b[6] : '';
+  return { lot, usage, trace: { '1a': 'tracé 1A', out: 'tracé Outer' }[trace.toLowerCase()] ?? (trace || null), pluie, nom: [usage, reste].filter(Boolean).join(' ') };
+}
+const ordreUsage = u => ['Course', 'Endurance', 'Qualif'].indexOf(u) + 1 || 4;
+export function ranger(l) {
+  const lots = new Map(); for (const s of l) { const n = lireNom(s), v = auto(s.voiture), cle = [v.cle, n.lot, n.trace].join('|'); if (!lots.has(cle)) lots.set(cle, { cle, lot: n.lot, trace: n.trace, auto: v, l: [] }); lots.get(cle).l.push({ ...s, lu: n }); }
+  const nb = new Intl.Collator('fr', { numeric: true }), ver = x => /[\d.]+$/.exec(x ?? '')?.[0] ?? '';
+  return [...lots.values()].map(x => ({ ...x, l: x.l.sort((a, b) => a.lu.pluie - b.lu.pluie || ordreUsage(a.lu.usage) - ordreUsage(b.lu.usage) || nb.compare(a.nom, b.nom)) })).sort((a, b) => nb.compare(a.auto.nom, b.auto.nom) || !a.lot - !b.lot || nb.compare(ver(b.lot), ver(a.lot)) || nb.compare(a.lot ?? '', b.lot ?? ''));
+}
+const ROUES = [['RideHeight', 'Hauteur'], ['Spring', 'Ressorts'], ['SlowBump', 'Amortisseurs, compression lente'], ['FastBump', 'Amortisseurs, compression rapide'], ['SlowRebound', 'Amortisseurs, détente lente'], ['FastRebound', 'Amortisseurs, détente rapide'], ['Packer', 'Cales'], ['Camber', 'Carrossage'], ['Pressure', 'Pression des pneus'], ['Compound', 'Gomme'], ['BrakeDisc', 'Disques de frein'], ['BrakePad', 'Plaquettes']];
+export const GROUPES = [
+  ['Aides', [['TractionControlMap', 'Antipatinage'], ['TCPowerCutMap', 'Antipatinage, coupure'], ['TCSlipAngleMap', 'Antipatinage, glissade'], ['AntilockBrakeSystemMap', 'ABS']]],
+  ['Freins', [['RearBrake', 'Frein avant / arrière'], ['BrakePressure', 'Force de freinage'], ['BrakeMigration', 'Migration du frein'], ['BrakeDuct', 'Refroidissement avant'], ['BrakeDuctRear', 'Refroidissement arrière']]],
+  ['Aileron', [['RW', 'Aileron arrière'], ['FW', 'Aileron avant'], ['WaterRadiator', 'Radiateur d\'eau'], ['OilRadiator', 'Radiateur d\'huile']]],
+  ['Châssis', [['FrontAntiSway', 'Barre avant'], ['RearAntiSway', 'Barre arrière'], ['FrontToeIn', 'Pincement avant'], ['RearToeIn', 'Pincement arrière'], ['DiffPreload', 'Précharge du différentiel'], ['RatioSet', 'Rapports de boîte'], ['SteerLock', 'Rotation du volant']]],
+  ['Roues avant', ROUES.map(([c, n]) => ['AVG.' + c, n])], ['Roues arrière', ROUES.map(([c, n]) => ['ARG.' + c, n])],
+  ['Départ', [['VirtualEnergy', 'Énergie'], ['FuelCapacity', 'Essence'], ['Fuel', 'Essence par % d\'énergie'], ['EngineMixture', 'Moteur'], ['RevLimit', 'Régime maximum'], ['RegenerationMap', 'Récupération'], ['ElectricMotorMap', 'Moteur électrique']]]];
+const coin = c => [[c + 'RideHeight', 'Hauteur'], [c + 'Spring', 'Ressorts'], [c + 'SlowBump', 'Compression lente'], [c + 'FastBump', 'Compression rapide'], [c + 'SlowRebound', 'Détente lente'], [c + 'FastRebound', 'Détente rapide'], [c + 'Packer', 'Cales']], roue = c => [[c + 'Compound', 'Gomme'], [c + 'Pressure', 'Pression'], [c + 'Camber', 'Carrossage']];
+export const PIECES = [
+  ['aileron', 'Aileron', ['aileron'], [['RW', 'Angle']]],
+  ['suspAr', 'Suspension arrière', ['suspAr'], [...coin('ARG.'), ['RearAntiSway', 'Barre antiroulis', 'barreAr']]],
+  ['roueAr', 'Roues arrière', ['roueAr'], [...roue('ARG.'), ['RearToeIn', 'Pincement']]],
+  ['boite', 'Boîte et différentiel', ['boite'], [['DiffPreload', 'Précharge'], ['RatioSet', 'Rapports']]],
+  ['volant', 'Volant et aides', ['volant'], [['TractionControlMap', 'Antipatinage'], ['TCPowerCutMap', 'Antipatinage, coupure'], ['TCSlipAngleMap', 'Antipatinage, glissade'], ['AntilockBrakeSystemMap', 'ABS'], ['SteerLock', 'Rotation du volant']]],
+  ['suspAv', 'Suspension avant', ['suspAv'], [...coin('AVG.'), ['FrontAntiSway', 'Barre antiroulis', 'barreAv']]],
+  ['roueAv', 'Roues avant', ['roueAv'], [...roue('AVG.'), ['FrontToeIn', 'Pincement']]],
+  ['radiateur', 'Radiateurs et nez', ['radiateur'], [['WaterRadiator', 'Radiateur d\'eau'], ['OilRadiator', 'Radiateur d\'huile', 'huile'], ['FW', 'Aileron avant', 'nez']]],
+  ['moteur', 'Moteur', ['moteur'], [['EngineMixture', 'Mode'], ['RevLimit', 'Régime maximum'], ['RegenerationMap', 'Récupération'], ['ElectricMotorMap', 'Moteur électrique']]],
+  ['reservoir', 'Réservoir', ['reservoir'], [['VirtualEnergy', 'Énergie'], ['FuelCapacity', 'Essence'], ['Fuel', 'Par % d\'énergie']]],
+  ['frein', 'Freins', ['freinAv', 'freinAr'], [['RearBrake', 'Avant / arrière'], ['BrakePressure', 'Force'], ['BrakeMigration', 'Migration'], ['BrakeDuct', 'Refroidissement avant', 'freinAv'], ['BrakeDuctRear', 'Refroidissement arrière', 'freinAr'], ['AVG.BrakeDisc', 'Disques avant', 'freinAv'], ['ARG.BrakeDisc', 'Disques arrière', 'freinAr'], ['AVG.BrakePad', 'Plaquettes avant', 'freinAv'], ['ARG.BrakePad', 'Plaquettes arrière', 'freinAr']]]];
+const DROITE = { 'AVG.': 'AVD.', 'ARG.': 'ARD.' };
+const dire = v => v == null ? null : v.replace(/^([\d.]+) ?(?:deg)? ?\([\d.]+ ?(?:deg)?\)(?: ?deg)?$/, '$1 deg').replace(/\s*\([\d.]+ laps\)/, '').replace(/^(\d+)\.(\d+):(\d+)\.(\d+)$/, '$1,$2 / $3,$4').replace(/\(hard\)/, '(dur)').replace(/\(soft\)/, '(souple)').replace(/\(understeer\)/i, '').replace(/\(oversteer\)/i, '').replace(/^Detached$/, 'Décrochée').replace(/^Open$/, 'Ouvert').replace(/^Closed$/, 'Fermé').replace(/^Off$/, 'Non').replace(/^100% (Soft|Medium|Hard|Wet)$/, '$1').replace(/^(\d+)% (Soft|Medium|Hard|Wet)$/, '$2, neuf à $1 %').replace(/%/g, '\u00a0%').replace(/\s+\u00a0/g, '\u00a0').replace(/^Standard$/, 'Normal').replace(/^Race$/, 'Course').replace(/^Wet$/, 'Pluie').replace(/^([\d.]+)L$/, '$1 L').replace(/^(\d+)mm$/, '$1 mm').replace(/^(\d+),(\d{3})$/, '$1\u202f$2 tr/min').replace(/ ?\([\d.]+\) deg\b| ?deg\b/, '°').replace(/(\d)\.(\d)/g, '$1,$2').trim();
+export function valeur(s, cle) {
+  if (cle === 'Fuel' && /^0\.\d+$/.test(s.reglages.Fuel ?? '')) return dire(s.reglages.Fuel) + ' L'; const g = dire(s.reglages[cle]), p = DROITE[cle.slice(0, 4)], d = p ? dire(s.reglages[p + cle.slice(4)]) : null; return g == null ? null : d != null && d !== g ? `${g} à gauche, ${d} à droite` : g;
+}
+export const reglages = s => GROUPES.map(([nom, l]) => ({ nom, l: l.map(([c, n]) => ({ cle: c, nom: n, v: valeur(s, c) })).filter(x => x.v != null) })).filter(g => g.l.length);
+export const differences = (a, b) => GROUPES.map(([nom, l]) => ({ nom, l: l.map(([c, n]) => ({ cle: c, nom: n, a: valeur(a, c), b: valeur(b, c) })).filter(x => x.a !== x.b) })).filter(g => g.l.length);
+const nombre = t => parseFloat(t ?? 'x');
+export function reconnaitre(e, l, cleAuto) {
+  if (!e || !cleAuto) return [];
+  const bons = l.filter(s => { const r = s.reglages, ar = nombre(r.RearBrake?.split(':')[1]); return auto(s.voiture).cle === cleAuto && nombre(r.TractionControlMap) === e.tc && nombre(r.TCPowerCutMap) === e.coupure && nombre(r.TCSlipAngleMap) === e.glisse && nombre(r.AntilockBrakeSystemMap) === e.abs && Math.abs(ar - e.arriere) <= .07; });
+  const uniques = [...new Map(bons.map(s => [s.id, s])).values()].map(s => ({ ...s, lu: lireNom(s) })); return uniques.sort((a, b) => a.lu.pluie - b.lu.pluie || ordreUsage(a.lu.usage) - ordreUsage(b.lu.usage));
+}

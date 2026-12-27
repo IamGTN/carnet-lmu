@@ -1,0 +1,55 @@
+const PAS = 5, melange = (a, b, t) => a + (b - a) * t, borne = (a, b, x) => Math.max(a, Math.min(b, x)), mediane = l => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
+export function recaler(bandes, trace, sol = 0) {
+  const Q = bandes.map(b => [b[3], -b[5]]), T = []; for (let i = 0; i < trace.length; i += 3) T.push([trace[i], trace[i + 1], trace[i + 2]]); const nT = T.length;
+  const milieu = l => [0, 1].map(j => { const v = l.map(p => p[j]); return (Math.min(...v) + Math.max(...v)) / 2; }), a = milieu(Q), b = milieu(T); let co = 1, si = 0, tx = b[0] - a[0], ty = b[1] - a[1];
+  const pres = (x, y) => { let m = Infinity, r = null; for (let i = 0; i < nT; i++) { const [px, py] = T[i], [qx, qy] = T[(i + 1) % nT], ux = qx - px, uy = qy - py, f = borne(0, 1, ((x - px) * ux + (y - py) * uy) / (ux * ux + uy * uy || 1)), cx = px + ux * f, cy = py + uy * f, e = (cx - x) ** 2 + (cy - y) ** 2; if (e < m) { m = e; r = [cx, cy, Math.sqrt(e), melange(T[i][2], T[(i + 1) % nT][2], f)]; } } return r; };
+  const saut = Math.max(1, Math.round(Q.length / 320)), E = Q.filter((_, i) => i % saut === 0), H = bandes.filter((_, i) => i % saut === 0); let L = [];
+  for (let tour = 0; tour < 90; tour++) {
+    L = E.map(([x, y]) => { const u = x * co - y * si + tx, v = x * si + y * co + ty; return { q: [x, y], c: pres(u, v) }; }); const lim = Math.max(3, [...L].sort((m, n) => m.c[2] - n.c[2])[Math.floor(L.length * .85)].c[2]), G = L.filter(l => l.c[2] <= lim), n = G.length;
+    const m = [0, 0], k = [0, 0]; for (const l of G) { m[0] += l.q[0] / n; m[1] += l.q[1] / n; k[0] += l.c[0] / n; k[1] += l.c[1] / n; } let c = 0, s = 0; for (const l of G) { const x = l.q[0] - m[0], y = l.q[1] - m[1], u = l.c[0] - k[0], v = l.c[1] - k[1]; c += x * u + y * v; s += x * v - y * u; } const w = Math.atan2(s, c), avant = [tx, ty, si]; co = Math.cos(w); si = Math.sin(w); tx = k[0] - (m[0] * co - m[1] * si); ty = k[1] - (m[0] * si + m[1] * co); if (Math.hypot(tx - avant[0], ty - avant[1]) < .004 && Math.abs(si - avant[2]) < 2e-6) break;
+  }
+  const ecart = mediane(L.map(l => l.c[2])); if (!(ecart < 14)) return null;
+  return { co, si, tx, ty, h: mediane(L.map((l, i) => l.c[3] - H[i][4])) - sol, angle: Math.atan2(si, co), ecart };
+}
+export const dansScene = (C, x, y, z) => [x * C.co + z * C.si + C.tx, y + C.h, x * C.si - z * C.co + C.ty];
+export const poserBande = (b, C) => [...dansScene(C, b[0], b[1], b[2]), ...dansScene(C, b[3], b[4], b[5]), ...dansScene(C, b[6], b[7], b[8]), b[9], b[10]];
+export function axePourMaquette(B, trace, sol = 0) {
+  let k = 0, m = Infinity; B.forEach((b, i) => { const e = (b[3] - trace[0]) ** 2 + (b[5] - trace[1]) ** 2; if (e < m) { m = e; k = i; } }); const n = B.length, p = []; for (let i = 0; i < n; i++) { const b = B[(k + i) % n]; p.push(b[3], b[5], Math.min(b[1], b[4], b[7]) + sol); } p.depart = ((n - k) % n) / n; return p;
+}
+const lisse = (a, b, c, d, t) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+export function serrer(B, fin) {
+  const n = B.length, S = []; for (let i = 0; i < n; i++) for (let q = 0; q < fin; q++) { const t = q / fin, a = B[(i + n - 1) % n], b = B[i], c = B[(i + 1) % n], d = B[(i + 2) % n], v = b.map((_, j) => j < 9 ? lisse(a[j], b[j], c[j], d[j], t) : melange(b[j], c[j], t)), G = v.slice(0, 3), M = v.slice(3, 6), D = v.slice(6, 9), l = Math.hypot(G[0] - D[0], G[2] - D[2]) || 1, e = [(G[0] - D[0]) / l, (G[2] - D[2]) / l]; S.push({ m: M, bords: [G, D], dehors: [e, [-e[0], -e[1]]], vib: [v[9], v[10]], large: l, part: Math.hypot(G[0] - M[0], G[2] - M[2]) / l }); } return S;
+}
+export function traverser({ m, bords: [g, d], part }, t) { const x = melange(g[0], d[0], t), z = melange(g[2], d[2], t), u = borne(.2, .8, part), y = g[1] * (t - u) * (t - 1) / u + m[1] * t * (t - 1) / (u * (u - 1)) + d[1] * t * (t - u) / (1 - u); return [x, y, z]; }
+export function ranger(S, cote) { const R = new Map(); S.forEach((s, i) => { const k = Math.floor(s.m[0] / cote) + ',' + Math.floor(s.m[2] / cote); R.has(k) ? R.get(k).push(i) : R.set(k, [i]); }); return { R, cote }; }
+export function surPiste({ R, cote }, S, x, z, i, voisines) { const a = Math.floor(x / cote), b = Math.floor(z / cote), n = S.length; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const j of R.get((a + u) + ',' + (b + v)) ?? []) { const e = Math.abs(j - i); if (Math.min(e, n - e) < voisines && Math.hypot(S[j].m[0] - S[i].m[0], S[j].m[2] - S[i].m[2]) > .1 && (S[j].dehors[0][0] * S[i].dehors[0][0] + S[j].dehors[0][1] * S[i].dehors[0][1]) > .5) continue; if (Math.min(e, n - e) < 6) continue; if (Math.hypot(S[j].m[0] - x, S[j].m[2] - z) < S[j].large / 2 + 1.5) return true; } return false; }
+export function situer(S) {
+  const cases = ranger(S, 16), n = S.length, coupe = (x, z, y) => { const a = Math.floor(x / 16), b = Math.floor(z / 16); let m = Infinity, r = -1; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const j of cases.R.get((a + u) + ',' + (b + v)) ?? []) { const s = S[j].m, e = (s[0] - x) ** 2 + (s[2] - z) ** 2 + (y == null ? 0 : ((s[1] - y) * 3) ** 2); if (e < m) { m = e; r = j; } } return r; };
+  const lire = (x, z, y) => { const j = coupe(x, z, y); if (j < 0) return null; const s = S[j], t = ((x - s.bords[0][0]) * -s.dehors[0][0] + (z - s.bords[0][2]) * -s.dehors[0][1]) / s.large, p = traverser(s, borne(-.15, 1.15, t)), o = S[(j + 1) % n], q = traverser(o, borne(-.15, 1.15, t)), ux = q[0] - p[0], uz = q[2] - p[2], f = borne(-1, 1, ((x - p[0]) * ux + (z - p[2]) * uz) / (ux * ux + uz * uz || 1)); return { j, t, large: s.large, route: Math.atan2(ux, uz), y: p[1] + (q[1] - p[1]) * f, pente: (q[1] - p[1]) / Math.max(.1, Math.hypot(ux, uz)), devers: Math.atan2(traverser(s, borne(0, 1, t - .08))[1] - traverser(s, borne(0, 1, t + .08))[1], .16 * s.large) }; };
+  return { lire, hauteur: (x, z, y) => lire(x, z, y)?.y ?? y };
+}
+const correlation = (a, b) => { const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let c = 0, x = 0, y = 0; for (let i = 0; i < n; i++) { c += (a[i] - ma) * (b[i] - mb); x += (a[i] - ma) ** 2; y += (b[i] - mb) ** 2; } return x * y > 0 ? c / Math.sqrt(x * y) : 0; };
+export function preparerTour(P, C, sol) {
+  const n = P.length, F = () => new Float64Array(n), v = { t: F(), v: F(), gaz: F(), frein: F(), rap: F(), volant: F(), regime: F(), bloque: F(), patine: F() }, X = F(), Y = F(), Zz = F(), cap = F(), tan = F(), rou = F(), route = F(), L = F();
+  P.forEach((p, i) => { [v.t[i], v.v[i], v.gaz[i], v.frein[i], v.rap[i]] = p; v.volant[i] = p[11] ?? 0; v.regime[i] = p[12] ?? 0; v.bloque[i] = p[13] ?? 0; v.patine[i] = p[14] ?? 0; [X[i], Y[i], Zz[i]] = dansScene(C, p[5], p[7] ?? 0, p[6]); });
+  const tourner = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), h = Math.atan2(X[b] - X[a], Zz[b] - Zz[a]); route[i] = i ? route[i - 1] + tourner(route[i - 1], h) : h; if (i) L[i] = Math.hypot(X[i] - X[i - 1], Zz[i] - Zz[i - 1]); }
+  for (let i = 0; i < n; i++) { const c = P[i][8] ?? 0, s0 = -Math.sin(c), c0 = -Math.cos(c), h = Math.atan2(s0 * C.co + c0 * C.si, s0 * C.si - c0 * C.co); cap[i] = route[i] + (P[i][8] == null ? 0 : borne(-1.2, 1.2, tourner(route[i], h))); }
+  const S = Array.from({ length: n }, (_, i) => sol.lire(X[i], Zz[i], P[i][7] == null ? null : Y[i])), sols = S.map((s, i) => s ? s.y : Y[i]), nue = P[0][7] == null && sols.forEach((y, i) => { Y[i] = y; }), assise = mediane(Y.map((y, i) => y - sols[i])), pente = F(), devers = F(); for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); pente[i] = (sols[b] - sols[a]) / Math.max(1, Math.hypot(X[b] - X[a], Zz[b] - Zz[a])); devers[i] = S[i]?.devers ?? 0; }
+  const brutT = P.map(p => p[9] ?? 0), brutR = P.map(p => p[10] ?? 0), st = Math.sign(correlation(brutT, pente)) || 1, sr = Math.sign(correlation(brutR, devers)) || 1, mt = mediane(brutT.map((x, i) => st * x - pente[i])), mr = mediane(brutR.map((x, i) => sr * x - devers[i]));
+  for (let i = 0; i < n; i++) { Y[i] = sols[i] + borne(-.05, .25, Y[i] - assise - sols[i]); tan[i] = P[i][9] == null ? pente[i] : pente[i] + borne(-.05, .05, st * brutT[i] - mt - pente[i]); rou[i] = P[i][10] == null ? devers[i] : devers[i] + borne(-.07, .07, sr * brutR[i] - mr - devers[i]); }
+  const braque = F(); { let xx = 0, xy = 0; const vrai = P[0].length > 11, c = i => Math.atan((route[Math.min(n - 1, i + 2)] - route[Math.max(0, i - 2)]) / 20 * 2.6); if (vrai) for (let i = 2; i < n - 2; i++) if (v.v[i] < 170) { xx += v.volant[i] ** 2; xy += v.volant[i] * c(i); } const k = vrai && xx > 1 ? borne(-.02, .02, xy / xx * 1.15) : 0; for (let i = 0; i < n; i++) braque[i] = borne(-.5, .5, k ? v.volant[i] * k : c(i) * 1.15); }
+  const M = i => i < 0 ? 0 : i >= n ? n - 1 : i, cub = (A, i, f) => lisse(i ? A[i - 1] : 2 * A[0] - A[1], A[i], A[i + 1], i + 2 < n ? A[i + 2] : 2 * A[n - 1] - A[n - 2], f), lin = (A, i, f) => melange(A[M(i)], A[M(i + 1)], f);
+  v.freinDoux = i => { const k = Math.floor(i); return lin(v.frein, k, i - k); };
+  const enPlace = (i, r) => {
+    if (i > n - 1) { const e = i - (n - 1); enPlace(Math.min(e, n - 2), r); const k = 1 - borne(0, 1, e / 24), f = k * k * (3 - 2 * k); r.x += (X[n - 1] - X[0]) * f; r.y += (Y[n - 1] - Y[0]) * f; r.z += (Zz[n - 1] - Zz[0]) * f; r.cap += tourner(cap[0], cap[n - 1]) * f; r.i = i; return r; }   i = Math.max(0, i); const k = Math.min(n - 2, Math.floor(i)), f = i - k;
+    r.x = cub(X, k, f); r.y = cub(Y, k, f); r.z = cub(Zz, k, f); r.cap = lin(cap, k, f); r.route = lin(route, k, f); r.tangage = lin(tan, k, f); r.roulis = lin(rou, k, f); r.v = lin(v.v, k, f); r.gaz = lin(v.gaz, k, f); r.frein = lin(v.frein, k, f); r.rapport = v.rap[M(Math.round(i))]; r.braque = lin(braque, k, f); r.volant = lin(v.volant, k, f); r.regime = lin(v.regime, k, f); r.bloque = v.bloque[M(Math.round(i))]; r.patine = v.patine[M(Math.round(i))]; r.pente = lin(pente, k, f); r.devers = lin(devers, k, f); r.courbure = (route[M(k + 2)] - route[M(k - 1)]) / 15; r.i = i; return r;
+  };
+  let k0 = 0; const aTemps = t => {
+    if (t <= v.t[0]) return 0; if (t >= v.t[n - 1]) return n - 1 + (t - v.t[n - 1]) * v.v[n - 1] / 3.6 / PAS; if (v.t[k0] > t || k0 >= n - 1) { let a = 0, b = n - 1; while (b - a > 1) { const m = a + b >> 1; v.t[m] <= t ? a = m : b = m; } k0 = a; } while (v.t[k0 + 1] <= t) k0++;
+    const d = v.t[k0 + 1] - v.t[k0], u = (t - v.t[k0]) / d, l = Math.max(.5, L[k0 + 1]), a = borne(0, 3, v.v[k0] / 3.6 * d / l), b = borne(0, 3, v.v[k0 + 1] / 3.6 * d / l), u2 = u * u, u3 = u2 * u; return k0 + borne(0, 1, (u3 - 2 * u2 + u) * a + (3 * u2 - 2 * u3) + (u3 - u2) * b);
+  };
+  const aPlace = i => { i = borne(0, n - 1, i); const k = Math.min(n - 2, Math.floor(i)); return melange(v.t[k], v.t[k + 1], i - k); };
+  return { n, v, enPlace, aTemps, aPlace, assise };
+}
+export const ecart = (a, b, i, t0) => { const j = Math.min(i, a.n - 1, b.n - 1); return (a.aPlace(j) - t0[0]) - (b.aPlace(j) - t0[1]); };

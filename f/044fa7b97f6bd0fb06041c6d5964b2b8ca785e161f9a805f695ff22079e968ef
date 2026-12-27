@@ -1,0 +1,8 @@
+const H = (a, b = 0) => a + b / 60;
+export const SOLEIL = { imola: [H(6, 20), H(20)], spa: [H(5, 55), H(21, 10)], 'le-mans': [H(6), H(22)], interlagos: [H(6, 50), H(17, 35)], cota: [H(7, 10), H(19, 45)], fuji: [H(5, 35), H(17, 35)], bahrein: [H(5, 55), H(16, 50)], lusail: [H(5, 40), H(17, 45)], monza: [H(5, 35), H(21, 10)], portimao: [H(6, 50), H(20, 5)], sebring: [H(7, 30), H(19, 30)], silverstone: [H(6, 30), H(19, 20)], castellet: [H(6, 45), H(20, 20)], barcelone: [H(7, 15), H(20, 25)], daytona: [H(7, 15), H(17, 55)], 'laguna-seca': [H(6), H(20, 10)], 'long-beach': [H(6, 20), H(19, 20)], 'road-atlanta': [H(7, 40), H(19, 5)], 'watkins-glen': [H(5, 30), H(20, 50)], indianapolis: [H(7, 30), H(19, 45)] };
+const doux = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function lumiereA(s, circuit) {
+  const h = (s / 3600 % 24 + 24) % 24, [l, c] = SOLEIL[circuit] ?? [6.5, 20], jour = doux(l - .6, l + .35, h) * (1 - doux(c - .35, c + .6, h)), nuit = 1 - jour, f = Math.max(0, Math.min(1, (h - l) / (c - l))), haut = Math.sin(Math.PI * f), dore = (1 - doux(.12, .55, haut)) * (1 - doux(.55, 1, nuit));
+  return { h, nuit, dore, vers: nuit > .6 ? [-.45, .8, .4] : [Math.cos(Math.PI * f), .16 + .85 * haut, .4] };
+}
+export const lire = s => { const m = Math.floor(s / 60) % 1440; return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };

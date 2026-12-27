@@ -1,0 +1,36 @@
+import * as THREE from '/js/three/three.module.js';
+const RAD = Math.PI / 180, lisse = t => t * t * (3 - 2 * t), melange = (a, b, t) => a + (b - a) * t, doux = (a, b, x) => lisse(Math.max(0, Math.min(1, (x - a) / (b - a))));
+export function devers(R, { N, px, py, proche }) {
+  const D = new Float32Array(N); if (!R) return D; let av = -1; const s = R.stations.map(([x, y, deg]) => { let i = proche(x, y)[1]; while (i < av) i += N; av = i; return [i, Math.tan(deg * RAD)]; }), [cx, cy] = R.centre;
+  for (let q = 0; q + 1 < s.length; q++) for (let i = s[q][0]; i <= s[q + 1][0]; i++) { const k = i % N, t = lisse((i - s[q][0]) / Math.max(1, s[q + 1][0] - s[q][0])), a = px(k + 1) - px(k - 1), b = py(k + 1) - py(k - 1); D[k] = melange(s[q][1], s[q + 1][1], t) * (-b * (px(k) - cx) + a * (py(k) - cy) > 0 ? 1 : -1); }
+  return D;
+}
+function profils(R, D, { N, px, py, pz }, sol) {
+  const L = [], cote = (x0, y0, x1, y1) => { const e = Math.hypot(x1 - x0, y1 - y0) || 1; return [-(y1 - y0) / e, (x1 - x0) / e]; }; let c = []; const d0 = Math.max(0, D.findIndex(v => Math.abs(v) < .005));
+  for (let q = 0; q <= N; q++) { const i = (d0 + q) % N; if (Math.abs(D[i]) >= .005 && q < N) { const [a, b] = cote(px(i - 1), py(i - 1), px(i + 1), py(i + 1)), s = Math.sign(D[i]); c.push([px(i), py(i), pz(i), a * s, b * s, Math.abs(D[i])]); } else if (c.length) { if (c.length > 4) L.push({ P: c }); c = []; } }
+  for (const A of R.arcs ?? []) {
+    const k = new THREE.CatmullRomCurve3(A.map(([x, y, deg]) => new THREE.Vector3(x, Math.tan(deg * RAD), y)), false, 'centripetal'), n = Math.round(k.getLength() / 3), Q = k.getSpacedPoints(n), h = q => { let m = 1e9, z = 0; for (let i = 0; i < N; i++) { const e = Math.hypot(px(i) - q.x, py(i) - q.z); if (e < m) { m = e; z = pz(i); } } return z; }, z0 = h(Q[0]), z1 = h(Q[n]), S = sol && Q.map(q => sol(q.x, q.z));
+    L.push({ arc: true, P: Q.map((q, i) => { const u = Q[Math.max(0, i - 1)], v = Q[Math.min(n, i + 1)], [a, b] = cote(u.x, u.z, v.x, v.z), s = a * (q.x - R.centre[0]) + b * (q.z - R.centre[1]) > 0 ? 1 : -1; let z = melange(z0, z1, lisse(i / n)); if (S) { z = 0; let c = 0; for (let k = Math.max(0, i - 8); k <= Math.min(n, i + 8); k++) { z += S[k]; c++; } z /= c; } return [q.x, q.z, z, a * s, b * s, q.y]; }) }); }
+  return L;
+}
+const DEMI = 6.5;
+export function relever(R, D, X, { Z, nature, n, m, cx, cy, l, h }) {
+  const large = R.demi, DM = large ?? DEMI, [mb, mc, mh] = large ? [.8, .5, .8] : [1.9, 2.1, 1.9], sol = (x, y) => { const u = Math.max(0, Math.min(n - 1.001, (x + l / 2) / cx)), v = Math.max(0, Math.min(m - 1.001, (y + h / 2) / cy)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * n + i; return melange(melange(nature[k], nature[k + 1], a), melange(nature[k + n], nature[k + n + 1], a), b); };
+  const L = profils(R, D, X, large && sol), tous = L.flatMap(o => o.P), boites = new Map(), T = 24; tous.forEach((p, i) => { const k = Math.floor(p[0] / T) + ',' + Math.floor(p[1] / T); boites.has(k) ? boites.get(k).push(i) : boites.set(k, [i]); });
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const x = i * cx - l / 2, y = j * cy - h / 2, a = Math.floor(x / T), b = Math.floor(y / T); let e = 44 ** 2, q = null; for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) for (const s of boites.get((a + u) + ',' + (b + v)) ?? []) { const p = tous[s], d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < e) { e = d; q = p; } } if (!q) continue;
+    const w = (x - q[0]) * q[3] + (y - q[1]) * q[4], t = q[5], force = Math.min(1, t / .12) * (large ? doux(9, 20, X.proche(x, y)[0]) : 1), bord = DM * t, k = j * n + i, au = w < -DM ? melange(q[2] - bord - mb, nature[k], doux(DM + 4, DM + 32, -w)) : w > DM ? melange(q[2] + bord - mh, nature[k], doux(DM + 4, DM + 27, w)) : q[2] + w * t - .6 - mc * force; if (Math.abs(w) < 40) Z[k] = melange(Z[k], au, force * (1 - doux(33, 44, Math.sqrt(e)))); }
+  return L;
+}
+export function habiller(L, { proche, herbe, demi }) {
+  const DM = demi ?? DEMI;
+  const P = [], C = [], c = new THREE.Color(), face = (a, b, d, e, k) => { if ((b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]) < 0) [b, e] = [e, b];   P.push(...a, ...b, ...d, ...a, ...d, ...e); c.set(k); for (let i = 0; i < 6; i++) C.push(c.r, c.g, c.b); }, au = (p, w, dz = 0) => [p[0] + p[3] * w, p[2] + Math.max(-DM, Math.min(DM, w)) * p[5] + dz, p[1] + p[4] * w];
+  for (const { P: Q, arc } of L) for (let i = 0; i + 1 < Q.length; i++) {
+    const a = Q[i], b = Q[i + 1], f = Math.min(a[5], b[5]); if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 12) continue; const pres = arc && proche(a[0], a[1])[0], bande = (u, v, zu, zv, k) => face(au(a, u, zu), au(b, u, zu), au(b, v, zv), au(a, v, zv), k);
+    if (demi) { if (f < .012 || pres < DM + 5) continue; bande(-DM, DM, .1, .1, '#4b4f58'); for (const w of [-DM + .4, DM - 1.1]) bande(w, w + .7, .2, .2, '#f4f5f8'); bande(-DM - 4, -DM, -2.4, .1, herbe); bande(DM, DM + 5, .1, -2.6, herbe); continue; }
+    if (arc && pres < 4.6) continue; if (arc) { const z = pres < 13 ? -.3 : .1; bande(-DEMI, DEMI, z, z, '#4b4f58'); for (const w of [-DEMI + .3, DEMI - 1]) bande(w, w + .6, z + .1, z + .1, '#f4f5f8'); }
+    if (arc && pres < 13) continue; if (f < .1) continue;
+    bande(-DEMI - 15, -DEMI - 5.5, -3.4, -.5, herbe); bande(-DEMI - 5.5, -DEMI, -.5, -.05, '#7b7f88'); bande(DEMI, DEMI + 2.2, -.05, -.2, '#b9bcc2'); bande(DEMI + 2.2, DEMI + 13, -.2, -2.2 - 9 * f, herbe);
+  }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); G.computeVertexNormals();
+  const o = new THREE.Mesh(G, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide })); o.receiveShadow = true; return o;
+}

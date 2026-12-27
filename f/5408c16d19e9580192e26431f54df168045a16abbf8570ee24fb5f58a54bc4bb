@@ -1,0 +1,321 @@
+export const TYPES = { training: 'Training', course: 'Course', endurance: 'Endurance' };
+export const VIDE = '-';
+export function lireChrono(texte) {
+  const t = String(texte ?? '').trim().replace(',', '.');
+  if (!t) return null;
+  let m, s, ms;
+  if (/^\d{4,7}$/.test(t)) { ms = +t.slice(-3); s = +t.slice(-5, -3); m = +t.slice(0, -5); }
+  else {
+    const r = /^(?:(\d{1,2}):)?(\d{1,3})\.(\d{1,3})$/.exec(t);
+    if (!r) return NaN;
+    ms = +r[3].padEnd(3, '0'); s = +r[2]; m = +(r[1] ?? 0);
+    if (r[1] === undefined && s >= 60) { m = Math.floor(s / 60); s %= 60; }
+  }
+  if (s > 59) return NaN;
+  const total = m * 60000 + s * 1000 + ms;
+  return total > 0 ? total : NaN;
+}
+export function chrono(ms) {
+  if (ms == null || !Number.isFinite(ms)) return VIDE;
+  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+}
+export function ecart(ms) {
+  if (ms == null || !Number.isFinite(ms)) return VIDE;
+  return `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${(Math.abs(ms) / 1000).toFixed(3).replace('.', ',')} s`;
+}
+export const pourcent = v => v == null ? VIDE : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2).replace('.', ',')} %`;
+export const nombre = (v, dec = 0) => v == null ? VIDE : v.toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+export const position = p => p == null ? VIDE : `P${p}`;
+export function dateLongue(iso) {
+  if (!iso) return VIDE;
+  const [a, m, j] = iso.split('-').map(Number);
+  return new Date(a, m - 1, j).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ');
+}
+export const dateCourte = iso => iso ? iso.split('-').reverse().join('/') : VIDE;
+export function aujourdhui(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export function lireDuree(texte) {
+  const t = String(texte ?? '').trim().toLowerCase().replace(/\s/g, '');
+  if (!t) return null;
+  let r = /^(\d{1,2})h(\d{1,2})?$/.exec(t);
+  if (r) return (+r[1] * 60 + +(r[2] ?? 0)) || NaN;
+  r = /^(\d{1,4})(min|mn|m|')?$/.exec(t);
+  return r ? (+r[1] || NaN) : NaN;
+}
+export function duree(min) {
+  if (min == null) return VIDE;
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
+}
+export function lireRang(texte) {
+  const t = String(texte ?? '').trim().toUpperCase().replace(/\s/g, '');
+  if (!t) return null;
+  return /^[A-Z]{1,2}\d{0,2}$/.test(t) ? t : NaN;
+}
+export function lireSplit(texte) {
+  const t = String(texte ?? '').replace(/\s/g, '');
+  if (!t) return null;
+  const r = /^(\d{1,3})\/(\d{1,3})$/.exec(t);
+  return r && +r[1] >= 1 && +r[1] <= +r[2] ? `${+r[1]}/${+r[2]}` : NaN;
+}
+const mauvais = v => typeof v === 'number' && Number.isNaN(v);
+const MSG_CHRONO = 'Format attendu : 1:45.773 (ou 145773)';
+export function valider(s) {
+  const e = {};
+  if (!TYPES[s.type]) e.type = 'Choisis un type de session';
+  if (!s.circuit) e.circuit = 'Choisis un circuit';
+  if (s.date && !/^\d{4}-\d{2}-\d{2}$/.test(s.date)) e.date = 'Date invalide';
+  const entier = (v, champ, min, msg) => { if (v != null && !(Number.isInteger(v) && v >= min)) e[champ] = msg; };
+  entier(s.tours, 'tours', 0, 'Nombre de tours invalide');
+  if (mauvais(s.meilleur)) e.meilleur = MSG_CHRONO;
+  if (s.type === 'training') return e;
+  const q = s.qualif ?? {};
+  if (mauvais(s.duree)) e.duree = 'Exemples : 45 min, 4h, 1h30';
+  if (mauvais(s.split)) e.split = 'Format attendu : 4/5, avec 4 inférieur ou égal à 5';
+  entier(s.pilotes, 'pilotes', 1, 'Nombre de pilotes invalide');
+  entier(q.place, 'qualifPlace', 1, 'Place invalide');
+  entier(s.arrivee, 'arrivee', 1, 'Place invalide');
+  if (mauvais(q.chrono)) e.qualifChrono = MSG_CHRONO;
+  if (mauvais(s.meilleurCourse)) e.meilleurCourse = MSG_CHRONO;
+  if (mauvais(s.dr)) e.dr = 'Exemple : B3';
+  if (mauvais(s.sr)) e.sr = 'Exemple : S2';
+  if (s.pilotes != null && !e.pilotes) {
+    if (q.place > s.pilotes) e.qualifPlace = `Seulement ${s.pilotes} pilotes au départ`;
+    if (s.arrivee > s.pilotes) e.arrivee = `Seulement ${s.pilotes} pilotes au départ`;
+  }
+  const equipe = s.type === 'endurance' ? s.equipiers ?? [] : [];
+  equipe.forEach((p, i) => {
+    entier(p.tours, `equipier${i}Tours`, 0, 'Nombre de tours invalide');
+    if (mauvais(p.chrono)) e[`equipier${i}Chrono`] = MSG_CHRONO;
+  });
+  if (new Set(equipe.map(p => p.id)).size !== equipe.length) e.equipiers = 'Un coéquipier est présent deux fois';
+  if (s.meilleurCourse && !e.meilleurCourse) {
+    const plusRapide = [s.meilleur, ...equipe.map(p => p.chrono)].filter(Boolean).some(c => c < s.meilleurCourse);
+    if (plusRapide) e.meilleurCourse = 'Un pilote de ton équipage a fait mieux : ce temps ne peut pas être le meilleur de la course';
+  }
+  return e;
+}
+export const estCourse = s => s.type === 'course' || s.type === 'endurance';
+export const maQualif = s => estCourse(s) && s.qualif?.chrono && (s.type === 'course' || s.qualif.pilote === 'moi') ? s.qualif.chrono : null;
+export function places(s) {
+  if (!estCourse(s) || s.abandon || s.arrivee == null || s.qualif?.place == null) return null;
+  return s.qualif.place - s.arrivee;
+}
+export function ecartCourse(s) {
+  if (!estCourse(s) || !s.meilleur || !s.meilleurCourse) return null;
+  const ms = s.meilleur - s.meilleurCourse;
+  return { ms, pct: ms / s.meilleurCourse * 100 };
+}
+export const estPodium = s => estCourse(s) && !s.abandon && s.arrivee >= 1 && s.arrivee <= 3;
+export const estVictoire = s => estPodium(s) && s.arrivee === 1;
+export const trophees = sessions => trier(sessions.filter(estPodium));
+export function kilometres(s, longueur) {
+  const km = s.trace ? longueur(s.circuit, s.trace) : null;
+  return km == null || s.tours == null ? null : s.tours * km;
+}
+export function manques(s) {
+  const m = [];
+  if (!s.date) m.push('date');
+  if (!s.trace) m.push('trace');
+  if (!s.voiture) m.push('voiture');
+  if (s.aConfirmer) m.push('chrono');
+  return m;
+}
+export function trier(sessions) {
+  return [...sessions].sort((a, b) =>
+    (b.date ?? '').localeCompare(a.date ?? '') || (b.creeLe ?? '').localeCompare(a.creeLe ?? ''));
+}
+const mieux = (a, b) => !a || b.ms < a.ms ? b : a;
+export function mesChronos(s) {
+  const r = [];
+  if (s.meilleur) r.push({ ms: s.meilleur, nature: s.type === 'training' ? 'training' : 'course', session: s });
+  const q = maQualif(s);
+  if (q) r.push({ ms: q, nature: 'qualif', session: s });
+  return r;
+}
+export function records(sessions) {
+  const r = { absolu: null, training: null, qualif: null, course: null };
+  for (const s of sessions) for (const c of mesChronos(s)) { r.absolu = mieux(r.absolu, c); r[c.nature] = mieux(r[c.nature], c); }
+  return r;
+}
+export function parVoiture(sessions) {
+  const m = new Map();
+  for (const s of sessions) for (const c of mesChronos(s)) m.set(s.voiture ?? null, mieux(m.get(s.voiture ?? null), c));
+  return [...m].map(([voiture, rec]) => ({ voiture, ...rec })).sort((a, b) => a.ms - b.ms);
+}
+export const surTrace = (sessions, circuit, trace) => sessions.filter(s => s.circuit === circuit && (s.trace ?? null) === (trace ?? null));
+export function autresFois(s, sessions, categorie = x => x.categorie ?? null) {
+  const l = surTrace(sessions, s.circuit, s.trace).filter(x => x.id !== s.id && x.meilleur && categorie(x) === categorie(s)); if (!s.meilleur || !l.length) return [];
+  const sec = (ms, n) => `${(ms / 1000).toFixed(n).replace('.', ',')} s`, rec = records([s, ...l]).absolu.ms, r = [rec >= s.meilleur ? { texte: `Record ${surTrace(sessions, s.circuit, s.trace).some(x => x.meilleur && categorie(x) !== categorie(s)) && categorie(s) ? `en ${categorie(s)}` : 'du circuit'}`, record: true } : { texte: `à ${sec(s.meilleur - rec, 3)} du record` }];
+  const avant = s.date && trier(l.filter(x => x.date && x.date < s.date))[0]; if (!avant) return r;
+  const d = s.meilleur - avant.meilleur, [a, m] = avant.date.split('-'), mois = new Date(Date.UTC(+a, m - 1, 1)).toLocaleDateString('fr-FR', { month: 'long', timeZone: 'UTC' }), jour = +avant.date.slice(8), quand = avant.date.slice(0, 7) === s.date.slice(0, 7) ? `que le ${jour === 1 ? '1er' : jour} ${mois}` : `qu'en ${mois}${a === s.date.slice(0, 4) ? '' : ` ${a}`}`;
+  r.push(Math.abs(d) < 50 ? { texte: `même chrono ${quand}`, id: avant.id } : { texte: `${sec(Math.abs(d), Math.abs(d) < 100 ? 2 : 1)} plus ${d < 0 ? 'vite' : 'lent'} ${quand}`, sens: d < 0 ? 1 : -1, id: avant.id }); return r;
+}
+export function voisines(s, sessions) { const l = trier(sessions.filter(x => estCourse(x) === estCourse(s))), i = l.findIndex(x => x.id === s.id); return { avant: l[i + 1] ?? null, apres: l[i - 1] ?? null }; }
+export function tracesRoulees(sessions, circuit) {
+  const m = new Map();
+  for (const s of sessions) if (s.circuit === circuit) m.set(s.trace ?? null, (m.get(s.trace ?? null) ?? 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+}
+export function dernierRecord(sessions) {
+  const tenants = new Set();
+  const groupes = new Map();
+  for (const s of sessions) { const k = `${s.circuit}/${s.trace ?? ''}`; groupes.set(k, [...(groupes.get(k) ?? []), s]); }
+  for (const g of groupes.values()) { const a = records(g).absolu; if (a) tenants.add(a); }
+  const ordre = trier([...tenants].map(t => t.session));
+  return ordre.length ? [...tenants].find(t => t.session === ordre[0]) : null;
+}
+export function somme(sessions, f) {
+  let total = 0, comptees = 0, absentes = 0;
+  for (const s of sessions) { const v = f(s); if (v == null) absentes++; else { total += v; comptees++; } }
+  return { total: comptees ? total : null, absentes };
+}
+export function bilan(sessions, longueur) {
+  const c = sessions.filter(estCourse);
+  return {
+    sessions: sessions.length,
+    courses: c.length,
+    victoires: c.filter(estVictoire).length,
+    podiums: c.filter(estPodium).length,
+    tours: somme(sessions, s => s.tours),
+    km: somme(sessions, s => kilometres(s, longueur)),
+    places: somme(c, places),
+  };
+}
+export function dernierRang(sessions, cle) {
+  const avec = trier(sessions.filter(s => estCourse(s) && s[cle]));
+  return avec.length ? { valeur: avec[0][cle], sens: avec[0][cle + 'Sens'] ?? null, session: avec[0] } : null;
+}
+export function filtrer(sessions, f) {
+  return sessions.filter(s =>
+    (!f.type || s.type === f.type) && (!f.circuit || s.circuit === f.circuit) && (!f.voiture || s.voiture === f.voiture) &&
+    (!f.equipier || (s.equipiers ?? []).some(p => p.id === f.equipier)) &&
+    (!f.du || (s.date && s.date >= f.du)) && (!f.au || (s.date && s.date <= f.au)));
+}
+export function coursesDuCasque(sessions, k) {
+  if (!k.debut) return null;
+  return sessions.filter(s => estCourse(s) && s.date && s.date >= k.debut && (!k.fin || s.date <= k.fin));
+}
+export function casqueActuel(casques) {
+  const ouverts = casques.filter(k => !k.fin);
+  return [...ouverts].sort((a, b) => (a.debut ?? '').localeCompare(b.debut ?? '')).at(-1) ?? casques.at(-1) ?? null;
+}
+const jourUtc = iso => { const [a, m, j] = iso.split('-').map(Number); return Date.UTC(a, m - 1, j) / 864e5; };
+export const joursAvant = (iso, auj = aujourdhui()) => jourUtc(iso) - jourUtc(auj);
+export const dansCombien = n => n === 0 ? 'aujourd\'hui' : n === 1 ? 'demain' : n > 0 ? `dans ${n} jours` : n === -1 ? 'hier' : `il y a ${-n} jours`;
+export function joursDuMois(mois) {
+  const [a, m] = mois.split('-').map(Number), decalage = (new Date(Date.UTC(a, m - 1, 1)).getUTCDay() + 6) % 7;
+  return Array.from({ length: 42 }, (_, i) => new Date(Date.UTC(a, m - 1, 1 - decalage + i)).toISOString().slice(0, 10));
+}
+export const moisVoisin = (mois, n) => { const [a, m] = mois.split('-').map(Number); return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7); };
+export const aVenir = (prevues, auj = aujourdhui()) => prevues.filter(p => p.date >= auj).sort((a, b) => a.date.localeCompare(b.date) || (a.heure ?? '').localeCompare(b.heure ?? ''));
+export const aRenseigner = (prevues, auj = aujourdhui()) => prevues.filter(p => p.date < auj).sort((a, b) => b.date.localeCompare(a.date));
+export function preparation(sessions, prevue) {
+  const circuit = sessions.filter(s => s.circuit === prevue.circuit), trace = prevue.trace ?? tracesRoulees(sessions, prevue.circuit)[0] ?? null;
+  const memes = circuit.filter(s => (s.trace ?? null) === trace), derniere = trier(memes).find(s => mesChronos(s).length);
+  return { sessions: circuit.length, trace, dernier: derniere ? Math.min(...mesChronos(derniere).map(c => c.ms)) : null, record: records(memes).absolu?.ms ?? null };
+}
+export function alertes(sessions, prevues, seuils, auj = aujourdhui()) {
+  return aVenir(prevues, auj).map(p => ({ prevue: p, jours: joursAvant(p.date, auj), ...preparation(sessions, p) })).filter(a => a.jours <= seuils.jours).map(a => ({ ...a, peu: a.sessions < seuils.sessions }));
+}
+export const comparables = (a, b) => a > 0 && b > 0 && Math.max(a, b) / Math.min(a, b) < 1.1;
+const nomFinal = n => cleCourse(n).split(' ').at(-1);
+const quiRoule = (p, s, equipiers) => p.moi ? 'moi' : (s.equipiers ?? []).find(q => nomFinal(equipiers.find(e => e.id === q.id)?.nom) === nomFinal(p.nom))?.id ?? (s.equipiers ?? []).find(q => q.tours && q.tours === s.mesures?.pilotes?.find(x => x.nom === p.nom)?.tours)?.id ?? null;
+export function relaisDe(s, equipiers) {
+  const l = (s.mesures?.relais ?? []).map(r => ({ id: quiRoule(r, s, equipiers), nom: r.nom, tours: r.a - r.de + 1 })).filter(r => r.tours > 0 && r.tours < 2000); return l.length > 1 ? l : null;
+}
+export function energieAvec(sessions, id, equipiers) {
+  const l = sessions.map(s => { const P = s.mesures?.pilotes ?? [], de = i => P.find(p => p.energie > 0 && p.tours > 0 && quiRoule(p, s, equipiers) === i); return [de('moi'), de(id)]; }).filter(([a, b]) => a && b), moy = i => l.reduce((t, x) => t + x[i].energie * x[i].tours, 0) / l.reduce((t, x) => t + x[i].tours, 0);
+  return l.length ? { moi: moy(0), lui: moy(1), courses: l.length } : null;
+}
+export function avecEquipier(sessions, id) {
+  const l = trier(sessions.filter(s => s.type === 'endurance' && (s.equipiers ?? []).some(p => p.id === id))), lui = s => s.equipiers.find(p => p.id === id);
+  const duels = l.filter(s => comparables(s.meilleur, lui(s).chrono)).map(s => ({ session: s, moi: s.meilleur, lui: lui(s).chrono, ecart: s.meilleur - lui(s).chrono })), finies = l.filter(s => !s.abandon && s.arrivee != null), traces = new Map();
+  const mini = (a, b) => a == null ? b ?? null : b == null ? a : Math.min(a, b);
+  for (const s of l) { const k = `${s.circuit}/${s.trace ?? ''}`, t = traces.get(k) ?? { circuit: s.circuit, trace: s.trace ?? null, moi: null, lui: null }; t.moi = mini(t.moi, s.meilleur); t.lui = mini(t.lui, lui(s).chrono); traces.set(k, t); }
+  return {
+    sessions: l, courses: l.length, victoires: l.filter(estVictoire).length, podiums: l.filter(estPodium).length,
+    meilleure: finies.length ? Math.min(...finies.map(s => s.arrivee)) : null,
+    mesTours: somme(l, s => s.tours), sesTours: somme(l, s => lui(s).tours), duels, devant: duels.filter(d => d.ecart < 0).length, derriere: duels.filter(d => d.ecart > 0).length,
+    traces: [...traces.values()].filter(t => t.moi || t.lui),
+  };
+}
+export const cleCourse = nom => (nom ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b20\d\d\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export function grouper(sessions, cle) {
+  const m = new Map();
+  for (const s of trier(sessions)) { const k = cle(s); if (m.has(k)) m.get(k).push(s); else m.set(k, [s]); }
+  return [...m].map(([k, l]) => {
+    const finies = l.filter(s => !s.abandon && s.arrivee != null);
+    return { cle: k, sessions: l, courses: l.length, victoires: l.filter(estVictoire).length, podiums: l.filter(estPodium).length, meilleure: finies.length ? Math.min(...finies.map(s => s.arrivee)) : null };
+  }).sort((a, b) => b.courses - a.courses);
+}
+export const dansPeriode = (sessions, p) => p ? sessions.filter(s => s.date && s.date >= p.debut && (!p.fin || s.date <= p.fin)) : sessions;
+export function recordsBattus(toutes, p) {
+  const datees = toutes.filter(s => s.date && mesChronos(s).length).sort((a, b) => a.date.localeCompare(b.date) || (a.creeLe ?? '').localeCompare(b.creeLe ?? '')), tenus = new Map(), r = [];
+  for (const s of datees) { const k = `${s.circuit}/${s.trace ?? ''}`, ms = Math.min(...mesChronos(s).map(c => c.ms)), avant = tenus.get(k); if (avant != null && ms < avant && dansPeriode([s], p).length) r.push({ session: s, ms, gain: avant - ms }); if (avant == null || ms < avant) tenus.set(k, ms); }
+  return r.reverse();
+}
+export function parPays(circuits, sessions, nomPays = p => p) {
+  const n = c => sessions.filter(s => s.circuit === c.id).length, M = new Map();
+  for (const c of circuits) { const p = c.pays ?? ''; if (!M.has(p)) M.set(p, []); M.get(p).push(c); }
+  return [...M].map(([pays, l]) => ({ pays, nom: nomPays(pays), roules: l.reduce((a, c) => a + n(c), 0), circuits: l.sort((a, b) => n(b) - n(a) || a.nom.localeCompare(b.nom, 'fr')) }))
+    .sort((a, b) => b.circuits.length - a.circuits.length || b.roules - a.roules || a.nom.localeCompare(b.nom, 'fr'));
+}
+export function favori(sessions, cle) {
+  const m = new Map(); for (const s of sessions) if (s[cle]) { const x = m.get(s[cle]) ?? { id: s[cle], n: 0, tours: 0 }; x.n++; x.tours += s.tours ?? 0; m.set(s[cle], x); }
+  return [...m.values()].sort((a, b) => b.n - a.n || b.tours - a.tours)[0] ?? null;
+}
+export const evolution = (sessions, cle) => trier(sessions.filter(s => estCourse(s) && s.date && s[cle])).reverse().map(s => ({ valeur: s[cle], sens: s[cle + 'Sens'] ?? null, session: s }));
+export function meilleurMoment(sessions) {
+  const c = trier(sessions.filter(estCourse)), v = c.filter(estVictoire).sort((a, b) => (b.pilotes ?? 0) - (a.pilotes ?? 0)); if (v.length) return { nature: 'victoire', session: v[0] };
+  const p = c.filter(estPodium).sort((a, b) => a.arrivee - b.arrivee || (b.pilotes ?? 0) - (a.pilotes ?? 0)); if (p.length) return { nature: 'podium', session: p[0] };
+  const r = c.filter(s => places(s) > 0).sort((a, b) => places(b) - places(a)); return r.length ? { nature: 'remontee', session: r[0] } : null;
+}
+export const GRADES = ['B', 'S', 'G', 'P'].flatMap(l => [1, 2, 3].map(n => l + n));
+export const nomGrade = g => `${{ B: 'Bronze', S: 'Argent', G: 'Or', P: 'Platine' }[g[0]]} ${g[1]}`;
+export function avancerRang(valeur, points, fleches) {
+  const i = GRADES.indexOf(valeur); if (i < 0) return { valeur, points };
+  const total = Math.max(0, Math.min(GRADES.length * 10, i * 10 + points + fleches)), g = Math.min(GRADES.length - 1, Math.floor(total / 10));
+  return { valeur: GRADES[g], points: total - g * 10 };
+}
+export const texteFleches = n => n == null ? '' : n === 0 ? '=' : (n > 0 ? '▲' : '▼').repeat(Math.abs(n));
+export function suiviRang(sessions, rangs, cle) {
+  const f = cle + 'Fleches', base = [...(rangs ?? [])].filter(r => r[cle]).sort((a, b) => a.le.localeCompare(b.le)).at(-1);
+  const apres = s => !base || (s.date && s.date > base.date) || ((!s.date || s.date === base.date) && (s.creeLe ?? '') > base.le);
+  let etat = base ? { valeur: base[cle], points: base[cle + 'Points'] ?? null } : null;
+  const l = base ? [{ ...etat, sens: null, fleches: null, date: base.date, id: null }] : [];
+  for (const s of trier(sessions.filter(s => estCourse(s) && (s[cle] || Number.isInteger(s[f])) && apres(s))).reverse()) {
+    const n = Number.isInteger(s[f]) ? s[f] : null;
+    if (s[cle]) etat = { valeur: s[cle], points: null }; else if (!etat) continue; else if (etat.points != null) etat = avancerRang(etat.valeur, etat.points, n);
+    l.push({ ...etat, fleches: n, sens: n ? (n > 0 ? 'hausse' : 'baisse') : s[cle + 'Sens'] ?? null, date: s.date ?? null, id: s.id });
+  }
+  return l;
+}
+export function classementVoitures(sessions, longueur) {
+  const m = new Map(); for (const s of sessions) if (s.voiture) m.set(s.voiture, [...(m.get(s.voiture) ?? []), s]);
+  return [...m].map(([voiture, l]) => { const b = bilan(l, longueur), fin = l.filter(s => estCourse(s) && !s.abandon && s.arrivee != null); return { voiture, sessions: l.length, courses: b.courses, victoires: b.victoires, podiums: b.podiums, tours: b.tours.total ?? 0, km: b.km.total, finies: fin.length, moyenne: fin.length ? fin.reduce((t, s) => t + s.arrivee, 0) / fin.length : null }; }).sort((a, b) => b.tours - a.tours || b.sessions - a.sessions);
+}
+const moyenne = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+export const devant = s => s.pilotes > 1 && s.arrivee >= 1 && s.arrivee <= s.pilotes ? (s.pilotes - s.arrivee) / (s.pilotes - 1) * 100 : null;
+export function forme(sessions) {
+  const l = trier(sessions), courses = l.filter(s => estCourse(s) && (s.abandon || s.arrivee != null)), finies = courses.filter(s => !s.abandon), P = finies.map(s => s.arrivee);
+  const place = moyenne(P.slice(0, 5)), avant = moyenne(P.slice(1, 6)), dix = courses.slice(0, 10), taux = n => dix.length ? dix.filter(s => !s.abandon && s.arrivee <= n).length / dix.length * 100 : null;
+  const plateau = finies.map(devant).filter(x => x != null).slice(0, 10), c = l.filter(s => s.date && s.meilleur), fin = c[0], debut = c.filter(s => fin.voiture && s.voiture === fin.voiture).at(-1);
+  return {
+    place: place == null ? null : { valeur: place, n: Math.min(5, P.length), sens: avant == null ? null : Math.sign(Math.round((avant - place) * 10)) },
+    plateau: plateau.length ? { valeur: moyenne(plateau), n: plateau.length } : null,
+    top5: dix.length ? { valeur: taux(5), podiums: taux(3), n: dix.length } : null,
+    progression: debut && debut !== fin ? { debut: debut.meilleur, fin: fin.meilleur, ecart: fin.meilleur - debut.meilleur } : null,
+  };
+}
+export function progres(sessions) {
+  return trier(sessions.filter(s => s.date && mesChronos(s).length)).reverse().map(s => ({ ...mesChronos(s).reduce(mieux, null), date: s.date }));
+}
+export function rythmeParVoiture(sessions) {
+  const g = new Map(); for (const s of sessions) if (s.mesures?.rythme) g.set(s.voiture ?? null, [...(g.get(s.voiture ?? null) ?? []), s.mesures]);
+  return [...g].map(([voiture, l]) => {
+    const S = l.map(m => m.secteurs).filter(Boolean), p = l.map(m => m.propres).filter(Boolean), sur = p.reduce((a, x) => a + x.sur, 0);
+    return { voiture, rythme: Math.min(...l.map(m => m.rythme)), ideal: S.length ? [0, 1, 2].reduce((a, i) => a + Math.min(...S.map(x => x[i])), 0) : null, propres: sur ? p.reduce((a, x) => a + x.propres, 0) / sur * 100 : null };
+  }).sort((a, b) => a.rythme - b.rythme);
+}

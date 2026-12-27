@@ -1,0 +1,82 @@
+import { DE_PILOTE, EQUIPE, NOM_PILOTE, SIGLE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { texteApres } from './rangs.js';
+export const FORMATS = { portrait: ['Publication', 1080, 1350], story: ['Story', 1080, 1920], carre: ['Carré', 1080, 1080] };
+const COULEURS = { training: '#2f9fe0', course: '#ef4557', endurance: '#9a78f0' }, OR = '#f4c04e', DOUX = '#b4bdd8', BLANC = '#f4f6ff', ROUGE = '#ff3b4a';
+const existe = v => v != null && v !== '' && v !== C.VIDE;
+export function contenu(s) {
+  const q = s.qualif ?? {}, course = C.estCourse(s), endu = s.type === 'endurance', e = C.ecartCourse(s), g = C.places(s), km = C.kilometres(s, D.longueur), l = [];
+  const mettre = (cle, nom, valeur, extra = {}) => { if (existe(valeur)) l.push({ cle, nom, valeur, ...extra }); };
+  mettre('date', 'Date', s.date && C.dateLongue(s.date), { place: 'tete' });
+  mettre('voiture', 'Voiture', s.voiture && D.nomVoiture(s.voiture), { place: 'tete' });
+  if (course) {
+    mettre('qualif', 'Qualif', [q.place && C.position(q.place), q.chrono && C.chrono(q.chrono)].filter(Boolean).join('  '), { titre: endu && q.pilote ? 'Qualif ' + D.nomPilote(q.pilote) : q.chrono || !s.jeu ? 'Qualif' : 'Départ' });
+    mettre('gain', 'Places gagnées', g > 0 ? '+' + g : null, { titre: g > 1 ? 'Places gagnées' : 'Place gagnée' });
+    mettre('split', 'Split', s.split);
+    mettre('duree', 'Durée', s.duree && C.duree(s.duree));
+    mettre('ecart', 'Écart au meilleur tour', e && C.ecart(e.ms), { titre: 'Écart au meilleur' });
+  }
+  const equipage = endu ? [{ id: 'moi', tours: s.tours, chrono: s.meilleur }, ...(s.equipiers ?? [])].filter(p => p.tours || p.chrono || p.id !== 'moi') : [];
+  mettre('tours', `Tours ${DE_PILOTE}`, s.tours && C.nombre(s.tours), { titre: endu ? `Tours ${DE_PILOTE}` : 'Tours' });
+  mettre('km', 'Kilomètres', km && C.nombre(km, 1));
+  if (course) { mettre('dr', 'DR', texteApres(s, 'dr')); mettre('sr', 'SR', texteApres(s, 'sr')); }
+  if (equipage.length > 1) l.push({ cle: 'equipage', nom: 'Équipage', valeur: equipage, place: 'equipage' });
+  mettre('fait', 'Fait de course', s.fait, { place: 'fait' });
+  return l;
+}
+export async function chargerDrapeau(pays) {
+  if (!pays) return null;
+  try { const r = await fetch(`/drapeaux/${pays}.svg`); if (!r.ok) return null; const t = (await r.text()).replace('<svg ', '<svg width="1600" height="1200" '); return await chargerImage(URL.createObjectURL(new Blob([t], { type: 'image/svg+xml' }))); } catch { return null; }
+}
+export const chargerImage = u => new Promise((ok, non) => { const i = new Image(); i.onload = () => { if (u.startsWith('blob:')) URL.revokeObjectURL(u); ok(i); }; i.onerror = () => non(new Error('Image illisible.')); i.src = u; });
+export const polices = () => Promise.all(['italic 900 80px Archivo', 'italic 700 30px Archivo', '500 30px Archivo'].map(f => document.fonts.load(f, 'Aé0')));
+export function dessiner(toile, s, format, o) {
+  const [, W, H] = FORMATS[format]; toile.width = W; toile.height = H;
+  const x = toile.getContext('2d'), c = D.circuit(s.circuit), m = 64, story = format === 'story', carre = format === 'carre', haut = story ? 230 : 58, bas = H - (story ? 280 : 58), course = C.estCourse(s), or = C.estVictoire(s), teinte = COULEURS[s.type];
+  const police = (px, g = 900, italique = true, large = 'expanded') => { x.font = `${italique ? 'italic ' : ''}${g} ${px}px Archivo, "Segoe UI", sans-serif`; x.fontStretch = large; x.letterSpacing = g === 900 ? `${-px * .022}px` : '0px'; };
+  const ecrire = (t, X, Y, px, { g = 900, italique = true, large, max = W - 2 * m, couleur = BLANC, align = 'left' } = {}) => { police(px, g, italique, large); const l = x.measureText(t).width; if (l > max) { px *= max / l; police(px, g, italique, large); } x.textAlign = align; x.fillStyle = couleur; x.shadowColor = 'rgba(2,4,14,.75)'; x.shadowBlur = px > 60 ? 26 : 12; x.fillText(t, X, Y); x.shadowColor = 'transparent'; return Math.min(l, max); };
+  const petit = (t, X, Y, px = 24, r = {}) => ecrire(t, X, Y, px, { g: 500, italique: false, large: 'normal', couleur: DOUX, ...r });
+  const couvrir = (i, z = 1, dx = 0, dy = 0) => { const k = Math.max(W / i.width, H / i.height) * z, l = i.width * k, h = i.height * k, X = Math.max(W - l, Math.min(0, (W - l) / 2 + dx)), Y = Math.max(H - h, Math.min(0, (H - h) / 2 + dy)); x.drawImage(i, X, Y, l, h); };
+  const degrade = (y0, y1, ...a) => { const g = x.createLinearGradient(0, y0, 0, y1); a.forEach((v, i) => g.addColorStop(i / (a.length - 1), v)); x.fillStyle = g; x.fillRect(0, Math.min(y0, y1), W, Math.abs(y1 - y0)); };
+  const vus = contenu(s).filter(i => !o.caches.has(i.cle)), un = k => vus.find(i => i.cle === k), equipage = un('equipage')?.valeur ?? [], cases = vus.filter(i => !i.place && !(i.cle === 'tours' && equipage.length)), fait = un('fait')?.valeur;
+  police(34, 850); const mesurees = cases.map(i => { police(34, 850); const a = x.measureText(i.valeur).width; police(21, 500, false, 'normal'); return { ...i, t: i.titre ?? i.nom, l: Math.max(a, x.measureText(i.titre ?? i.nom).width) }; });
+  const rangees = []; for (const i of mesurees) { const r = rangees.at(-1); if (r && r.l + i.l + 44 <= W - 2 * m - 56) { r.push(i); r.l += i.l + 44; } else { const n = [i]; n.l = i.l; rangees.push(n); } }
+  const hCases = rangees.length ? rangees.length * 84 + 22 : 0, hEquipage = equipage.length ? equipage.length * 58 + 26 : 0;
+  police(28, 600, true, 'normal'); const phrases = []; if (fait) { let l = ''; for (const mot of fait.split(/\s+/)) { if (l && x.measureText(l + ' ' + mot).width > W - 2 * m - 30) { phrases.push(l); l = mot; } else l = l ? l + ' ' + mot : mot; } phrases.push(l); if (phrases.length > 2) { phrases.length = 2; phrases[1] += '…'; } }
+  const hFait = phrases.length ? phrases.length * 36 + 26 : 0, ecartBlocs = 16;
+  const yEquipage = bas - hEquipage, yCases = yEquipage - (hEquipage ? ecartBlocs : 0) - hCases, yFait = yCases - (hCases ? 10 : 0) - hFait, yHeros = yFait - 26;
+  let taille = carre ? 88 : 112; police(taille); const large = W - 2 * m, lt = x.measureText(o.titre).width; let titres = [o.titre];
+  if (lt > large) { const mots = o.titre.split(' '); if (large / lt * taille < 72 && mots.length > 1) { let coupe = 1, mieux = 1e9; for (let i = 1; i < mots.length; i++) { const v = Math.max(x.measureText(mots.slice(0, i).join(' ')).width, x.measureText(mots.slice(i).join(' ')).width); if (v < mieux) { mieux = v; coupe = i; } } titres = [mots.slice(0, coupe).join(' '), mots.slice(coupe).join(' ')]; } taille = Math.min(taille, taille * large / Math.max(...titres.map(t => x.measureText(t).width))); }
+  const yTitre = haut + 78 + taille * .92, yFinTitre = yTitre + (titres.length - 1) * taille * .95;
+  const retires = o.retires ?? [], trop = yHeros - (carre ? 200 : 235) - yFinTitre < (carre ? 170 : 330) && ['km', 'duree', 'sr', 'dr', 'ecart', 'split', 'fait', 'equipage', 'gain', 'tours', 'qualif'].map(un).find(Boolean);
+  if (trop) return dessiner(toile, s, format, { ...o, caches: new Set([...o.caches, trop.cle]), retires: [...retires, trop.nom] });
+  x.fillStyle = '#04060c'; x.fillRect(0, 0, W, H);
+  if (o.photo) { couvrir(o.photo, o.zoom, o.dx, o.dy); degrade(0, H * .42, 'rgba(4,6,12,.86)', 'rgba(4,6,12,.5)', 'rgba(4,6,12,0)'); degrade(H * .42, H, 'rgba(4,6,12,0)', 'rgba(4,6,12,.72)', 'rgba(4,6,12,.94)'); }
+  else {
+    if (o.drapeau) { x.globalAlpha = .27; couvrir(o.drapeau); x.globalAlpha = 1; degrade(0, H, 'rgba(4,6,12,.35)', 'rgba(4,6,12,.5)', 'rgba(4,6,12,.96)'); }
+    const g = x.createRadialGradient(W / 2, H * 1.02, 0, W / 2, H * 1.02, H * .75); g.addColorStop(0, 'rgba(30,64,214,.95)'); g.addColorStop(.45, 'rgba(14,33,118,.6)'); g.addColorStop(1, 'rgba(10,20,70,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    if (or) { const v = x.createRadialGradient(W * .22, yHeros - 90, 0, W * .22, yHeros - 90, W * .62); v.addColorStop(0, 'rgba(244,192,78,.26)'); v.addColorStop(1, 'rgba(244,192,78,0)'); x.fillStyle = v; x.fillRect(0, 0, W, H); }
+    const y0 = yFinTitre + 60, y1 = yHeros - 130, libre = y1 - y0, auto = o.sujet === 'voiture', pr = o.proportion ?? 1, sol = yHeros - (carre ? 200 : 236);
+    const cote = (auto ? Math.min(W * (carre ? .72 : .97), (sol - yFinTitre - (carre ? 40 : 90)) / pr) : o.sujet === 'circuit' ? Math.max(carre ? 720 : 520, Math.min(W * 1.2, libre * 1.72)) : Math.max(carre ? 500 : 420, Math.min(W * 1.05, libre * 1.14))) * o.zoom, i = o.objet?.(Math.min(2048, Math.round(cote)));
+    const milieu = (y0 + y1) / 2 + (carre ? 20 : 0), cy = auto ? Math.min(carre ? 1e4 : milieu, sol - cote / o.zoom * pr / 2) : milieu;
+    if (i) x.drawImage(i, (carre ? W * (auto ? .61 : .64) : W / 2) - cote / 2 + o.dx, cy - cote / 2 + o.dy, cote, cote);
+    degrade(yHeros - 330, H, 'rgba(5,9,30,0)', 'rgba(5,9,30,.5)', 'rgba(5,9,30,.1)');
+  }
+  const l927 = ecrire(SIGLE, m, haut + 52, 70); ecrire(NOM_PILOTE, m + l927 + 28, haut + 24, 27, { g: 700, italique: false, large: 'normal' }); if (EQUIPE) petit(EQUIPE, m + l927 + 28, haut + 52, 22);
+  const lType = ecrire(C.TYPES[s.type].toUpperCase(), W - m, haut + 40, 30, { g: 800, align: 'right' }); x.fillStyle = teinte; x.beginPath(); x.roundRect(W - m - lType - 24, haut + 12, 7, 34, 3.5); x.fill();
+  titres.forEach((t, i) => ecrire(t, m - 4, yTitre + i * taille * .95, taille, { max: large + 4 }));
+  const detail = [o.titre.trim() === c.nom || !c.nom ? c.complet : c.nom, un('date')?.valeur].filter(existe).join(' · '); let y = yFinTitre + 44;
+  if (detail) { petit(detail, m, y, 29, { couleur: BLANC }); y += 38; } if (un('voiture')) petit(un('voiture').valeur, m, y, 27);
+  const chrono = s.meilleur ? C.chrono(s.meilleur) : null, nomChrono = course ? 'Meilleur tour' : 'Meilleur tour';
+  if (course && (s.abandon || s.arrivee)) {
+    const l = s.abandon ? ecrire('Abandon', m - 4, yHeros, 96, { couleur: ROUGE }) : ecrire(C.position(s.arrivee), m - 10, yHeros, carre ? 210 : 256, { couleur: or ? OR : BLANC, max: 470 });
+    petit(s.pilotes && !s.abandon ? `Arrivée sur ${s.pilotes} pilotes` : 'Arrivée', m, yHeros - (s.abandon ? 96 : carre ? 172 : 206), 25);
+    if (chrono) { const place = W - 2 * m - l - 50; petit(nomChrono, W - m, yHeros - Math.min(108, place * .22) - 14, 25, { align: 'right' }); ecrire(chrono, W - m, yHeros, 108, { align: 'right', max: place }); }
+  } else if (chrono) { petit(nomChrono, m, yHeros - 176, 28); ecrire(chrono, m - 6, yHeros, 220, { max: large + 6 }); }
+  if (phrases.length) { x.fillStyle = ROUGE; x.fillRect(m, yFait + 4, 6, phrases.length * 36 + 4); phrases.forEach((p, i) => ecrire(p, m + 24, yFait + 33 + i * 36, 28, { g: 600, large: 'normal', max: large - 24 })); }
+  const carte = (Y, h) => { x.beginPath(); x.roundRect(m, Y, W - 2 * m, h, 18); x.fillStyle = 'rgba(7,11,26,.78)'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = 'rgba(140,165,255,.36)'; x.stroke(); };
+  if (hCases) { carte(yCases, hCases); rangees.forEach((r, k) => { const plein = r.length > 1 ? Math.min(120, (W - 2 * m - 56 - r.reduce((a, i) => a + i.l, 0)) / (r.length - 1)) : 0; let X = m + 28; for (const i of r) { petit(i.t, X, yCases + 40 + k * 84, 21); ecrire(i.valeur, X, yCases + 78 + k * 84, 34, { g: 850, couleur: i.cle === 'gain' ? '#46d39a' : BLANC }); X += i.l + plein; } }); }
+  if (hEquipage) { carte(yEquipage, hEquipage); const vite = Math.min(...equipage.map(p => p.chrono).filter(Boolean)); equipage.forEach((p, k) => { const Y = yEquipage + 50 + k * 58; ecrire(D.nomPilote(p.id), m + 28, Y, 31, { g: 800, max: 420 }); if (p.tours) petit(`${C.nombre(p.tours)} tours`, W - m - (vite < Infinity ? 300 : 28), Y, 26, { align: 'right' }); if (p.chrono) ecrire(C.chrono(p.chrono), W - m - 28, Y, 34, { g: 850, align: 'right', couleur: p.chrono === vite && equipage.length > 1 ? '#c3adff' : BLANC }); }); }
+  return retires;
+}

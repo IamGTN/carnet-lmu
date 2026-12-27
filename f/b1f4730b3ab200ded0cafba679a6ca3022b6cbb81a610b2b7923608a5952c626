@@ -1,0 +1,34 @@
+import { mediane } from './calculs-course.js';
+const moyenne = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null, somme = l => l.reduce((a, x) => a + x[2], 0), PAS = 5;
+export function virageDe(V, x, genre) {
+  const m = (x[0] + x[1]) / 2; if (genre === 'tc') { const l = V.filter(v => v.m <= m + 30); return V.indexOf(l.at(-1) ?? V.at(-1)); }
+  const i = V.findIndex(v => v.m >= m - 30); return i < 0 ? 0 : i;
+}
+export function aides(S, V, longueur) {
+  const T = S.flat(); if (T.length < 5 || !V.length) return null; const n = Math.ceil(longueur / PAS) + 1, trace = { abs: new Array(n).fill(0), tc: new Array(n).fill(0) };
+  const lu = T.map(t => { const r = { t, abs: V.map(() => 0), tc: V.map(() => 0) }; for (const g of ['abs', 'tc']) for (const x of t[g]) { r[g][virageDe(V, x, g)] += x[2]; for (let i = Math.floor(x[0] / PAS); i <= Math.min(n - 1, Math.floor(x[1] / PAS)); i++) trace[g][i]++; } return r; });
+  for (const g of ['abs', 'tc']) trace[g] = trace[g].map(x => Math.min(1, x / T.length));
+  const de = new Map(lu.map(x => [x.t, x])), R = [], L = []; for (const s of S) { if (s.length < 6) continue; const o = [...s].sort((a, b) => a.ms - b.ms), k = Math.floor(o.length / 3); R.push(...o.slice(0, k).map(t => de.get(t))); L.push(...o.slice(-k).map(t => de.get(t))); }
+  const ecart = (g, i) => {
+    if (R.length < 6) return null; const a = R.map(x => x[g][i]), b = L.map(x => x[g][i]), [ma, mb] = [moyenne(a), moyenne(b)], v = (l, m) => l.reduce((q, x) => q + (x - m) ** 2, 0) / (l.length - 1) / l.length, d = mb - ma;
+    return Math.abs(d) >= .08 && Math.abs(d) > 2.5 * Math.sqrt(v(a, ma) + v(b, mb)) ? { rapides: ma, lents: mb, d } : null;
+  };
+  const frein = moyenne(T.map(t => somme(t.frein))), abs = moyenne(T.map(t => somme(t.abs))), tc = moyenne(T.map(t => somme(t.tc)));
+  return { tours: T.length, compares: R.length, abs, tc, frein, partAbs: frein ? Math.min(1, abs / frein) : null, trace, virages: V.map((v, i) => ({ ...v, abs: moyenne(lu.map(x => x.abs[i])), tc: moyenne(lu.map(x => x.tc[i])), ecartAbs: ecart('abs', i), ecartTc: ecart('tc', i) })) };
+}
+const quatre = l => l?.length === 4 ? moyenne(l) : null;
+export function depuisFroid(tours) {
+  let k = null, avant = null; return tours.map(t => {
+    const a = quatre(t.avant), b = avant && quatre(avant.apres); if (avant && t.n !== avant.n + 1) k = k == null ? null : b != null && a != null && a > b - 8 ? k + (t.n - avant.n - 1) : null;
+    if (a != null && a < 65 && (!avant || b == null || a < b - 8 || k == null)) k = 1; else if (k != null) k++; avant = t; return k;
+  });
+}
+export function chauffe(S) {
+  const C = new Map(), E = new Map(), mettre = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  for (const s of S) {
+    const K = depuisFroid(s), chauds = s.filter((t, i) => t.bon && K[i] >= 8).map(t => t.ms), ref = chauds.length >= 3 ? mediane(chauds) : null;
+    s.forEach((t, i) => { const k = K[i], c = quatre(t.apres); if (!k) return; if (c != null) mettre(C, k, { c, av: (t.apres[0] + t.apres[1]) / 2, ar: (t.apres[2] + t.apres[3]) / 2 }); if (ref && t.bon && k < 8 && !(t.course && t.n < 8)) mettre(E, k, (t.ms - ref) / 1000); });
+  }
+  const L = []; for (let k = 1; k <= 15; k++) { const c = C.get(k); if (!c || c.length < 3) break; const e = E.get(k); L.push({ k, n: c.length, carcasse: mediane(c.map(x => x.c)), avant: mediane(c.map(x => x.av)), arriere: mediane(c.map(x => x.ar)), perdu: e?.length >= 5 && Math.max(e.filter(x => x > 0).length, e.filter(x => x < 0).length) >= .75 * e.length ? mediane(e) : null, nPerdu: e?.length ?? 0 }); }
+  if (L.length < 6) return null; const haut = Math.max(...L.map(x => x.carcasse)), stable = L.length >= 10; return { tours: L, haut, prets: stable ? L.find(x => x.carcasse >= haut - 3)?.k ?? null : null };
+}

@@ -1,0 +1,89 @@
+import * as M from './mesures.js';
+import { mediane, pertes } from './calculs-course.js';
+const { N, MS, VALIDE, STAND } = M, VMAX = 8, CARB = 9, ENERGIE = 10, USURE = 11, GOMME = 12;
+const connus = l => l.filter(v => v != null && Number.isFinite(v)), divise = (v, m) => v == null ? null : v / m, somme = (l, f) => l.reduce((a, x) => a + f(x), 0);
+export const dePluie = gomme => /wet|rain/i.test(gomme ?? '');
+export const quatre = l => l.length ? [0, 1, 2, 3].map(i => mediane(l.map(x => x[i]))) : null;
+const propres = (v, tours) => new Set([true, false].flatMap(p => M.toursPropres(v, tours.filter(t => dePluie(t[GOMME]) === p))));
+export function ages(tours) {
+  const r = new Map(); let age = 0;
+  tours.forEach((t, i) => {
+    if (tours[i - 1]?.[STAND]) { const u = tours[i - 2]?.[USURE], v = t[USURE], n = u && v ? v.filter((x, k) => x > u[k] + .005).length : -1; age = n === 4 ? 0 : n === 0 ? age : null; }
+    if (age != null) age++; r.set(t[N], age);
+  });
+  return r;
+}
+export function seance(r, releves = null) {
+  const v = r.voitures.find(x => x.moi); if (!v) return null;
+  const R = new Map((releves?.tours ?? []).map(t => [t.n, t])), age = ages(v.tours), bons = propres(v, v.tours), rang = new Map(v.tours.map((t, i) => [t[N], i])), m = r.multiple || 1, mp = r.multiplePneus || 1, net = (x, max) => x > 0 && x < max ? x : null;
+  const reservoir = mediane(connus(v.tours.map(t => { const p = R.get(t[N] + 1); return p?.plein && t[CARB] > .1 && !t[STAND] ? p.plein / t[CARB] : null; })));
+  const tours = M.mesTours(v).filter(t => t[MS] > 0).map(t => {
+    const q = R.get(t[N]), a = v.tours[rang.get(t[N]) - 1], bon = bons.has(t), chute = (k, f) => a?.[k] != null && t[k] != null ? net((a[k] - t[k]) * f, 60) : null, us = q?.usure ?? (a?.[USURE] && t[USURE] ? a[USURE].map((x, i) => (x - t[USURE][i]) * 100) : null);
+    return { n: t[N], ms: t[MS], valide: !!t[VALIDE], bon, pluie: dePluie(t[GOMME]), age: age.get(t[N]) ?? null, vmax: t[VMAX] || null,
+      litres: bon ? divise(net(q?.litres, 60) ?? (reservoir ? chute(CARB, reservoir) : null), m) : null, energie: bon ? divise(net(q?.energie, 60) ?? chute(ENERGIE, 100), m) : null, usure: bon && us?.every(x => x > -.01 && x < 30) ? us.map(x => Math.max(0, x) / mp) : null,
+      pneus: q?.pression && q.milieu && q.gauche && q.droite ? { pression: q.pression, gauche: q.gauche, milieu: q.milieu, droite: q.droite } : null, freins: q?.frein ? { moyen: q.frein, max: q.freinMax } : null, piste: q?.piste ?? null, releve: !!q };
+  });
+  return { fichier: r.fichier, nature: r.nature, date: r.debut.slice(0, 10), reservoir, tours };
+}
+export function sansDoubles(L) {
+  const vus = new Map(), sait = t => [t.litres, t.energie, t.pneus, t.usure].filter(x => x != null).length;
+  for (const s of L) for (const t of s.tours) { const c = `${t.n}|${t.ms}`, a = vus.get(c); if (!a || sait(t) > sait(a)) vus.set(c, t); }
+  const garde = new Set(vus.values()); return L.map(s => ({ ...s, tours: s.tours.filter(t => garde.has(t)) })).filter(s => s.tours.length);
+}
+export function course(r) {
+  const T = []; for (const v of r.voitures) {
+    const age = ages(v.tours), bons = propres(v, v.tours), g = new Map();
+    for (const t of v.tours) { const a = age.get(t[N]); if (!a || a < 3 || t[N] < 4 || !bons.has(t) || t[CARB] == null || dePluie(t[GOMME])) continue; const q = M.pilote(v, t[N])?.nom; if (!g.has(q)) g.set(q, []); g.get(q).push([a, t[CARB], t[N], t[MS]]); }
+    for (const l of g.values()) if (l.length >= 5) T.push(l);
+  }
+  return { fichier: r.fichier, pertes: pertes(r.voitures), tours: T, multiple: r.multiplePneus || 1 };
+}
+function resoudre(A, b) {
+  const n = b.length, m = A.map((l, i) => [...l, ...b.map((_, j) => +(i === j)), b[i]]);
+  for (let i = 0; i < n; i++) { let p = i; for (let j = i + 1; j < n; j++) if (Math.abs(m[j][i]) > Math.abs(m[p][i])) p = j; if (Math.abs(m[p][i]) < 1e-9) return null; [m[i], m[p]] = [m[p], m[i]]; const d = m[i][i]; m[i] = m[i].map(x => x / d); for (let j = 0; j < n; j++) if (j !== i) { const k = m[j][i]; if (k) m[j] = m[j].map((x, q) => x - k * m[i][q]); } }
+  return { x: m.map(l => l[2 * n]), inverse: m.map(l => l.slice(n, 2 * n)) };
+}
+export function vieillir(courses) {
+  let W = courses.flatMap(c => c.tours).map(l => l.slice()), k = null, erreur = null, n = 0; const voitures = W.length;
+  for (let essai = 0; essai < 4; essai++) {
+    const X = W.flatMap(l => { if (l.length < 5) return []; const m = [0, 1, 2, 3].map(i => somme(l, x => x[i]) / l.length); return l.map(x => ({ l, x, d: x.map((v, i) => v - m[i]) })); }); if (X.length < 300) return null; n = X.length;
+    const I = [0, 1, 2], r = resoudre(I.map(i => I.map(j => somme(X, q => q.d[i] * q.d[j]))), I.map(i => somme(X, q => q.d[i] * q.d[3]))); if (!r) return null; k = r.x;
+    const reste = X.map(q => q.d[3] - k[0] * q.d[0] - k[1] * q.d[1] - k[2] * q.d[2]), s = 1.4826 * mediane(reste.map(Math.abs)); erreur = Math.sqrt(r.inverse[0][0]) * s;
+    const g = new Map(); X.forEach((q, i) => { if (Math.abs(reste[i]) < 2.5 * s) { if (!g.has(q.l)) g.set(q.l, []); g.get(q.l).push(q.x); } }); W = [...g.values()];
+  }
+  const vus = W.flatMap(l => l.map(x => x[0])).sort((a, b) => a - b);
+  return erreur * 20 < 200 && k[1] > 0 ? { parTour: k[0], plein: k[1], erreur, tours: n, pilotes: voitures, ageMax: vus[Math.floor(vus.length * .99)] } : null;
+}
+export function arretMoyen(courses) {
+  const de = k => { const l = courses.map(c => c.pertes[k]).filter(Boolean).sort((a, b) => a.s - b.s), n = somme(l, x => x.n); if (!n) return null; let vu = 0; for (const x of l) { vu += x.n; if (vu * 2 >= n) return { s: x.s, n }; } };
+  return { sans: de('sans'), avec: de('avec') };
+}
+const ASSEZ = 3, millieu = (l, k) => { const x = connus(l.map(t => t[k])); return x.length >= ASSEZ ? mediane(x) : null; };
+export function chiffres(L, courses = []) {
+  const S = sansDoubles(L), mieux = Math.min(...S.flatMap(s => s.tours).filter(t => t.valide).map(t => t.ms)), T = S.flatMap(s => s.tours.map(t => ({ ...t, bon: t.bon && !(t.ms < mieux * .985), seance: s }))), bons = T.filter(t => t.bon), secs = bons.filter(t => !t.pluie), base = secs.length >= ASSEZ ? secs : bons;
+  const litres = millieu(base, 'litres'), energie = millieu(base, 'energie'), reservoir = mediane(connus(S.map(s => s.reservoir))), U = quatre(base.map(t => t.usure).filter(Boolean)), usures = base.filter(t => t.usure).length >= ASSEZ ? U : null;
+  const parEnergie = energie ? 100 / energie : null, parLitres = litres && reservoir ? reservoir / litres : null, autonomie = Math.min(...connus([parEnergie, parLitres])), plein = Number.isFinite(autonomie) ? autonomie : null;
+  const chauds = base.filter(t => t.pneus && (t.age ?? t.n) >= 3), de = f => quatre(chauds.map(f)), freins = chauds.filter(t => t.freins);
+  const chaud = chauds.length >= ASSEZ ? { tours: chauds.length, pression: de(t => t.pneus.pression), gauche: de(t => t.pneus.gauche), milieu: de(t => t.pneus.milieu), droite: de(t => t.pneus.droite), frein: freins.length ? quatre(freins.map(t => t.freins.moyen)) : null, freinMax: freins.length ? quatre(freins.map(t => t.freins.max)) : null, piste: mediane(connus(chauds.map(t => t.piste))) } : null;
+  const temps = l => { const v = l.filter(t => t.valide); return l.length >= ASSEZ ? { tours: l.length, rythme: Math.round(mediane(l.map(t => t.ms))), meilleur: v.length ? Math.min(...v.map(t => t.ms)) : null } : null; }, sec = temps(secs), pluie = temps(bons.filter(t => t.pluie));
+  const pointe = T.filter(t => t.vmax).reduce((a, t) => !a || t.vmax > a.vmax ? t : a, null), stands = arretMoyen(courses);
+  return {
+    seances: S.length, tours: T.length, premiere: S.reduce((a, s) => a < s.date ? a : s.date, '9'), derniere: S.reduce((a, s) => a > s.date ? a : s.date, ''),
+    plein: plein && { tours: Math.floor(plein + 1e-9), juste: plein, limite: plein === parEnergie ? 'energie' : 'essence' }, litres, energie, reservoir, usure: usures && { roues: usures, pire: Math.max(...usures) },
+    vie: vieillir(courses), stands: stands.sans || stands.avec ? stands : null, chaud, sec, pluie,
+    pointe: pointe && { kmh: pointe.vmax, habitude: millieu(bons, 'vmax'), fichier: pointe.seance.fichier, date: pointe.seance.date },
+      rapides: base.filter(t => t.releve && t.valide).sort((a, b) => a.ms - b.ms).slice(0, 5).map(t => ({ fichier: t.seance.fichier, n: t.n, ms: t.ms, date: t.seance.date })),
+  };
+}
+const PAS = 5;
+export function creux(points) {
+  const v = points.map((_, i) => { const l = points.slice(Math.max(0, i - 2), i + 3); return somme(l, p => p[1]) / l.length; }), r = []; let haut = 0, bas = 0, descend = true;
+  for (let i = 1; i < v.length; i++) if (descend) { if (v[i] < v[bas]) bas = i; if (v[i] > v[bas] + 8 && v[haut] > v[bas] + 8) { r.push(bas); descend = false; haut = i; } else if (v[i] > v[haut]) haut = bas = i; } else { if (v[i] > v[haut]) haut = i; if (v[i] < v[haut] - 8) { descend = true; bas = i; } }
+  return r;
+}
+export function virages(traces) {
+  const [A] = traces, n = A.points.length; return creux(A.points).map((i, k) => {
+    const l = traces.map(t => { const c = Math.round(i * t.points.length / n), P = t.points.slice(Math.max(0, c - 8), c + 9); return P.reduce((a, p) => p[1] < a[1] ? p : a); }), g = l.map(p => p[5]).filter(x => x > 0), vote = g.sort((a, b) => g.filter(x => x === b).length - g.filter(x => x === a).length)[0] ?? null;
+    return { n: k + 1, i, m: i * PAS, kmh: Math.round(mediane(l.map(p => p[1]))), rapport: vote };
+  });
+}

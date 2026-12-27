@@ -1,0 +1,40 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { h, brut, $, $$, drapeau, annoncer } from './ui.js';
+const METAUX = { 1: 'or', 2: 'argent', 3: 'bronze' };
+export function decrire(s) {
+  const c = D.circuit(s.circuit), m = D.coupeDe(s.id);
+  return { id: s.id, place: s.arrivee, modele: m === 'elms' ? m : D.urlModele(m), lignes: [(s.nom || c.nom).toUpperCase(), s.nom ? c.nom.toUpperCase() : null, [C.position(s.arrivee), s.date && C.dateLongue(s.date)].filter(Boolean).join(' · ')] };
+}
+export async function trophees(page, id) {
+  const T = C.trophees(D.sessions()), n = p => T.filter(s => s.arrivee === p).length; let i = Math.max(0, T.findIndex(s => s.id === id)), salle = null;
+  page.innerHTML = h`<section class="contenu trophees"><header class="tete ligne-tete"><h1>Trophées</h1><div class="medailles">${[1, 2, 3].map(p => h`<span class="${METAUX[p]}"><b>${n(p)}</b> ${METAUX[p]}</span>`)}</div></header>
+    ${T.length ? h`<div class="salle"><div class="vue3d"></div><div class="plaquette"></div>${T.length > 1 ? h`<button class="fleche g" data-t="-1" aria-label="Coupe précédente">‹</button><button class="fleche d" data-t="1" aria-label="Coupe suivante">›</button>` : ''}</div><input type="file" id="glbCoupe" accept=".glb" hidden>
+    ${T.length > 1 ? h`<h2>Toutes mes coupes</h2><div class="etagere">${T.map((s, k) => h`<button class="coupe ${METAUX[s.arrivee]}" data-i="${k}">${drapeau(D.circuit(s.circuit).pays)}<b>${C.position(s.arrivee)}</b><span>${s.nom || D.circuit(s.circuit).nom}<small>${s.nom ? D.circuit(s.circuit).nom + ' · ' : ''}${C.dateCourte(s.date)}</small></span></button>`)}</div>` : ''}` : h`<p class="vide">Ta première coupe arrivera ici dès ton premier podium.</p>`}</section>`;
+  if (!T.length) return;
+  const fiche = () => {
+    const s = T[i], c = D.circuit(s.circuit), m = D.coupeDe(s.id), o = (v, nom) => h`<option value="${v}" ${v === (m ?? '') ? brut('selected') : ''}>${nom}</option>`, equipe = s.type === 'endurance' ? (s.equipiers ?? []).map(p => D.nomPilote(p.id)) : [];
+    $('.plaquette').innerHTML = h`<b class="rang-coupe ${METAUX[s.arrivee]}">${C.position(s.arrivee)}</b><h2>${s.nom || c.nom}</h2><p>${c.nom}${s.trace ? ' ' + D.nomTrace(s.circuit, s.trace) : ''}</p><p>${s.date ? C.dateLongue(s.date) : h`<a class="suite" href="#/completer">Date à ajouter</a>`}</p>
+      <dl>${s.pilotes ? h`<dt>Pilotes</dt><dd>${s.pilotes}</dd>` : ''}${s.voiture ? h`<dt>Voiture</dt><dd>${D.nomVoiture(s.voiture)}</dd>` : ''}${equipe.length ? h`<dt>Avec</dt><dd>${equipe.join(', ')}</dd>` : ''}${s.meilleur ? h`<dt>Meilleur tour</dt><dd class="chrono">${C.chrono(s.meilleur)}</dd>` : ''}</dl>
+      <div class="boutons"><button data-t="lire">Lire la gravure</button><a class="bouton" href="#/sessions/${s.id}">Voir la course</a></div>
+      <label class="champ"><span>Coupe</span><select name="coupe">${o('', 'Classique ' + METAUX[s.arrivee])}${o('elms', 'ELMS')}${D.etat.carnet.modelesCoupes.map(x => o(x.fichier, x.nom))}<option value="+">Ajouter un modèle 3D (.glb)…</option></select></label>`;
+    $$('.etagere [data-i]').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+    $$('.salle .fleche').forEach(b => b.disabled = !T[i + +b.dataset.t]);
+  };
+  const choisir = k => { i = k; fiche(); history.replaceState(null, '', '#/trophees/' + T[i].id); }, refaire = () => trophees(page, T[i].id);
+  fiche();
+  page.onclick = e => {
+    const b = e.target.closest('[data-t],[data-i]'); if (!b) return;
+    if (b.dataset.t === 'lire') { b.textContent = salle?.lire() ? 'Revoir la coupe' : 'Lire la gravure'; return; }
+    const k = b.dataset.i != null ? +b.dataset.i : i + +b.dataset.t; if (!T[k]) return;
+    if (salle) salle.vers(k); else choisir(k); if (b.dataset.i != null) $('.salle').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+  page.onchange = async e => {
+    const x = e.target;
+    if (x.name === 'coupe') { if (x.value === '+') { x.value = D.coupeDe(T[i].id) ?? ''; $('#glbCoupe').click(); } else { D.poserCoupe(T[i].id, x.value || null); refaire(); } }
+    else if (x.id === 'glbCoupe' && x.files[0]) try { const s = T[i].id, nom = x.files[0].name.replace(/\.glb$/i, ''), fichier = await D.envoyerModele(x.files[0]); D.etat.carnet.modelesCoupes.push({ fichier, nom }); D.poserCoupe(s, fichier); refaire(); } catch (err) { annoncer(err.message, true); }
+  };
+  const zone = $('.vue3d'); zone.classList.add('charge');
+  try { const { ouvrirSalle } = await import('./salle3d.js'); if (zone.isConnected) salle = await ouvrirSalle(zone, T.map(decrire), { index: i, choisir }); } catch (e) { console.error(e); }
+  zone.classList.remove('charge'); if (!salle && zone.isConnected) zone.innerHTML = h`<p class="sans-trace">La 3D n'est pas disponible sur ce PC.</p>`;
+}

@@ -1,0 +1,74 @@
+import * as THREE from '/js/three/three.module.js';
+import { chargerModele } from './scene3d.js';
+const TEINTES = { 1: ['#f2b632', '#ffe3a0'], 2: ['#cfd6e2', '#f4f7fc'], 3: ['#b8703c', '#e9b48a'] };
+const metal = (c, r = .22) => new THREE.MeshStandardMaterial({ color: c, metalness: .84, roughness: r, envMapIntensity: 1.5 });
+const satin = c => new THREE.MeshPhysicalMaterial({ color: c, metalness: .35, roughness: .38, clearcoat: .7, clearcoatRoughness: .15 });
+const noir = new THREE.MeshPhysicalMaterial({ color: '#07080d', metalness: .2, roughness: .32, clearcoat: 1, clearcoatRoughness: .08 });
+const piece = (g, m, y = 0) => { const x = new THREE.Mesh(g, m); x.position.y = y; return x; };
+const polices = document.fonts.load('italic 850 60px Archivo').then(() => document.fonts.load('650 60px Archivo'));
+function gravure(lignes, place, rapport) {
+  const L = 1024, H = Math.round(L / rapport), couleur = document.createElement('canvas'), relief = document.createElement('canvas'); couleur.width = relief.width = L; couleur.height = relief.height = H;
+  const c = couleur.getContext('2d'), r = relief.getContext('2d'), [ton] = TEINTES[place];
+  c.fillStyle = ton; c.fillRect(0, 0, L, H); r.fillStyle = '#fff'; r.fillRect(0, 0, L, H);
+  for (const [x, coul] of [[c, 'rgba(20,12,0,.75)'], [r, '#000']]) { x.strokeStyle = coul; x.lineWidth = 5; x.strokeRect(24, 24, L - 48, H - 48); x.fillStyle = coul; x.textAlign = 'center'; x.textBaseline = 'middle'; }
+  const l = lignes.filter(Boolean), tailles = l.map((_, i) => i ? .13 : .21), total = tailles.reduce((s, t) => s + t * 1.45, 0); let y = H * (.5 - total / 2);
+  l.forEach((t, i) => {
+    let px = tailles[i] * H * 1.15; const police = () => `${i ? '650' : 'italic 850'} ${px}px Archivo`; c.font = police(); const w = c.measureText(t).width; if (w > L - 190) { px *= (L - 190) / w; }
+    const milieu = y + tailles[i] * 1.45 * H / 2; y += tailles[i] * 1.45 * H; for (const x of [c, r]) { x.font = police(); if (x === c) { x.fillStyle = '#1b1204'; } x.fillText(t, L / 2, milieu); }
+  });
+  const texture = (t, srgb) => { const x = new THREE.CanvasTexture(t); if (srgb) x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; return x; };
+  return new THREE.MeshStandardMaterial({ map: texture(couleur, true), bumpMap: texture(relief), bumpScale: 2, metalness: .75, roughness: .36 });
+}
+const plaque = (rh, rb, ht, angle, y, lignes, place) => { const m = piece(new THREE.CylinderGeometry(rh, rb, ht, 48, 1, true, -angle / 2, angle), gravure(lignes, place, (rh + rb) / 2 * angle / ht), y); m.name = 'plaque'; return m; };
+function retrait(p, e) {
+  const aire = p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0); if (aire < 0) p = [...p].reverse();
+  const droites = p.map((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; return [n[0], n[1], n[0] * a[0] + n[1] * a[1] + e]; });
+  const q = droites.map((d, i) => { const g = droites[(i + p.length - 1) % p.length], det = g[0] * d[1] - g[1] * d[0]; return [(g[2] * d[1] - g[1] * d[2]) / det, (g[0] * d[2] - g[2] * d[0]) / det]; });
+  return q.every(([x, y]) => droites.every(d => d[0] * x + d[1] * y >= d[2] - 1e-6)) ? q : null;
+}
+function ajoure(contour, jours, e, epaisseur, biseau) {
+  const s = new THREE.Shape(contour.map(p => new THREE.Vector2(...p)));
+  for (const j of jours) { const q = retrait(j, e + biseau); if (q) s.holes.push(new THREE.Path(q.map(p => new THREE.Vector2(...p)))); }
+  return new THREE.ExtrudeGeometry(s, { depth: epaisseur, bevelEnabled: true, bevelThickness: biseau, bevelSize: biseau, bevelSegments: 2, curveSegments: 1 }).translate(0, 0, -epaisseur / 2);
+}
+let formes;
+function elms(place, lignes) {
+  const I = [.07, 1.45], O = [.36, 1.45], A = [1.72, 4.95], T = [.44, 4.3], P = [.86, 3.82], entre = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], Q = entre(I, T, .86);
+  if (!formes) {
+    const n = 5, g = i => entre(I, Q, i / n), d = i => entre(O, P, i / n), jours = []; for (let i = 0; i < n; i++) jours.push(...(i % 2 ? [[g(i), d(i), d(i + 1)], [g(i), d(i + 1), g(i + 1)]] : [[g(i), d(i), g(i + 1)], [d(i), d(i + 1), g(i + 1)]]));
+    formes = {
+      cadre: ajoure([O, A, T, I], [[O, A, P], [A, T, P], [I, O, P, T]], .05, .06, .012),
+      treillis: ajoure([O, P, Q, I], jours, .044, .03, .008),
+      pied: ajoure([[.03, 0], [.52, 0], [.36, 1.52], [.05, 1.52]], [], 0, .05, .014),
+      cone: new THREE.CylinderGeometry(.6, 1, 1.2, 96, 1, true), dessus: new THREE.CylinderGeometry(.56, .6, .05, 96), dessous: new THREE.CylinderGeometry(1, .97, .05, 96),
+    };
+  }
+  const c = new THREE.Group(), clair = satin('#4a79dc'), fonce = satin('#123f9e'), or = satin('#f5b52e');
+  c.add(piece(formes.cone, metal('#5a7fd0', .26), .65), piece(formes.dessus, metal('#c6cfe4', .2), 1.27), piece(formes.dessous, noir, .025));
+  for (const a of [150, 30, 270]) { const aile = new THREE.Group(); aile.add(piece(formes.cadre, clair), piece(formes.treillis, fonce), piece(formes.pied, or)); aile.position.y = 1.29; aile.rotation.y = a * Math.PI / 180; c.add(aile); }
+  c.add(plaque(.672, .938, .8, 1.5, .64, lignes, place));
+  const t = document.createElement('canvas'); t.width = t.height = 512; const x = t.getContext('2d'); x.fillStyle = '#07080d'; x.fillRect(0, 0, 512, 512); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'italic 850 130px Archivo'; x.fillText('ELMS', 250, 285); x.fillStyle = '#ff3b4a'; x.fillRect(235, 312, 170, 20);
+  const tex = new THREE.CanvasTexture(t); tex.colorSpace = THREE.SRGBColorSpace; const fond = piece(new THREE.CircleGeometry(.96, 64), new THREE.MeshStandardMaterial({ map: tex, roughness: .5 }), -.002); fond.rotation.x = Math.PI / 2; c.add(fond);
+  return c;
+}
+const tour = pts => new THREE.LatheGeometry(new THREE.CatmullRomCurve3(pts.map(([r, y]) => new THREE.Vector3(r, y, 0)), false, 'centripetal').getPoints(90).map(p => new THREE.Vector2(Math.max(0, p.x), p.y)), 96);
+function socle(c, place, lignes) {
+  c.add(piece(new THREE.CylinderGeometry(.86, 1, 1.05, 96), noir, .525), piece(new THREE.CylinderGeometry(.9, .9, .07, 96), metal(TEINTES[place][0]), 1.08), piece(new THREE.CylinderGeometry(1.03, 1.03, .07, 96), metal(TEINTES[place][0]), .035));
+  c.add(plaque(.898, .984, .66, 1.25, .54, lignes, place)); return c;
+}
+function classique(place, lignes) {
+  const c = socle(new THREE.Group(), place, lignes), m = metal(TEINTES[place][0], .3), clair = metal(TEINTES[place][1], .3); m.side = THREE.DoubleSide;
+  c.add(piece(tour([[.62, 0], [.6, .06], [.34, .16], [.15, .42], [.13, .72], [.24, .84], [.13, .96], [.2, 1.12], [.62, 1.42], [.92, 2], [1.02, 2.7], [1.12, 3.2], [1.17, 3.24], [1.13, 3.27], [1.05, 3.2], [.95, 2.7], [.84, 2.05], [.5, 1.5], [0, 1.36]]), m, 1.1), piece(new THREE.TorusGeometry(.975, .035, 16, 96).rotateX(Math.PI / 2), clair, 3.35));
+  for (const s of [1, -1]) c.add(piece(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[.99, 2.85], [1.38, 3.05], [1.66, 2.75], [1.56, 2.2], [1.15, 1.8], [.68, 1.52]].map(([x, y]) => new THREE.Vector3(x * s, y, 0))), 60, .062, 14), m, 1.1));
+  if (place > 1) c.scale.setScalar(place === 2 ? .92 : .85);
+  return c;
+}
+export async function coupe({ modele, place, lignes }) {
+  await polices; let c;
+  if (modele === 'elms') c = elms(place, lignes);
+  else if (modele) try {
+    const m = (await chargerModele(modele)).clone(), b = new THREE.Box3().setFromObject(m), t = b.getSize(new THREE.Vector3()), o = b.getCenter(new THREE.Vector3()), k = Math.min(4 / t.y, 3 / Math.max(t.x, t.z)); m.scale.multiplyScalar(k); m.position.sub(new THREE.Vector3(o.x, b.min.y, o.z).multiplyScalar(k)); m.position.y += 1.11; c = socle(new THREE.Group(), place, lignes); c.add(m);
+  } catch (e) { console.error(e); }
+  return c ?? classique(place, lignes);
+}
+export const liberer = c => c.traverse(o => { if (o.name === 'plaque') { o.geometry.dispose(); o.material.map.dispose(); o.material.bumpMap.dispose(); o.material.dispose(); } });

@@ -1,0 +1,89 @@
+import * as F from './freinages.js';
+export const PAS = 5;
+const nb = (v, n = 0) => v.toFixed(n).replace('.', ','), borne = (a, b, x) => Math.max(a, Math.min(b, x));
+export const temps = (t, q) => t.points[q.fin][0] - t.points[q.de][0];
+export function passer(t, q) {
+  const p = F.passage(t, q), T = t.points; if (!p) return null; p.fond = null;
+  for (let i = Math.round(p.creux / PAS); i < q.fin; i++) if (T.slice(i, Math.min(q.fin, i + 12)).every(x => x[2] >= 90)) { p.fond = i * PAS; break; }
+  p.rap = Math.min(...T.slice(q.a, Math.round(p.creux / PAS) + 6).map(x => x[4]).filter(x => x > 0)); return p;
+}
+export function entree(route, frein, lent) {
+  const a = Math.round(frein / PAS), b = Math.round(lent / PAS), n = route.length, cap = (i, j) => Math.atan2(route[j][0] - route[i][0], route[j][1] - route[i][1]); if (a < 4 || b + 4 >= n || b - a < 4) return null;
+  const K = []; for (let i = a; i <= b; i++) { let d = cap(i, i + 4) - cap(i - 4, i); d = Math.atan2(Math.sin(d), Math.cos(d)); K.push(d / 20); }
+  const haut = Math.max(...K.map(Math.abs)); if (haut < 1 / 400) return null; let i = 0;
+  while (i < K.length) { if (Math.abs(K[i]) < haut * .35) { i++; continue; } let j = i, m = 0; while (j < K.length && Math.abs(K[j]) >= haut * .35) m = Math.max(m, Math.abs(K[j++])); if (m >= haut * .6) return i ? (a + i - 1 + (haut * .35 - Math.abs(K[i - 1])) / (Math.abs(K[i]) - Math.abs(K[i - 1]))) * PAS : null; i = j; }
+  return null;
+}
+export function reperes(tours, q, bandes = null) {
+  const milieu = l => [...l].sort((a, b) => a - b)[l.length >> 1], l = tours.map(t => [t, q.passages.find(p => p?.n === t.n && p.compte && p.frein != null)]).filter(x => x[1]); if (!l.length) return { entree: null, lent: null, frein: null, flou: true, n: 0 };
+  const frein = milieu(l.map(x => x[1].frein)), lent = milieu(l.map(x => x[1].creux)), e = l.map(([t]) => entree(t.points.map(p => [p[5], p[6]]), frein, lent)).filter(x => x != null).sort((a, b) => a - b), n = e.length, serre = n * 2 >= l.length && e[Math.floor(n * .75)] - e[Math.floor(n * .25)] <= 15; if (serre) return { entree: milieu(e), lent, frein, flou: false, n };
+  const c = bandes ? entree(bandes.map(b => [b[3], b[5]]), frein, lent) : null, pres = c == null ? [] : e.filter(x => Math.abs(x - c) <= 25); return { entree: pres.length * 3 >= l.length ? milieu(pres) : n * 2 >= l.length ? milieu(e) : c, lent, frein, flou: true, n };
+}
+export const enRoueLibre = p => p[2] < 8 && p[3] < 5 && p[1] > 40;
+export function libre(T, a, b) {
+  let s = 0, i = a; while (i < b) { if (!enRoueLibre(T[i])) { i++; continue; } let j = i; while (j < b && enRoueLibre(T[j])) j++; const d = T[j][0] - T[i][0]; if (d >= .15) s += d; i = j; } return s;
+}
+export function coupes(q, pa, pb) { const c = [pa, pb].map(p => Math.round((p?.creux ?? q.b * PAS) / PAS)), m0 = borne(q.de + 1, q.fin - 2, Math.min(...c) - 4), m1 = borne(m0 + 1, q.fin - 1, Math.max(...c) + 4); return [q.de, m0, m1, q.fin]; }
+export function phases(A, B, q, pa = passer(A, q), pb = passer(B, q)) { const c = coupes(q, pa, pb), a = A.points, b = B.points; return [0, 1, 2].map(k => (a[c[k + 1]][0] - a[c[k]][0]) - (b[c[k + 1]][0] - b[c[k]][0])); }
+export const MORCEAUX = ['à l\'entrée', 'au milieu', 'à la sortie'];
+export function pied(t, q, p = passer(t, q)) {
+  if (p?.frein == null || !(p.max >= 30)) return null; const T = t.points, i0 = p.frein / PAS, fin = Math.min(q.fin, Math.round(p.creux / PAS) + 10);
+  const vers = (i, v) => { const a = T[i - 1], b = T[i]; return i > 0 && b[3] !== a[3] ? a[0] + (b[0] - a[0]) * borne(0, 1, (v - a[3]) / (b[3] - a[3])) : b[0]; };
+  let i = i0; while (i < fin && T[i][3] < p.max * .9) i++; let d = i; for (let k = i; k <= fin; k++) if (T[k][3] >= p.max * .8) d = k; let r = d + 1; while (r < fin && T[r][3] >= F.FREINE) r++;
+  return { attaque: Math.max(0, vers(i, p.max * .9) - vers(i0, F.FREINE)), relache: Math.max(0, vers(r, F.FREINE) - vers(d + 1, p.max * .8)) };
+}
+export function glisse(t, q) {
+  const T = t.points; if (T[0].length < 15) return { bloque: false, patine: false }; let b = 0, p = 0, mb = 0, mp = 0;
+  for (let i = q.de; i <= q.fin; i++) { b = T[i][3] >= 20 && T[i][13] >= 15 ? b + 1 : 0; p = T[i][2] >= 40 && T[i][14] >= 12 ? p + 1 : 0; mb = Math.max(mb, b); mp = Math.max(mp, p); } return { bloque: mb >= 3, patine: mp >= 3 };
+}
+export function marges(p, b) { const ux = b[6] - b[0], uz = b[8] - b[2], l = Math.hypot(ux, uz) || 1, t = ((p[5] - b[0]) * ux + (p[6] - b[2]) * uz) / l; return [t - 1, l - t - 1]; }
+export function largeur(t, q, bandes, p = passer(t, q)) {
+  if (!bandes || !p) return null; const T = t.points, n = bandes.length, c = Math.round(p.creux / PAS), a = T[Math.max(0, c - 7)], b = T[Math.min(T.length - 1, c + 7)], m = T[c]; const vx = (a[5] + b[5]) / 2 - m[5], vz = (a[6] + b[6]) / 2 - m[6], g = bandes[c % n]; if (Math.hypot(vx, vz) < .35) return null;
+  const dedans = vx * (g[0] - g[6]) + vz * (g[2] - g[8]) > 0 ? 0 : 1, reste = (i, j, cote) => { let r = Infinity; for (let k = Math.max(0, i); k <= Math.min(T.length - 1, j); k++) r = Math.min(r, marges(T[k], bandes[k % n])[cote]); return Math.max(0, r); };
+  return { entree: reste(q.de, c - 5, 1 - dedans), corde: reste(c - 9, c + 9, dedans), sortie: reste(c, Math.min(q.fin, c + 32), 1 - dedans) };
+}
+export function appui(t, q) {
+  const T = t.points, L = []; if (T[0][8] == null) return null; for (let i = Math.max(3, q.de); i <= Math.min(T.length - 4, q.fin); i++) { const d = T[i + 3][8] - T[i - 3][8], s = T[i + 3][0] - T[i - 3][0]; L.push(Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / Math.max(.02, s) * T[i][1] / 3.6 / 9.81); }
+  let m = 0; for (let i = 2; i < L.length - 2; i++) m = Math.max(m, Math.min(L[i - 2], L[i - 1], L[i], L[i + 1], L[i + 2])); return m;
+}
+export function trafic(t, q, p = passer(t, q)) {
+  const T = t.points; if (T[0].length < 16) return { aspire: false, gene: false }; const c = Math.round((p?.creux ?? q.b * PAS) / PAS); let n = 0, g = 0;
+  for (let i = q.de; i <= q.fin; i++) { if (i > c && T[i][1] > 180 && T[i][15] < 1) n++; if (i >= q.a && i <= c + 6 && T[i][15] < .6) g++; } return { aspire: n >= 40, gene: g >= Math.max(6, (c + 6 - q.a) * .6) };
+}
+export function fiche(t, q, bandes) { const p = passer(t, q); return p && { ...p, libre: libre(t.points, q.de, q.fin), pied: pied(t, q, p), ...glisse(t, q), large: largeur(t, q, bandes, p), appui: appui(t, q), ...trafic(t, q, p) }; }
+const ME = v => `${nb(v)} m`, SE = v => `${nb(v, 1)} s`;
+export function causes(P, W, ph, nP, nW) {
+  if (!P || !W) return []; const l = [], poids = [0, 1, 2].map(k => .25 + Math.max(0, ph[k]) / Math.max(.02, ...ph)), dire = (k, force, texte) => l.push({ k, force: force * poids[k], texte });
+  const df = P.debut != null && W.debut != null ? W.debut - P.debut : 0, dv = W.vitesse - P.vitesse, dg = P.fond != null && W.fond != null ? P.fond - W.fond : 0, dl = P.libre - W.libre;
+  if (df >= 10) dire(0, df / 14, `freine ${ME(df)} plus tard`); if (df <= -10 && (dv >= 3 || dg >= 15)) dire(0, -df / 22, `freine ${ME(-df)} plus tôt, mais ressort mieux`);
+  if (dv >= 3) dire(1, dv / 5, `passe ${nb(dv)} km/h plus vite au milieu`); if (dg >= 15) dire(2, dg / 18, `est à fond ${ME(dg)} plus tôt`); if (dl >= .2) dire(W.vitesse > P.vitesse ? 1 : 0, dl / .25, `reste ${SE(dl)} de moins en roue libre`);
+  if (P.large && W.large) { const e = P.large.sortie - W.large.sortie, c = P.large.corde - W.large.corde, a = P.large.entree - W.large.entree; if (e >= 1) dire(2, e / 2, `utilise ${nb(e, 1)} m de piste en plus en sortie`); if (c >= 1) dire(1, c / 2, `passe ${nb(c, 1)} m plus près de la corde`); if (a >= 1.5) dire(0, a / 3, `se place ${nb(a, 1)} m plus au large avant de tourner`); }
+  if (P.pied && W.pied) { if (P.pied.attaque - W.pied.attaque >= .2) dire(0, .8, 'écrase le frein plus franchement'); if (W.pied.relache - P.pied.relache >= .35) dire(0, .7, 'relâche le frein plus doucement'); }
+  if (W.aspire && !P.aspire) dire(2, 1.4, 'profite de l\'aspiration d\'une voiture'); const o = l.sort((a, b) => b.force - a.force).map(x => ({ ...x, qui: nW }));
+  if (P.bloque && !W.bloque) o.splice(1, 0, { k: 0, force: 1, qui: nP, texte: 'bloque les roues avant' }); if (P.patine && !W.patine) o.splice(2, 0, { k: 2, force: 1, qui: nP, texte: 'patine à la remise des gaz' }); if (P.gene && !W.gene) o.splice(1, 0, { k: 1, force: 1, qui: nP, texte: 'est derrière une voiture dans le virage' }); return o;
+}
+export function phrase(l, max = 2) {
+  if (!l.length) return ''; const a = l[0], b = max > 1 ? l.slice(1).find(x => x.qui === a.qui && !(a.texte.includes('mais') || x.texte.includes('mais'))) : null, c = !b && max > 1 ? l.slice(1).find(x => x.qui !== a.qui) : null;
+  return `${a.qui} ${a.texte}${b ? ` et ${b.texte}` : ''}${c ? `. ${c.qui} ${c.texte}` : ''}.`;
+}
+export function bilan(A, B, Z, FA, FB) {
+  const n = Z.length, compter = f => Z.reduce((s, _, i) => s + (FA[i] && FB[i] && f(FA[i], FB[i]) ? 1 : 0), 0), ph = [0, 0, 0]; Z.forEach((q, i) => phases(A, B, q, FA[i], FB[i]).forEach((v, k) => { ph[k] += v; }));
+  const fin = A.points.length - 1; return {
+    n, phases: ph, libre: [A, B].map(t => libre(t.points, 0, fin)), fond: [A, B].map(t => t.points.reduce((s, p, i) => s + (i && p[2] >= 95 ? p[0] - t.points[i - 1][0] : 0), 0) / t.points.at(-1)[0]),
+    tot: compter((a, b) => a.debut != null && b.debut != null && b.debut - a.debut >= 10), tard: compter((a, b) => a.debut != null && b.debut != null && a.debut - b.debut >= 10), lent: compter((a, b) => b.vitesse - a.vitesse >= 3), vite: compter((a, b) => a.vitesse - b.vitesse >= 3),
+    gazTard: compter((a, b) => a.fond != null && b.fond != null && a.fond - b.fond >= 15), gazTot: compter((a, b) => a.fond != null && b.fond != null && b.fond - a.fond >= 15), bloque: [FA, FB].map(l => l.filter(x => x?.bloque).length)
+  };
+}
+export function assembler(l) {
+  const R = []; let t = 0; const FONDU = 12;
+  l.forEach(({ points: P, a, b }, m) => { const t0 = P[a][0], avant = m ? l[m - 1].points : null; for (let i = m ? a + 1 : a; i <= b; i++) { const p = [...P[i]]; p[0] = t + P[i][0] - t0; const f = (i - a) / FONDU; if (avant?.[i] && f < 1) { const g = f * f * (3 - 2 * f), o = avant[i]; for (const k of [1, 5, 6, 7, 9, 10]) if (p[k] != null) p[k] = o[k] + (p[k] - o[k]) * g; if (p[8] != null) p[8] = o[8] + Math.atan2(Math.sin(p[8] - o[8]), Math.cos(p[8] - o[8])) * g; } R.push(p); } t += P[b][0] - t0; });
+  return R;
+}
+export function reposer(P, R) {
+  const o = [], n = P.length; let j = 0;
+  for (let i = 0; i < R.length; i++) {
+    let m = Infinity, k = j, u = 0; for (let e = -4; e <= 6; e++) { const a = P[borne(0, n - 2, j + e)], b = P[borne(0, n - 2, j + e) + 1], x = b[5] - a[5], z = b[6] - a[6], f = borne(0, 1, ((R[i][5] - a[5]) * x + (R[i][6] - a[6]) * z) / (x * x + z * z || 1)), d = Math.hypot(a[5] + x * f - R[i][5], a[6] + z * f - R[i][6]); if (d < m) { m = d; k = borne(0, n - 2, j + e); u = f; } }
+    if (m > 25) return null; j = k; const a = P[k], b = P[k + 1]; o.push(a.map((v, c) => c === 4 || c === 13 || c === 14 ? (u < .5 ? v : b[c]) : v + (b[c] - v) * u));
+  }
+  const t0 = o[0][0], T = P[n - 1][0], f = T / Math.max(1, o.at(-1)[0] - t0); return Math.abs(f - 1) > .02 ? null : o.map(p => { p[0] = (p[0] - t0) * f; return p; });
+}

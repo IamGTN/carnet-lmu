@@ -1,0 +1,21 @@
+﻿# Installe Carnet LMU pour cette session Windows, sans droits d'administrateur. Le carnet, dans Documents, n'est jamais touché.
+param([string]$Ou = "$env:LOCALAPPDATA\Programs\Carnet LMU", [switch]$Essai)
+$ErrorActionPreference = 'Stop'
+try {
+  $source = Split-Path $PSScriptRoot; $neuf = "$Ou.neuf"; $avant = "$Ou.avant"
+  Write-Host "`n  Installation de Carnet LMU..."
+  foreach ($p in Get-Process 'Carnet LMU' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Ou\*" }) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(15000)) { throw 'Ferme Carnet LMU, puis recommence.' } }
+  foreach ($d in $neuf, $avant) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+  New-Item -ItemType Directory -Force (Split-Path $Ou) | Out-Null
+  Copy-Item -LiteralPath $source $neuf -Recurse
+  Get-ChildItem -LiteralPath $neuf -Recurse -File | Unblock-File
+  if (Test-Path -LiteralPath $Ou) { Move-Item -LiteralPath $Ou $avant }
+  try { Move-Item -LiteralPath $neuf $Ou } catch { if (Test-Path -LiteralPath $avant) { Move-Item -LiteralPath $avant $Ou }; throw }
+  if (Test-Path -LiteralPath $avant) { Remove-Item -LiteralPath $avant -Recurse -Force -ErrorAction SilentlyContinue }
+  if (-not $Essai) {
+    $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Carnet LMU.lnk'))
+    $s.TargetPath = "$Ou\Carnet LMU.exe"; $s.WorkingDirectory = $Ou; $s.Save()
+    Start-Process "$Ou\Carnet LMU.exe"
+  }
+  Write-Host "  C'est installé. Le raccourci est sur le Bureau.`n"
+} catch { Write-Host "`n  L'installation n'a pas marché : $($_.Exception.Message)`n" -ForegroundColor Yellow; exit 1 }

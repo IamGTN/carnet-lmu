@@ -1,0 +1,72 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { h, brut, $, $$, drapeau, annoncer, confirmer } from './ui.js';
+import { ouvrir } from './saisie.js';
+import { strategiePour } from './strategie.js';
+const nomDe = p => p.nom || D.circuit(p.circuit).nom, s_ = n => n > 1 ? 's' : '';
+const majuscule = t => t[0].toUpperCase() + t.slice(1);
+const nomMois = m => majuscule(new Date(m + '-15T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }));
+export function alerte(a) {
+  const c = D.circuit(a.prevue.circuit), n = a.sessions;
+  return h`<a class="alerte ${a.peu ? 'peu' : ''}" href="#/circuits/${c.id}${a.trace ? '?trace=' + a.trace : ''}">${drapeau(c.pays)}<p><b>${nomDe(a.prevue)} ${C.dansCombien(a.jours)}</b> : ${n === 0 ? 'aucune session' : `${a.peu ? 'seulement ' : ''}${n} session${s_(n)}`} sur ce circuit</p>
+    <span><small>Dernier chrono</small><b class="chrono">${C.chrono(a.dernier)}</b></span><span><small>Record</small><b class="chrono">${C.chrono(a.record)}</b></span></a>`;
+}
+export const alertesDuJour = () => C.alertes(D.sessions(), D.prevues(), D.seuils());
+const saisirResultat = (p, fini) => ouvrir({ copie: true, session: { id: p.id, type: p.type, date: p.date, circuit: p.circuit, trace: p.trace, voiture: p.voiture, nom: p.nom, duree: p.duree, equipiers: (p.equipiers ?? []).map(id => ({ id, tours: null, chrono: null })), notes: p.notes, images: [] } }, fini);
+export function calendrier(page, params) {
+  const auj = C.aujourdhui(), voulu = params.get('mois'), mois = /^\d{4}-(0[1-9]|1[0-2])$/.test(voulu ?? '') ? voulu : auj.slice(0, 7), S = D.sessions(), P = D.prevues(), refaire = () => calendrier(page, params);
+  const futures = C.aVenir(P, auj), passees = C.aRenseigner(P, auj), al = alertesDuJour(), sans = S.filter(s => !s.date).length, seuils = D.seuils();
+  const jour = d => {
+    const evts = [...S.filter(s => s.date === d).map(s => h`<a class="evt ${s.type}" href="#/sessions/${s.id}" title="${s.nom || D.circuit(s.circuit).nom}">${drapeau(D.circuit(s.circuit).pays)}<span>${s.nom || D.circuit(s.circuit).nom}</span>${C.estCourse(s) ? h`<b class="${C.estVictoire(s) ? 'or' : ''}">${s.abandon ? 'Ab.' : C.position(s.arrivee)}</b>` : ''}</a>`),
+      ...P.filter(p => p.date === d).map(p => h`<button class="evt prevue ${p.type}" data-prevue="${p.id}" title="${nomDe(p)}">${drapeau(D.circuit(p.circuit).pays)}<span>${nomDe(p)}</span>${p.heure ? h`<b>${p.heure}</b>` : ''}</button>`)];
+    return h`<div class="jour ${d.slice(0, 7) === mois ? '' : 'hors'} ${d === auj ? 'auj' : ''}" data-jour="${d}"><time datetime="${d}">${+d.slice(8)}</time>${d >= auj ? h`<button class="plus-jour" data-ajout="${d}" aria-label="Ajouter une course le ${C.dateLongue(d)}">+</button>` : ''}<div class="evts">${evts}</div></div>`;
+  };
+  const rangee = (p, retard) => { const c = D.circuit(p.circuit); return h`<div class="future ${p.type}">${drapeau(c.pays)}<button class="nu" data-prevue="${p.id}"><b>${nomDe(p)}</b><small>${C.dateLongue(p.date)}${p.heure ? ' à ' + p.heure : ''} · ${c.nom}${p.trace ? ' ' + D.nomTrace(p.circuit, p.trace) : ''}</small></button>${retard ? h`<button data-resultat="${p.id}">Saisir le résultat</button>` : h`<span class="fin-future"><b class="res">${majuscule(C.dansCombien(C.joursAvant(p.date, auj)))}</b><button data-strategie="${p.id}">Stratégie</button></span>`}</div>`; };
+  page.innerHTML = h`<section class="contenu calendrier"><header class="tete ligne-tete"><h1>Calendrier</h1><button data-ajout="${mois > auj.slice(0, 7) ? mois + '-01' : auj}">Ajouter une course</button></header>
+    ${al.map(alerte)}
+    <div class="agenda"><div><div class="mois"><a class="bouton" href="#/calendrier?mois=${C.moisVoisin(mois, -1)}" aria-label="Mois précédent">‹</a><h2>${nomMois(mois)}</h2><a class="bouton" href="#/calendrier?mois=${C.moisVoisin(mois, 1)}" aria-label="Mois suivant">›</a>${mois !== auj.slice(0, 7) ? h`<a class="suite" href="#/calendrier">Aujourd'hui</a>` : ''}</div>
+      <div class="semaine" aria-hidden="true">${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(j => h`<span>${j}</span>`)}</div><div class="jours">${C.joursDuMois(mois).map(jour)}</div>
+      <p class="mention"><span class="cle training">Training</span><span class="cle course">Course</span><span class="cle endurance">Endurance</span><span class="cle-prevue">Contour pointillé : course prévue</span></p></div>
+    <aside>${passees.length ? h`<h2>Résultat à saisir</h2>${passees.map(p => rangee(p, true))}` : ''}
+      <h2>À venir</h2>${futures.length ? futures.map(p => rangee(p)) : h`<p class="vide">Aucune course prévue.</p>`}
+      ${sans ? h`<p class="aide"><a class="suite" href="#/completer">${sans} session${s_(sans)} sans date</a> ${sans > 1 ? 'manquent' : 'manque'} ici.</p>` : ''}
+      <h2>Alertes</h2><div class="seuils"><label>M'alerter <input type="number" name="jours" min="1" max="90" value="${seuils.jours}"> jours avant</label><label>Je veux au moins <input type="number" name="sessions" min="0" max="99" value="${seuils.sessions}"> sessions sur le circuit</label></div></aside></div></section>`;
+  page.onclick = e => {
+    const a = e.target.closest('[data-ajout]'), p = e.target.closest('[data-prevue]'), r = e.target.closest('[data-resultat]');
+    const st = e.target.closest('[data-strategie]'); if (st) { location.hash = '#/strategie/' + strategiePour(P.find(x => x.id === st.dataset.strategie)); return; }
+    if (a) ouvrirPrevue({ date: a.dataset.ajout }, refaire);
+    else if (p) ouvrirPrevue(P.find(x => x.id === p.dataset.prevue), refaire);
+    else if (r) saisirResultat(P.find(x => x.id === r.dataset.resultat), refaire);
+  };
+  page.onchange = e => {
+    const x = e.target; if (!x.closest('.seuils')) return;
+    const v = x.value === '' ? NaN : +x.value;
+    if (!Number.isInteger(v) || v < +x.min || v > +x.max) { annoncer(`Entre un nombre de ${x.min} à ${x.max}.`, true); x.value = seuils[x.name]; return; }
+    D.etat.carnet.reglages.alertes = { ...seuils, [x.name]: v }; D.enregistrer(); refaire();
+  };
+}
+function ouvrirPrevue(p, fini) {
+  const d = $('#prevue'); if (d.open) return;
+  const neuve = !p.id, v = { type: 'course', equipiers: [], ...p }, o = (val, nom, choisi) => h`<option value="${val}" ${val === (choisi ?? '') ? brut('selected') : ''}>${nom}</option>`;
+  const tri = l => [...l].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')), traces = c => h`${o('', 'À préciser', v.trace)}${c ? D.circuit(c).traces.map(t => o(t.id, t.nom, v.trace)) : ''}`;
+  d.innerHTML = h`<form novalidate><header><h2>${neuve ? 'Course prévue' : 'Modifier la course prévue'}</h2><button type="button" class="fermer" data-f="fermer" aria-label="Fermer">×</button></header>
+    <div class="corps"><fieldset>
+      <label class="champ l2"><span>Nom</span><input name="nom" maxlength="60" value="${v.nom}" placeholder="24 Heures du Mans" autocomplete="off"></label><label class="champ"><span>Type</span><select name="type">${o('course', 'Course', v.type)}${o('endurance', 'Endurance', v.type)}</select></label>
+      <label class="champ"><span>Date</span><input type="date" name="date" value="${v.date}"></label><label class="champ"><span>Heure</span><input type="time" name="heure" value="${v.heure}"></label><label class="champ"><span>Durée</span><input name="duree" value="${v.duree ? C.duree(v.duree) : ''}" placeholder="4h" autocomplete="off"></label>
+      <label class="champ"><span>Circuit</span><select name="circuit">${o('', 'Choisir', v.circuit)}${tri(D.circuits()).map(c => o(c.id, c.nom, v.circuit))}</select></label><label class="champ"><span>Tracé</span><select name="trace">${traces(v.circuit)}</select></label>
+      <label class="champ"><span>Voiture</span><select name="voiture">${o('', 'À préciser', v.voiture)}${D.CATEGORIES.map(k => { const l = tri(D.voitures().filter(x => (x.cat ?? 'Autre') === k)); return l.length ? h`<optgroup label="${k}">${l.map(x => o(x.id, x.nom, v.voiture))}</optgroup>` : ''; })}</select></label>
+      <div class="champ l3 choix-equipe"><span>Coéquipiers</span><div>${D.equipe(v.equipiers).map(e => h`<label><input type="checkbox" name="equipiers" value="${e.id}" ${v.equipiers.includes(e.id) ? brut('checked') : ''}> ${e.nom}</label>`)}</div></div>
+      <label class="champ l3"><span>Notes</span><textarea name="notes" rows="3">${v.notes}</textarea></label></fieldset></div>
+    <footer>${neuve ? '' : h`<button type="button" class="danger" data-f="supprimer">Supprimer</button>`}<small></small><button type="button" data-f="fermer">Annuler</button><button class="principal">Enregistrer</button></footer></form>`;
+  const f = $('form', d), el = f.elements, maj = () => $('.choix-equipe', f).hidden = el.type.value !== 'endurance'; maj();
+  f.onchange = e => { if (e.target.name === 'circuit') { v.trace = null; el.trace.innerHTML = traces(el.circuit.value); } maj(); };
+  f.onclick = async e => { const k = e.target.dataset?.f; if (k === 'fermer') d.close(); if (k === 'supprimer' && await confirmer('Supprimer cette course prévue ?', 'Elle disparaîtra du calendrier.', 'Supprimer')) { D.supprimerPrevue(p.id); d.close(); fini(); } };
+  f.onsubmit = e => {
+    e.preventDefault(); const t = n => el[n].value.trim() || null, duree = C.lireDuree(el.duree.value);
+    const faute = !t('date') ? 'Choisis une date.' : !t('circuit') ? 'Choisis un circuit.' : Number.isNaN(duree) ? 'Durée attendue : 4h, 1h30 ou 45 min.' : neuve && t('date') < C.aujourdhui() ? 'Cette date est passée : utilise plutôt « + Session ».' : null;
+    if (faute) { annoncer(faute, true); return; }
+    D.poserPrevue({ id: p.id ?? D.id(), nom: t('nom'), type: t('type'), date: t('date'), heure: t('heure'), duree, circuit: t('circuit'), trace: t('trace'), voiture: t('voiture'), equipiers: t('type') === 'endurance' ? $$('[name=equipiers]:checked', f).map(x => x.value) : [], notes: t('notes') });
+    d.close(); fini();
+  };
+  d.showModal(); el.nom.focus();
+}

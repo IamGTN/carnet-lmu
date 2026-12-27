@@ -1,0 +1,30 @@
+import { cestMoi, PILOTE } from './identite.js';
+import * as J from './jeu.js';
+import * as F from './freinages.js';
+import * as L from './lecons.js';
+export function court(nom) { const l = nom.replace(/#\d+$/, '').trim().split(/\s+/), n = l.length > 1 && l.at(-1).length < 3 ? l[0] : l.at(-1); return n.charAt(0).toUpperCase() + n.slice(1); }
+export function soigner(P) {
+  for (let i = 1; i < P.length; i++) if (P[i][2] < 90 && P[i - 1][2] >= 90) { let j = i; while (j < P.length && P[j][2] < 90) j++; if (j < P.length && j - i <= 5 && P.slice(i, j).every(q => q[3] < 5)) for (let k = i; k < j; k++) P[k][2] = P[i - 1][2]; i = j; }
+  let suivant = P.findLast(q => q[4] > 0)?.[4] ?? 1; for (let i = P.length - 1; i >= 0; i--) if (P[i][4] < 1) P[i][4] = suivant; else suivant = P[i][4]; return P;
+}
+export function preparer(d) {
+  if (d.pret) return d;
+  d.pilotes.forEach((p, k) => {
+    p.id ??= k; p.moi ??= k === 0; p.classe ??= d.classe; const bons = F.tri(p.tours);
+    p.tours.forEach(t => { t.pilote = p; t.compte = bons.has(t.n) || p.tours.length < 4 && !t.stand; if (t.points) soigner(t.points); });
+    const ok = l => l.filter(t => t.valide && !t.stand), a = p.moi && p.equipage > 1 ? p.tours.filter(t => cestMoi(t.qui)) : [], l = [ok(a), ok(p.tours), p.tours].find(x => x.length); p.top = l.reduce((a, b) => b.ms < a.ms ? b : a);
+  }); d.pret = true; return d;
+}
+export const nomTour = (p, t) => t?.special ? t.nom : p.moi && (!t?.qui || cestMoi(t.qui)) ? PILOTE : court((p.equipage > 1 ? t?.qui : null) ?? p.nom);
+export async function ouvrirDonnees(r) {
+  const d = preparer(await J.face(r)), enCours = new Map(), v3 = d.version >= 3;
+  async function charger(p, tours) {
+    const l = tours.filter(t => !t.points && !enCours.has(t)); if (l.length && !v3) throw new Error('Tour absent.');
+    for (let i = 0; i < l.length; i += 30) { const m = l.slice(i, i + 30), q = J.faceTours(r.fichier, p.id, m.map(t => t.n)).then(x => { for (const { n, points, freins } of x) { const t = m.find(t => t.n === n); t.freins = freins; t.points = soigner(points); } }).finally(() => m.forEach(t => enCours.delete(t))); m.forEach(t => enCours.set(t, q)); }
+    await Promise.all(tours.map(t => enCours.get(t))); return tours;
+  }
+  const choisir = (p, n) => { const l = p.tours.filter(t => t.compte), s = new Set(l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.round(i * (l.length - 1) / (n - 1))])); s.add(p.top); return p.tours.filter(t => s.has(t)); };
+  let table = null, decoupe = ''; const chronos = async Z => { const l = Z.map(q => `${q.de}-${q.fin}`), cle = l.join(); if (table && decoupe === cle) return table; if (v3) { const x = await J.faceTemps(r.fichier, l); decoupe = cle; return table = x.map(p => p.map(t => t.map(v => v / 1000))); } decoupe = cle; return table = d.pilotes.map(p => p.tours.map(t => Z.map(q => L.temps(t, q)))); };
+  return { d, charger, choisir, chronos };
+}
+export function rois(table, d, Z, garde) { return Z.map((_, k) => { let m = null; d.pilotes.forEach((p, i) => { if (!garde(p)) return; p.tours.forEach((t, j) => { if (!t.valide || !t.compte) return; const s = table[i]?.[j]?.[k]; if (s > 0 && (!m || s < m.s)) m = { p, t, s }; }); }); return m; }); }

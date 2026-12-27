@@ -1,0 +1,24 @@
+let transition = Promise.resolve();
+export const annoncerTransition = p => { transition = Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, 600))]); };
+export const repos = () => transition;
+export const ANNULE = new Error('page quittée');
+export const souffleur = zone => { let t = performance.now(); return async () => { if (performance.now() - t < 7) return; await new Promise(r => setTimeout(r));   if (!zone.isConnected) throw ANNULE; t = performance.now(); }; };
+const VIF = 17; let el = null, cible = 0, pos = 0, v = 0, avant = 0, id = 0;
+export let defileA = -1e9;
+const stop = () => { cancelAnimationFrame(id); id = 0; el = null; };
+const pas = () => {
+  const n = performance.now(), dt = Math.min(.04, (n - avant) / 1000); avant = n; if (!el?.isConnected || Math.abs(el.scrollTop - pos) > 2) return stop();
+  const x = pos - cible, k = (v + VIF * x) * dt, e = Math.exp(-VIF * dt); v = (v - VIF * k) * e; pos = cible + (x + k) * e; if (Math.abs(pos - cible) < .4 && Math.abs(v) < 12) { el.scrollTop = cible; return stop(); }
+  el.scrollTop = pos; id = requestAnimationFrame(pas);
+};
+const racine = () => document.scrollingElement, bloque = () => getComputedStyle(document.body).overflowY === 'hidden';
+const qui = (depuis, sens) => { for (let n = depuis; n && n !== document.body && n !== document.documentElement; n = n.parentElement) { if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) { if (sens > 0 ? n.scrollTop + n.clientHeight < n.scrollHeight - 1 : n.scrollTop > 0) return n; if (n.closest('dialog')) return null; } if (n.tagName === 'DIALOG') return null; } return bloque() ? null : racine(); };
+const glisser = (n, d, absolu = false) => { if (n !== el || !id) { stop(); el = n; pos = cible = n.scrollTop; v = 0; avant = performance.now(); id = requestAnimationFrame(pas); } cible = Math.max(0, Math.min(n.scrollHeight - n.clientHeight, absolu ? d : cible + d)); };
+addEventListener('wheel', e => {
+  defileA = performance.now(); if (e.defaultPrevented || e.ctrlKey || e.shiftKey || !e.deltaY) return; if (!e.deltaMode && Math.abs(e.deltaY) < 40) return stop();
+  const n = qui(e.target, e.deltaY); e.preventDefault(); if (n) glisser(n, e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1));
+}, { passive: false });
+addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input,textarea,select,[contenteditable],dialog') || e.key === ' ' && e.target.closest?.('button,a,summary')) return;
+  const h = innerHeight * .85, d = { ArrowDown: 90, ArrowUp: -90, PageDown: h, PageUp: -h, ' ': e.shiftKey ? -h : h, Home: -1e7, End: 1e7 }[e.key]; if (!d || bloque()) return; e.preventDefault(); glisser(racine(), d);
+});

@@ -1,0 +1,1 @@
+export default { vierge: true, prenom: 'Pilote', nom: 'Pilote', numero: '', equipe: '', jeu: [], robe: '#c9d0dc' };

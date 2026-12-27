@@ -1,0 +1,184 @@
+import { ROBE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as S from './setups-calculs.js';
+import { teinter } from './couleurs.js';
+import { h, $, $$, drapeau, annoncer, confirmer } from './ui.js';
+let tout = null;
+const nomCircuit = c => D.circuit(c).nom, dossier = d => S.nomDossier(d, nomCircuit), dansJeu = s => s.ou.includes('jeu'), cle = s => `${s.id}|${s.dossier}`;
+export const lireSetups = async (frais = false) => { if (frais || !tout) tout = D.api('GET', 'jeu/setups').catch(e => { tout = null; throw e; }); return tout; };
+const lu = s => s.lu ?? S.lireNom(s), titre = s => lu(s).nom, lot = s => [lu(s).lot, lu(s).trace].filter(Boolean).join(' · ');
+const duCircuit = (t, c) => t.setups.filter(s => S.DOSSIERS[s.dossier] === c), sien = (t, x) => t.setups.find(s => s.id === x.id && s.dossier === x.dossier) ?? t.setups.find(s => s.id === x.id) ?? null;
+export async function setupDe(s) {
+  const t = await lireSetups(), tous = duCircuit(t, s.circuit), a = S.auto(D.nomVoiture(s.voiture)).cle, miens = tous.filter(x => S.auto(x.voiture).cle === a);
+  if (s.setupJeu) return { etat: 'choisi', l: [sien(t, s.setupJeu) ?? { ...s.setupJeu, ou: [], reglages: {}, perdu: true }], miens };
+  if (!miens.length) return { etat: 'inconnu', l: [], miens };
+  const { fichier } = await J.trouver(s); if (!fichier) return { etat: 'inconnu', l: [], miens };
+  const { empreinte } = await D.api('GET', `jeu/empreinte/${encodeURIComponent(fichier)}`).catch(() => ({ empreinte: null })); if (empreinte) departs.set(s.id, `${s.circuit} ${a} ${JSON.stringify(empreinte)}`);
+  const l = S.reconnaitre(empreinte, miens, a);
+  return { etat: l.length === 1 ? 'reconnu' : l.length ? 'hesite' : 'inconnu', l, miens };
+}
+const departs = new Map();
+const jumelles = s => departs.has(s.id) ? D.sessions().filter(x => x.id !== s.id && !x.setupJeu && C.estCourse(x) && departs.get(x.id) === departs.get(s.id)) : [];
+function choisir(s, x) {
+  if (x) { s.setupJeu = { id: x.id, nom: x.nom, dossier: x.dossier, voiture: x.voiture }; D.api('POST', `setups/garder/${x.id}`).catch(e => annoncer(e.message, true)); } else delete s.setupJeu;
+  D.poserSession(s);
+}
+const optionsSetups = l => S.ranger(l).map(g => h`<optgroup label="${[g.lot ?? 'Autres setups', g.trace].filter(Boolean).join(' · ')}">${g.l.map(x => h`<option value="${cle(x)}">${titre(x)}</option>`)}</optgroup>`);
+const optionsDuel = (l, pris) => S.ranger(l).map(g => h`<optgroup label="${[g.lot ?? 'Autres setups', g.trace].filter(Boolean).join(' · ')}">${g.l.map(x => h`<option value="${cle(x)}" ${pris && cle(x) === cle(pris) ? h`selected` : ''}>${titre(x)}</option>`)}</optgroup>`);
+const lien = x => `#/setups/${S.DOSSIERS[x.dossier] ?? ''}?auto=${encodeURIComponent(S.auto(x.voiture).cle)}&setup=${x.id}`;
+function reponse(r) {
+  if (r.etat === 'choisi' || r.etat === 'reconnu') { const x = r.l[0]; return h`${x.perdu ? h`<b class="z-nom">${S.lireNom(x).nom}</b>` : h`<a class="z-nom" href="${lien(x)}">${titre(x)}</a>`}<small>${lot(x)}</small><button data-z="changer">Changer</button>`; }
+  const autres = h`<select data-z="autre" aria-label="Setup utilisé"><option value="">${r.l.length ? 'Un autre' : 'Choisir le setup'}</option>${optionsSetups(r.miens)}</select>`;
+  return r.l.length ? h`<span class="z-question">Lequel ce jour-là ?</span><span class="z-choix">${r.l.map(x => h`<button data-z="pris" data-cle="${cle(x)}"><b>${titre(x)}</b><small>${lot(x)}</small></button>`)}</span>${autres}` : r.miens.length ? h`<span class="z-question">Pas reconnu</span>${autres}` : h`<small>Aucun setup pour cette voiture ici</small>`;
+}
+async function proposer(s, x, fini) {
+  const l = jumelles(s); if (!l.length) return;
+  if (await confirmer('Le même setup ?', `${l.length === 1 ? 'Une autre course ici est partie' : `${l.length} autres courses ici sont parties`} avec les mêmes réglages. Noter aussi ${titre(x)} (${lot(x)}) ?`, 'Oui')) { for (const y of l) choisir(y, x); for (const y of l) fini(y); }
+}
+function brancher(bloc, s, r, fini) {
+  const prendre = k => { const x = r.miens.find(y => cle(y) === k); if (!x) return; choisir(s, x); fini(); proposer(s, x, fini); };
+  bloc.onclick = async e => { const b = e.target.closest('[data-z]'); if (b?.dataset.z === 'pris') prendre(b.dataset.cle); if (b?.dataset.z === 'changer') { choisir(s, null); const n = await setupDe(s); if (!bloc.isConnected) return; const m = { ...n, etat: n.l.length > 1 ? 'hesite' : 'inconnu', l: n.l.length > 1 ? n.l : [] }; $('.z-reponse', bloc).innerHTML = reponse(m); brancher(bloc, s, m, fini); } };
+  bloc.onchange = e => { e.stopPropagation(); if (e.target.dataset.z === 'autre' && e.target.value) prendre(e.target.value); };
+}
+export async function ligneSetup(zone, s) {
+  let r; try { r = await setupDe(s); } catch { return; } if (!zone.isConnected || (!r.l.length && !r.miens.length)) return;
+  const ecarts = r.etat === 'hesite' && r.l.length === 2 ? S.differences(r.l[0], r.l[1]).flatMap(g => g.l.map(x => ({ ...x, nom: g.nom.startsWith('Roues') ? `${x.nom}, ${g.nom.toLowerCase()}` : x.nom }))) : [];
+  zone.innerHTML = h`<section class="z-session"><h2>Setup</h2><div class="z-reponse">${reponse(r)}</div>${ecarts.length && ecarts.length < 7 ? h`<table class="z-table"><thead><tr><th></th>${r.l.map(x => h`<th>${titre(x)}</th>`)}</tr></thead><tbody>${ecarts.map(x => h`<tr><th>${x.nom}</th><td>${x.a ?? C.VIDE}</td><td>${x.b ?? C.VIDE}</td></tr>`)}</tbody></table>` : ''}</section>`;
+  brancher($('.z-session', zone), s, r, (y = s) => { if (y === s) ligneSetup(zone, s); });
+}
+const duGarage = k => D.etat.carnet.garage.find(x => x.voiture && S.auto(D.nomVoiture(x.voiture)).cle === k), photo = k => { const g = duGarage(k); return g ? h`<img src="${D.imageDe(g)}" alt="">` : ''; };
+const USAGES = ['Course', 'Endurance', 'Qualif', 'Pluie', 'Autres'], usage = s => lu(s).pluie ? 'Pluie' : lu(s).usage ?? 'Autres';
+const variante = s => { const x = lu(s), v = x.pluie && x.usage ? x.usage : x.usage ? x.nom.slice(x.usage.length).trim() || x.usage : x.nom; return /^[CE][QR]$/.test(v) || x.pluie ? `${x.lot?.split(' ')[0] ?? ''} ${v}`.trim() : v; };
+const version = s => { const m = /^(\S+) V?([\d.]+)$/.exec(lu(s).lot ?? ''); return [m ? `${m[1]}, version ${m[2]}` : lu(s).lot, lu(s).trace].filter(Boolean).join(', '); };
+const enClair = s => /esport/i.test(lu(s).nom) ? 'Le plus rapide' : /safe/i.test(lu(s).nom) ? 'Plus stable, plus facile' : '';
+const REPERES = [
+  ['aileron', 'Aileron', [['RW', '']], (p, c) => [c * (p.aileron.demi ?? .89) * .8, p.aileron.y ?? p.aileron, p.aileron.z ?? p.bouts[0]]],
+  ['arriere', 'Suspension arrière', [['ARG.RideHeight', 'Hauteur'], ['ARG.Spring', 'Ressorts'], ['RearAntiSway', 'Barre antiroulis']], (p, c) => [c * .93, .74, p.essieux[1]]],
+  ['aides', 'Aides', [['TractionControlMap', 'Antipatinage'], ['AntilockBrakeSystemMap', 'ABS']], (p, c) => [c * .62, .98, -.1]],
+  ['freins', 'Freins', [['RearBrake', 'Avant / arrière']], (p, c) => [c * .92, .35, p.essieux[0]]],
+  ['avant', 'Suspension avant', [['AVG.RideHeight', 'Hauteur'], ['AVG.Spring', 'Ressorts'], ['FrontAntiSway', 'Barre antiroulis']], (p, c) => [c * .93, .72, p.essieux[0]]]];
+export async function setups(page, circuit, params) {
+  const revient = page.dataset.vue !== 'setups' || !tout;
+  page.innerHTML = h`<section class="contenu z-page"><header class="tete ligne-tete"><h1>Setups</h1><nav class="z-autos" aria-label="Voitures"></nav><label class="bouton">Ajouter un setup<input type="file" accept=".svm,.zip" multiple hidden></label></header>
+    <div class="z-ranger" hidden></div><nav class="z-circuits" aria-label="Circuits"></nav>
+    <div class="z-corps"><p class="vide" data-pret>Lecture des setups…</p></div></section>`;
+  const racine = $('.z-page', page), corps = $('.z-corps', page), lieux = new Map(), usages = new Map(); let t, k, c, s, avant = null, tracer = null, vue3d = null, ouvert = false, choisi = 'suspAv', survol = null;
+  const recevoir = async fichiers => {
+    const ids = []; for (const f of fichiers) try { ids.push(...(await D.api('POST', 'setups/recevoir/' + encodeURIComponent(f.name), await f.arrayBuffer())).ids); } catch (e) { annoncer(`${f.name} : ${e.message}`, true); }
+    if (!ids.length) return; t = await lireSetups(true); if (!racine.isConnected) return;
+    const n = t.setups.filter(x => ids.includes(x.id) && !dansJeu(x)).length; annoncer(n ? `${n} setup${n > 1 ? 's' : ''} à mettre dans le jeu` : 'Déjà dans le jeu'); ranger(); $('.z-ranger', racine).scrollIntoView({ block: 'center' });
+  };
+  racine.ondragover = e => { e.preventDefault(); racine.classList.add('depose'); }; racine.ondragleave = e => { if (!racine.contains(e.relatedTarget)) racine.classList.remove('depose'); };
+  racine.ondrop = e => { e.preventDefault(); racine.classList.remove('depose'); recevoir([...e.dataTransfer.files]); };
+  const autoDe = x => S.auto(x.voiture).cle, nomAuto = a => S.auto(t.setups.find(x => autoDe(x) === a)?.voiture).nom, parNom = f => (a, b) => f(a).localeCompare(f(b), 'fr');
+  const plan = () => { const m = new Map(); for (const x of t.setups) { const y = S.DOSSIERS[x.dossier]; if (!y) continue; if (!m.has(autoDe(x))) m.set(autoDe(x), new Map()); m.get(autoDe(x)).set(y, 1); } return m; };
+  const courses = () => C.trier(D.sessions()).filter(x => C.estCourse(x) && x.circuit === c && S.auto(D.nomVoiture(x.voiture)).cle === k);
+  function viser(m, veut, lieu) {
+    const passees = C.trier(D.sessions()).map(x => [S.auto(D.nomVoiture(x.voiture)).cle, x.circuit]).filter(([a, y]) => m.get(a)?.has(y)), tous = [...m].flatMap(([a, l]) => [...l.keys()].map(y => [a, y])), l = [...passees, ...tous];
+    return l.find(([a, y]) => (!veut || a === veut) && (!lieu || y === lieu)) ?? l.find(([a]) => a === veut) ?? l[0] ?? null;
+  }
+  function versions() {
+    const vues = new Set(), neufs = [], anciens = []; for (const g of S.ranger(duCircuit(t, c).filter(x => autoDe(x) === k))) { const marque = [g.lot?.split(' ')[0], g.trace].join('|'); (!g.lot || !vues.has(marque) ? neufs : anciens).push(...g.l); if (g.lot) vues.add(marque); } return { neufs, anciens };
+  }
+  const choixDossier = x => { const d = lieux.get(x.id) ?? (x.dossier || S.deviner(`${x.nom} ${x.source ?? ''}`, t.dossiers)); return h`<select data-lieu="${x.id}" aria-label="Circuit de ${x.nom}"><option value="">Quel circuit ?</option>${t.dossiers.filter(y => S.DOSSIERS[y]).map(y => [y, dossier(y)]).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([y, n]) => h`<option value="${y}" ${y === d ? h`selected` : ''}>${n}</option>`)}</select><button class="principal" data-poser="${x.id}" ${d ? '' : h`disabled`}>Mettre dans le jeu</button>`; };
+  function ranger() { const l = t.setups.filter(x => !dansJeu(x)), z = $('.z-ranger', racine); z.hidden = !l.length; z.innerHTML = l.length ? h`<h2>À mettre dans le jeu</h2>${l.map(x => h`<div>${photo(autoDe(x))}<span><b>${S.auto(x.voiture).nom}, ${titre(x)}</b><small>${x.nom}</small></span>${choixDossier(x)}</div>`)}` : ''; }
+  async function poserVoiture() {
+    vue3d = null; tracer = null;
+    corps.innerHTML = h`<nav class="z-usages" aria-label="Usage"></nav><div class="z-scene"><div class="z-auto">${photo(k)}</div><svg class="z-fils" aria-hidden="true">${REPERES.map(([i]) => h`<g data-fil="${i}"><path/><circle r="6"/></g>`)}</svg><header></header>${REPERES.map(([i, n]) => h`<div class="z-repere ${i}" data-repere="${i}"><h3>${n}</h3><dl></dl></div>`)}
+      <svg class="z-fils z-traits" aria-hidden="true">${S.PIECES.map(([i]) => h`<g data-trait="${i}"><path/><circle r="5"/></g>`)}</svg>${S.PIECES.map(([i, n]) => h`<button class="z-piece" data-piece="${i}">${n}</button>`)}<aside class="z-lecture"><div class="z-duel"></div><div class="z-valeurs"></div></aside></div>
+      <button class="z-ouvrir" hidden></button><div class="z-suite"></div><div class="z-historique"></div>`;
+    const zone = $('.z-auto', corps), fils = $('.z-fils', corps), g = duGarage(k), nom = g ? D.nomVoiture(g.voiture) : S.auto(t.setups.find(x => autoDe(x) === k).voiture).nom;
+    const { vitrine } = await import('./vitrine.js'); if (!zone.isConnected) return;
+    const v = await vitrine(zone, nom, g ? D.robeDe(D.corpsDe(g)) : ROBE, (ou, profil, cote, eclat) => tracer?.(ou, profil, cote, eclat)); if (!v || !zone.isConnected) return; vue3d = v;
+    const lecture = $('.z-lecture', corps), noms3d = S.PIECES.map(([i, , p]) => ({ piece: p[0], b: $(`.z-piece[data-piece=${i}]`, corps), f: $(`[data-trait=${i}]`, corps), x: null, y: null }));
+    const relier = (ou, cote, { ou: piece, posee }) => {
+      const L = []; for (const q of noms3d) { const vu = !q.b.hidden && posee(q.piece, cote); q.b.classList.toggle('posee', vu); q.f.style.visibility = vu ? 'visible' : 'hidden'; if (!vu) { q.x = null; continue; } [q.px, q.py] = ou(piece(q.piece, cote)); q.px += zone.offsetLeft; q.l ??= 0; if (!q.l) { q.l = q.b.offsetWidth; q.h = q.b.offsetHeight; } L.push(q); } if (!L.length) return;
+      const W = lecture.offsetLeft - 12, H = zone.clientHeight, cx = W / 2, cy = H * .5; for (const q of L) { const dx = (q.px - cx) / W, dy = (q.py - cy) / H, d = Math.hypot(dx, dy) || 1; q.vx = q.px + dx / d * (q.l / 2 + 26); q.vy = q.py + (dy / d) * 40 - (Math.abs(dy) < .06 ? 40 : 0); }
+      for (let n = 0; n < 90; n++) { for (const q of L) { for (const r of L) { if (r !== q) { const ex = (q.l + r.l) / 2 + 12 - Math.abs(q.vx - r.vx), ey = (q.h + r.h) / 2 + 10 - Math.abs(q.vy - r.vy); if (ex > 0 && ey > 0) { if (ey < ex) { const s = (q.vy >= r.vy ? 1 : -1) * ey / 4; q.vy += s; r.vy -= s; } else { const s = (q.vx >= r.vx ? 1 : -1) * ex / 4; q.vx += s; r.vx -= s; } } }
+          const ex = q.l / 2 + 13 - Math.abs(q.vx - r.px), ey = q.h / 2 + 13 - Math.abs(q.vy - r.py); if (ex > 0 && ey > 0) { if (ey < ex) q.vy += (q.vy >= r.py ? 1 : -1) * ey / 3; else q.vx += (q.vx >= r.px ? 1 : -1) * ex / 3; } } q.vx = Math.max(q.l / 2 + 4, Math.min(W - q.l / 2, q.vx)); q.vy = Math.max(q.h / 2 + 4, Math.min(H - q.h / 2 - 4, q.vy)); } }
+      let encore = false; for (const q of L) { if (q.x == null) { q.x = q.vx; q.y = q.vy; } else { q.x += (q.vx - q.x) * .16; q.y += (q.vy - q.y) * .16; if (Math.hypot(q.vx - q.x, q.vy - q.y) > .6) encore = true; } q.b.style.transform = `translate(${(q.x - q.l / 2).toFixed(1)}px,${(q.y - q.h / 2).toFixed(1)}px)`;
+        const bx = Math.max(q.x - q.l / 2, Math.min(q.x + q.l / 2, q.px)), by = Math.max(q.y - q.h / 2, Math.min(q.y + q.h / 2, q.py)); q.f.firstChild.setAttribute('d', `M${bx.toFixed(1)} ${by.toFixed(1)}L${q.px.toFixed(1)} ${q.py.toFixed(1)}`); q.f.lastChild.setAttribute('cx', q.px); q.f.lastChild.setAttribute('cy', q.py); } if (encore) v.repeindre();
+    };
+    $('.z-ouvrir', corps).hidden = !v.demontable; $('.z-tout', corps).hidden = v.demontable; zone.onpointermove = e => { if (!ouvert) return; const n = v.toucher(e.clientX, e.clientY)?.replace(/[GD]$/, ''), p = n && S.PIECES.find(q => q[2].includes(n) || q[3].some(r => r[2] === n)); viser3d(p?.[0] ?? null); }; zone.onpointerleave = () => viser3d(null);
+    for (const b of $$('[data-piece]', corps)) { b.onpointerenter = b.onfocus = () => viser3d(b.dataset.piece); b.onpointerleave = b.onblur = () => viser3d(null); }
+    tracer = (ou, profil, cote, eclat) => { if (eclat) return relier(ou, cote, eclat); for (const [i, , , point] of REPERES) { const f = $(`[data-fil=${i}]`, fils), b = $(`[data-repere=${i}]`, corps); if (!f || b.hidden) { if (f) f.style.visibility = 'hidden'; continue; }
+      const [x0, y0] = ou(point(profil, cote)), x = x0 + zone.offsetLeft, y = y0 + zone.offsetTop, gauche = b.offsetLeft + b.offsetWidth / 2 < fils.clientWidth / 2, bx = gauche ? b.offsetLeft + b.offsetWidth : b.offsetLeft, by = b.offsetTop + Math.min(26, b.offsetHeight / 2);
+      f.style.visibility = 'visible'; f.firstChild.setAttribute('d', `M${bx} ${by}H${bx + (gauche ? 26 : -26)}L${x} ${y}`); f.lastChild.setAttribute('cx', x); f.lastChild.setAttribute('cy', y); } };
+    v.repeindre(); if (ouvert) ecarter(true); else setTimeout(() => zone.isConnected && v.preparer(), 1600);
+  }
+  const pieces3d = (p, l) => [...new Set(l.map(r => r[2]).flatMap(n => n ? [n] : p[2]))].flatMap(n => [n, n + 'G', n + 'D']);
+  function eclairer() { const dorees = ouvert && avant ? S.PIECES.flatMap(p => pieces3d(p, p[3].filter(([r]) => S.valeur(s, r) !== S.valeur(avant, r)))) : [], i = regardee(), q = ouvert && S.PIECES.find(p => p[0] === i); vue3d?.eclairer(dorees, q ? pieces3d(q, q[3]) : []); }
+  const regardee = () => survol ?? (avant ? null : choisi);
+  function viser3d(i) { if (survol === i) return; survol = i; if (i) choisi = i; lire(); eclairer(); }
+  async function ecarter(oui) {
+    const scene = $('.z-scene', corps), b = $('.z-ouvrir', corps), v = vue3d; if (!v) return; if (oui && !scene.classList.contains('eclatee')) avant = null; ouvert = oui; b.textContent = oui ? 'Remonter la voiture' : 'Tous les réglages'; b.setAttribute('aria-expanded', oui); survol = null; montrer(s); scene.classList.toggle('ferme', !oui);
+    await v.ecarter(oui, oui ? () => { scene.classList.add('eclatee'); scene.scrollIntoView({ block: 'start', behavior: 'instant' }); } : () => scene.classList.remove('eclatee', 'ferme'), () => $('.z-lecture', corps).offsetWidth / $('.z-auto', corps).clientWidth); if (scene.isConnected) eclairer();
+  }
+  const rien = v => /^0(\s?%)?$/.test(v ?? '0'), lignes = l => valeurs(s, l).filter(y => !/Regeneration|Electric/.test(y.r) || !rien(y.v) || avant && !rien(y.a));
+  const ligne = y => h`<div class="${change(y) ? 'change' : ''} ${y.v.length > 14 || change(y) && (y.v + y.a).length > 16 ? 'long' : ''}"><dt>${y.n}</dt><dd>${y.v}${change(y) ? h`<b>${y.a ?? C.VIDE}</b>` : ''}</dd></div>`;
+  function lire() {
+    const i = regardee(); for (const b of $$('[data-piece]', corps)) b.classList.toggle('vise', b.dataset.piece === i); for (const f of $$('[data-trait]', corps)) f.classList.toggle('vise', f.dataset.trait === i);
+    const l = i ? S.PIECES.filter(p => p[0] === i) : S.PIECES, v = l.map(([, n, , r]) => [n, lignes(r).filter(y => i || change(y))]).filter(g => g[1].length), n = v.reduce((a, g) => a + g[1].length, 0), z = $('.z-valeurs', corps);
+    z.className = `z-valeurs ${i ? 'une' : n > 16 ? 'serre' : ''}`; z.innerHTML = i ? v.map(([t, r]) => h`<h2>${t}</h2><dl>${r.map(ligne)}</dl>`).join('') : h`<p>${n ? `${n} réglage${n > 1 ? 's' : ''} différent${n > 1 ? 's' : ''}` : 'Exactement les mêmes réglages'}</p>${v.map(([t, r]) => h`<h3>${t}</h3><dl>${r.map(ligne)}</dl>`)}`;
+  }
+  function remplir() {
+    const scene = $('.z-scene', corps); for (const [i, , , l] of S.PIECES) { const v = lignes(l), bouge = v.some(change), b = $(`[data-piece=${i}]`, corps); b.hidden = !v.length; b.classList.toggle('bouge', bouge); $(`[data-trait=${i}]`, corps).classList.toggle('bouge', bouge); }
+    lire(); scene.classList.toggle('compare', !!avant); const autres = duCircuit(t, c).filter(x => autoDe(x) === k && cle(x) !== cle(s));
+    $('.z-duel', corps).innerHTML = autres.length ? h`<select data-duel="a" aria-label="Setup affiché">${optionsDuel([s, ...autres], s)}</select><label>${avant ? 'comparé à' : 'Comparer avec'}<select data-duel="b" aria-label="Comparer avec"><option value="">${avant ? 'Aucun' : 'Choisir un setup'}</option>${optionsDuel(autres, avant)}</select></label>` : h`<b>${titre(s)}</b>`;
+  }
+  const valeurs = (x, l) => l.map(([r, n]) => ({ r, n, v: S.valeur(x, r), a: avant && S.valeur(avant, r) })).filter(y => y.v != null);
+  const change = y => avant && y.a !== y.v, ancien = y => change(y) ? h`<small>${nomCourt(avant)} : ${y.a ?? C.VIDE}</small>` : '';
+  const nomCourt = x => usage(x) === usage(s) ? variante(x) === variante(s) ? version(x) : variante(x) : titre(x);
+  function montrer(x) {
+    if (ouvert) { if (avant && cle(avant) === cle(x)) avant = null; } else if (s && cle(s) !== cle(x) && S.DOSSIERS[s.dossier] === c && autoDe(s) === k) avant = s; else if (!s || cle(s) !== cle(x)) avant = null; s = x; history.replaceState(history.state, '', `#/setups/${c}?auto=${encodeURIComponent(k)}&setup=${s.id}`);
+    const { neufs, anciens } = versions(), l = anciens.some(y => cle(y) === cle(s)) ? [...neufs, s] : neufs, u = usage(s), n = usages.get(s.id)?.length ?? 0;
+    $('.z-usages', corps).innerHTML = h`<div>${USAGES.filter(y => l.some(z => usage(z) === y)).map(y => h`<button data-usage="${y}" aria-pressed="${y === u}">${y}</button>`)}</div><div class="z-variantes">${l.filter(y => usage(y) === u).map(y => h`<button data-setup="${cle(y)}" aria-pressed="${cle(y) === cle(s)}" class="${usages.has(y.id) ? 'servi' : ''}">${variante(y)}${anciens.some(z => cle(z) === cle(y)) ? h`<small>${version(y)}</small>` : ''}</button>`)}</div>`;
+    $('.z-scene>header', corps).innerHTML = h`<h2>${titre(s)}</h2><p>${nomAuto(k)}, ${nomCircuit(c)}</p>${enClair(s) ? h`<p class="z-clair">${enClair(s)}</p>` : ''}${n ? h`<p class="z-servi">Utilisé dans ${n} course${n > 1 ? 's' : ''}</p>` : ''}`;
+    for (const [i, , r] of REPERES) { const v = valeurs(s, r), b = $(`[data-repere=${i}]`, corps); b.hidden = !v.length; b.classList.toggle('bouge', v.some(change)); $('dl', b).innerHTML = v.map(y => h`<div class="${change(y) ? 'change' : ''}">${y.n ? h`<dt>${y.n}</dt>` : ''}<dd>${y.v}</dd>${ancien(y)}</div>`).join(''); $(`[data-fil=${i}]`, corps).classList.toggle('bouge', v.some(change)); }
+    const deplie = $('.z-tout', corps)?.open, vieux = $('.z-anciens', corps)?.open;
+    $('.z-suite', corps).innerHTML = h`${dansJeu(s) ? '' : h`<div class="z-poser">${choixDossier(s)}</div>`}<p class="z-version">${version(s) || s.nom}</p>
+      <details class="z-tout" ${deplie ? h`open` : ''} ${vue3d?.demontable ? h`hidden` : ''}><summary>Tous les réglages</summary><div class="z-groupes">${S.GROUPES.map(([g, r]) => [g, valeurs(s, r.map(([a, b]) => [a, b]))]).filter(g => g[1].length).map(([g, v]) => h`<section><h3>${g}</h3><dl>${v.map(y => h`<div class="${change(y) ? 'change' : ''}"><dt>${y.n}</dt><dd>${y.v}</dd>${ancien(y)}</div>`)}</dl></section>`)}</div></details>
+      ${anciens.length ? h`<details class="z-anciens" ${vieux ? h`open` : ''}><summary>Anciennes versions</summary><div>${anciens.map(y => h`<button data-setup="${cle(y)}" aria-pressed="${cle(y) === cle(s)}">${titre(y)}<small>${version(y)}</small></button>`)}</div></details>` : ''}`;
+    remplir(); const o = $('.z-ouvrir', corps); if (!ouvert) o.textContent = 'Tous les réglages'; eclairer(); vue3d?.repeindre();
+  }
+  async function aller(a, y, id) {
+    const autre = a !== k; k = a; c = y; const { neufs, anciens } = versions(), l = [...neufs, ...anciens], m = plan();
+    teinter(c); $('.z-autos', racine).innerHTML = h`${[...m.keys()].sort(parNom(nomAuto)).map(x => h`<button data-auto="${x}" aria-pressed="${x === k}">${photo(x)}<b>${nomAuto(x)}</b></button>`)}`;
+    $('.z-circuits', racine).innerHTML = h`${[...m.get(k).keys()].sort(parNom(nomCircuit)).map(x => h`<button data-circuit="${x}" aria-pressed="${x === c}">${drapeau(D.circuit(x).pays)}<b>${nomCircuit(x)}</b></button>`)}`;
+    if (autre) poserVoiture(); const dernier = courses().map(x => x.setupJeu?.id).find(i => l.some(x => x.id === i)); usages.clear(); avant = null; s = null;
+    montrer(l.find(x => x.id === id) ?? l.find(x => x.id === dernier) ?? l[0]); historique();
+  }
+  async function historique() {
+    const zone = $('.z-historique', corps), L = courses(), ici = `${k}|${c}`, vaut = () => zone.isConnected && ici === `${k}|${c}`; zone.innerHTML = ''; if (!L.length) return;
+    zone.innerHTML = h`<h2>Les courses, et leur setup</h2><div class="z-lignes">${L.map(x => h`<div data-course="${x.id}"><a href="#/sessions/${x.id}"><b>${x.abandon ? 'Abandon' : x.arrivee ? C.position(x.arrivee) : C.VIDE}</b><span>${x.date ? C.dateLongue(x.date) : nomCircuit(c)}${x.nom ? h`<small>${x.nom}</small>` : ''}</span></a><span class="z-reponse"></span></div>`)}</div>`;
+    const servis = new Map(), poser = async x => {
+      const r = await setupDe(x).catch(() => null), bloc = vaut() && $(`[data-course="${x.id}"]`, zone); if (!r || !bloc) return; $('.z-reponse', bloc).innerHTML = reponse(r);
+      if (r.etat === 'choisi' || r.etat === 'reconnu') servis.set(x.id, r.l[0].id); else servis.delete(x.id);
+      usages.clear(); for (const [i, y] of servis) usages.set(y, [...usages.get(y) ?? [], i]); montrer(s);
+      brancher(bloc, x, r, (y = x) => { if (L.includes(y)) poser(y); });
+    };
+    await J.parPaquets(L, poser);
+  }
+  racine.onclick = async e => {
+    const b = e.target.closest('button'), d = b?.dataset; if (!b || d.z) return;
+    if (b.classList.contains('z-ouvrir')) { await ecarter(!ouvert); return; }
+    if (d.auto) { const v = viser(plan(), d.auto, c); aller(v[0], v[1]); }
+    else if (d.circuit) aller(k, d.circuit);
+    else if (d.usage) { const { neufs } = versions(), l = neufs.filter(x => usage(x) === d.usage); if (d.usage !== usage(s)) montrer(l.find(x => variante(x) === variante(s)) ?? l[0]); $(`[data-usage="${d.usage}"]`, corps)?.focus(); }
+    else if (d.setup) { const x = t.setups.find(y => cle(y) === d.setup); if (x) montrer(x); $(`.z-variantes [aria-pressed=true]`, corps)?.focus(); }
+    else if (d.poser) {
+      const x = t.setups.find(y => y.id === d.poser), ou = $('select', b.parentElement).value; if (!x || !ou) return; b.disabled = true;
+      try { const r = await D.api('POST', `setups/installer/${x.id}/${encodeURIComponent(ou)}`); t = await lireSetups(true); annoncer(r.deja ? 'Déjà dans le jeu' : `Dans le jeu : ${S.auto(x.voiture).nom}, ${dossier(ou)}`); if (racine.isConnected) { ranger(); aller(autoDe(x), S.DOSSIERS[ou], x.id); } }
+      catch (f) { b.disabled = false; annoncer(f.message, true); }
+    }
+  };
+  racine.onchange = e => {
+    e.stopPropagation(); const x = e.target;
+    if (x.dataset.duel) { const y = t.setups.find(z => cle(z) === x.value) ?? null; if (x.dataset.duel === 'b') { avant = y; montrer(s); } else montrer(y); $(`[data-duel=${x.dataset.duel}]`, corps)?.focus(); return; }
+    if (x.type === 'file') { const l = [...x.files]; x.value = ''; recevoir(l); } else if (x.dataset.lieu) { lieux.set(x.dataset.lieu, x.value); $('button', x.parentElement).disabled = !x.value; }
+  };
+  try { t = await lireSetups(revient); } catch (e) { if (racine.isConnected) corps.innerHTML = h`<p class="vide">${e.message}</p>`; return; }
+  if (!racine.isConnected) return; ranger(); const v = viser(plan(), params.get('auto'), circuit); if (v) aller(v[0], v[1], params.get('setup')); else corps.innerHTML = h`<p class="vide">${t.jeu ? 'Aucun setup sur ce PC.' : 'Le Mans Ultimate est introuvable sur ce PC.'}</p>`;
+}

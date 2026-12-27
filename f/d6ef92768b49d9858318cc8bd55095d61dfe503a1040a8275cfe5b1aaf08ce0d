@@ -1,0 +1,89 @@
+import { PILOTE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as K from './coach-calculs.js';
+import * as P from './pro-calculs.js';
+import * as V from './virages-calculs.js';
+import * as U from './setups-calculs.js';
+import { lire, propres, reperer } from './nouveautes-circuit.js';
+import * as T3 from './coach-3d.js';
+import { h, $, $$ } from './ui.js';
+const nb = (v, n = 0) => C.nombre(v, n), s_ = n => n > 1 ? 's' : '', QUOI = { garder: 'Garder', changer: 'Changer', essayer: 'À essayer', rien: 'Sans effet' };
+const liste = l => { const n = l.map(v => /^Virage (\S+)$/.exec(v.nom)?.[1] ?? null), t = n.every(Boolean) && l.length > 1 ? n : l.map(v => v.nom), j = t.length > 1 ? `${t.slice(0, -1).join(', ')} et ${t.at(-1)}` : t[0]; return n.every(Boolean) && l.length > 1 ? `virages ${j}` : j; };
+async function gestes(S, zone, vaut) {
+  let n = 0; const L = S.filter(s => !s.gestes); await J.parPaquets(L, async s => {
+    const r = await D.api('GET', `jeu/gestes/${encodeURIComponent(s.fichier)}`).catch(() => null), m = new Map((r?.tours ?? []).map(q => [q.n, q.fin])); for (const t of s.tours) t.fin = m.get(t.n); s.gestes = true;
+    const p = $('.vide', zone); if (p && vaut()) p.textContent = `Le coach regarde tes pieds et tes mains : ${++n} séance${s_(n)} sur ${L.length}…`;
+  });
+}
+async function prosDe(g) {
+  const jour = x => x.date.split('/').reverse().join(''), l = await D.api('GET', 'jeu/pros').catch(() => []);
+  return l.filter(x => U.DOSSIERS[x.dossier] === g.c && U.auto(x.nom).cle + (/296/.test(x.nom) ? '~evo' : '') === g.k).map(x => ({ ...x, court: x.pilote.split(' ').at(-1), lettre: x.pilote.split(' ').map((q, i, a) => i < a.length - 1 ? q[0] + '.' : q).join(' ') })).sort((a, b) => jour(b) < jour(a) ? -1 : 1);
+}
+async function leProDe(g, trace) {
+  for (const x of await prosDe(g)) { const r = await D.api('GET', `jeu/pro/${encodeURIComponent(x.dossier)}/${encodeURIComponent(x.fichier)}`).catch(() => null), cal = r && P.caler(r, trace); if (cal) return { ...x, cal, chronos: r.chronos }; } return null;
+}
+function aidesDuPro(v, pro) {
+  const h_ = v.habitude; if (pro.abs != null && v.aides.abs.quoi === 'essayer') v.aides.abs = pro.abs === v.nAbs ? { quoi: 'garder', titre: `Garde ${v.nAbs}`, texte: `Il travaille ${nb(h_.absTourne, 2)} s pendant que la voiture tourne, et le setup de ${pro.lettre} est aussi à ${pro.abs}. C'est la pédale à alléger en tournant, pas le réglage.` } : { quoi: 'essayer', niveau: pro.abs, titre: `Essaie ${pro.abs} ici`, texte: `C'est le niveau du setup de ${pro.lettre}. L'ABS travaille ${nb(h_.absTourne, 2)} s pendant que la voiture tourne.` };
+  if (pro.tc != null && v.nTc != null && h_.coupe >= .04 && v.aides.tc.quoi !== 'changer') { if (pro.tc === v.nTc && v.aides.tc.quoi === 'essayer') v.aides.tc = { quoi: 'garder', titre: `Garde ${v.nTc}`, texte: `Il te retire ${nb(h_.coupe, 2)} s de plein gaz, mais le setup de ${pro.lettre} est aussi à ${pro.tc}. Regarde d'abord ta remise des gaz.` }; else if (pro.tc < v.nTc) v.aides.tc = { quoi: 'essayer', niveau: pro.tc, titre: `Essaie ${pro.tc} ici`, texte: `C'est le niveau du setup de ${pro.lettre}. À ${v.nTc}, l'antipatinage te retire ${nb(h_.coupe, 2)} s de plein gaz dans ce virage.` }; }
+}
+function courbes(v, bon = 'Tes meilleurs passages', gris = 'D\'habitude') {
+  const p = v.lignes.filter(q => q[0] >= v.m - 300 && q[0] <= v.m + 250), L = 900, x = i => (i / (p.length - 1) * L).toFixed(1), haut = Math.max(...p.map(q => Math.max(q[1], q[2]))) + 5, bas = Math.min(...p.map(q => Math.min(q[1], q[2]))) - 5, y = q => (6 + (haut - q) / (haut - bas) * 170).toFixed(1), z = (q, o) => (o + 70 - q / 100 * 66).toFixed(1), d = (j, f) => 'M' + p.map((q, i) => `${x(i)} ${f(q[j])}`).join('L'), ici = x(p.findIndex(q => q[0] >= v.m));
+  return h`<figure class="c-courbes ${bon === 'Tes meilleurs passages' ? '' : 'duel'}"><figcaption><i class="bon">${bon}</i><i>${gris}</i></figcaption><svg viewBox="0 0 ${L} 342" preserveAspectRatio="none" role="img" aria-label="Vitesse, frein et accélérateur dans le virage"><line x1="${ici}" x2="${ici}" y1="0" y2="342"/><path d="${d(1, y)}"/><path class="bon" d="${d(2, y)}"/><path d="${d(3, q => z(q, 186))}"/><path class="bon" d="${d(4, q => z(q, 186))}"/><path d="${d(5, q => z(q, 268))}"/><path class="bon" d="${d(6, q => z(q, 268))}"/></svg><div><span style="top:0">Vitesse</span><span style="top:54%">Frein</span><span style="top:78%">Accélérateur</span></div></figure>`;
+}
+const BARRES = { trou: ['Sans aucune pédale', 's', 2], pression: ['Pédale de frein', '%', 0], vmin: ['Au plus lent', 'km/h', 0], sortie: ['À la sortie', 'km/h', 0], entree: ['Vitesse à l\'entrée', 'km/h', 0], frein: ['Commence à freiner', 'm avant', 0, 1], fond: ['À fond', 'm après', 0, -1] };
+function barres(x, c, lui, toi = PILOTE) {
+  const q = BARRES[c], v = q && [x.u[c], x.p[c]].map(n => n == null ? null : q[3] ? (x.m - n) * q[3] : n); if (!v || v.some(n => n == null || n < 0)) return ''; const M = Math.max(...v, .001);
+  return h`<div class="c-barres"><small>${q[0]}</small>${[[toi, v[0]], [lui, v[1]]].map(([n, a], k) => h`<p class="${k ? 'lui' : 'toi'}"><em>${n}</em><i><u style="width:${(a / M * 100).toFixed(1)}%"></u></i><b>${nb(a, q[2])} ${q[1]}</b></p>`)}</div>`;
+}
+let contre = 'pro';
+export async function coach(zone, S, vaut, g) {
+  await gestes(S, zone, vaut); if (!vaut()) return; const avec = S.map(s => ({ ...s, tours: s.tours.filter(t => t.fin?.length > 200) })).filter(s => s.tours.length), lu = await lire(zone, avec, vaut, g), manque = async () => { const x = (await prosDe(g))[0], n = propres(avec).length, p = $('.vide', zone); if (x && p && vaut() && n < 12) p.textContent = `${n} tour${s_(n)} propre${s_(n)} avec cette voiture ici. À 12, le coach te comparera à ${x.lettre} virage par virage.`; }; if (!lu) return manque();
+  const A = K.coacher(propres(avec), reperer(lu.T)); if (!A) { zone.innerHTML = h`<p class="vide">Il faut au moins 12 tours propres enregistrés par le jeu avec cette voiture.</p>`; return manque(); }
+  for (const v of A.virages) v.nom = lu.A.virages.find(q => q.i === v.i)?.nom ?? `Virage ${v.n}`; const de = i => A.virages.find(v => v.i === i), tour = [...A.virages].sort((a, b) => a.m - b.m);
+  const pro = await leProDe(g, lu.P), T = propres(avec).filter(t => t.fin?.length > 200), mieux = T.reduce((a, t) => t.ms < a.ms ? t : a); if (!vaut()) return;
+  let F = null; if (pro) { for (const v of A.virages) aidesDuPro(v, pro); const f = P.face(pro.cal, A, T, V.bornes(reperer(lu.T), mieux.points).map(b => ({ de: b.de * V.PAS, a: b.a * V.PAS })), pro.court); if (f.virages.length >= A.virages.length / 2) { F = f; for (const x of f.virages) x.nom = de(x.i).nom; } }
+  const essais = k => tour.filter(v => ['changer', 'essayer'].includes(v.aides[k].quoi)), base = k => { const m = new Map(); for (const v of A.virages) { const n = k === 'abs' ? v.nAbs : v.nTc; if (n != null) m.set(n, (m.get(n) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; };
+  const bilan = (k, nom) => { const l = essais(k), n = base(k); return h`<div><span>${nom}</span><b>${n ?? '?'}</b><p>${l.length ? h`Garde ${n} comme base. ${l[0].aides[k].quoi === 'changer' ? 'À changer' : 'À comparer'} avec ${[...new Set(l.map(v => v.aides[k].niveau))].join(' ou ')} : <strong>${liste(l)}</strong>.` : 'Aucun virage ne donne de raison d\'y toucher : un seul niveau pour tout le tour.'}</p></div>`; };
+  zone.innerHTML = h`<header class="c-score face-premier"><div class="c-chronos"></div>${F ? h`<div class="puces c-contre" role="group" aria-label="À qui te comparer"><button data-contre="pro">Face à ${pro.lettre}</button><button data-contre="soi">Face à ton meilleur tour</button></div>` : ''}</header>
+    <section class="c-tour face-premier"><div class="f-duel" tabindex="-1"></div><aside class="c-liste"></aside></section>
+    <section class="c-detail" aria-live="polite"></section>
+    <section class="c-habitudes"></section>
+    <section class="c-reglages"><h2>ABS et antipatinage sur ce circuit</h2><div class="c-base">${bilan('abs', 'ABS')}${bilan('tc', 'Antipatinage')}${pro?.abs != null ? h`<div><span>Setup de ${pro.lettre}</span><b>${pro.abs}<i>ABS</i> ${pro.tc}<i>antipatinage</i></b><p>Coupure ${pro.coupe}, angle de glisse ${pro.glisse}.</p></div>` : ''}${A.patinage?.limite ? h`<div><span>Patinage à ne pas dépasser</span><b>${A.patinage.limite}<i>%</i></b><p>Au-delà, ta voiture perd ${nb((1 - A.patinage.points.find(p => p.de === A.patinage.limite).part) * 100)} % d'accélération. Mesuré pédale à fond, presque en ligne droite.</p></div>` : ''}</div>
+      <details class="c-plus"><summary>ABS et antipatinage, virage par virage</summary><div class="c-table"><div class="c-tete"><span>Virage</span><span>ABS</span><span>Antipatinage</span></div>${tour.map(v => h`<button data-v="${v.i}"><b>${v.nom}</b>${['abs', 'tc'].map(k => h`<span class="${v.aides[k].quoi}"><em>${QUOI[v.aides[k].quoi]}</em>${v.aides[k].quoi === 'rien' ? '' : (v.aides[k].niveau ?? (k === 'abs' ? v.nAbs : v.nTc) ?? '')}</span>`)}</button>`)}</div></details></section>
+    <p class="n-source">${nb(A.tours)} tours propres. Les tours sous la pluie ou en découverte ne comptent pas. ${F ? h`La télémétrie de ${pro.lettre} vient du setup « ${pro.nom.replace(/ motec$/i, '')} » : un tour de qualif, avec peu d'essence.` : 'Chaque conseil vient de tes propres passages : les plus rapides face aux autres, dans la même séance.'}</p>`;
+  const aides = v => h`<div class="c-aides">${[['abs', 'ABS', v.nAbs], ['tc', 'Antipatinage', v.nTc]].map(([k, nom, n]) => h`<div class="${v.aides[k].quoi}"><span>${nom}${n != null ? `, réglé à ${n}` : ''}</span><b>${v.aides[k].titre}</b><p>${v.aides[k].texte}</p></div>`)}</div>`;
+  const face = () => F && contre === 'pro', del = i => face() ? F.virages.find(v => v.i === i) ?? de(i) : de(i), perd = v => Math.max(0, v.gain), duPro = i => face() && !!del(i)?.u;
+  const mien = lu.T.reduce((a, t) => t.ms < a.ms ? t : a), nomA = T3.nomAuto(g), trois = $('.c-tour', zone), leSien = F ? T3.tourDuPro(pro.cal, pro.chronos) : null; let D3 = null, vu3 = null;
+  const milieu = [...T].sort((a, b) => a.ms - b.ms)[T.length >> 1], habituel = Math.round(C.mediane ? C.mediane(T.map(t => t.ms)) : milieu.ms), tracer = async t => { const x = (await J.tours(t.seance)).find(q => q.n === t.n), r = x && await J.trace(x); return r ? { ms: t.ms, points: T3.pourDuel(r.points) } : null; };
+  const duo = { mien: { ms: mien.ms, points: T3.pourDuel(lu.P) }, courant: null };
+  const lire3 = () => face() && leSien ? { V: F.virages, distances: duo.mien, modele: { ...leSien, nom: pro.court, auto: nomA, robe: '#ff9b45' }, toi: { ...duo.mien, nom: PILOTE, auto: nomA } }
+    : { V: A.virages, distances: duo.mien, modele: { ...duo.mien, nom: 'Meilleur tour', auto: nomA }, toi: { ...(duo.courant ?? duo.mien), nom: 'Habituel', auto: nomA } };
+  const geste = i => { const x = del(i), q = x.conseils[0]; return !q ? h`<p>${x.gain < .04 ? 'Rien à changer ici.' : 'Aucun geste précis ne ressort.'}</p>` : duPro(i) && barres(x, q.c, pro.court) || h`<p>${q.texte}</p>`; };
+  const carte3 = i => { const x = del(i); return h`<h3>${de(i).nom}</h3><strong class="f-perdu">${nb(perd(x), 2)} s ${duPro(i) ? h`perdues <small>d'habitude</small>` : 'à prendre'}</strong>${x.conseils[0] ? h`<p><b>${x.conseils[0].titre}</b></p>` : ''}${geste(i)}`; };
+  const chronos = () => {
+    const f = face() && leSien, ch = f ? T3.chronoPro(leSien) : C.chrono(mien.ms), a = f ? leSien.ms : mien.ms, b = f ? mien.ms : milieu.ms, e = (b - a) / 1000;
+    $('.c-chronos', zone).innerHTML = h`<div class="lui"><span>${f ? pro.lettre : 'Meilleur tour'}</span><b>${ch}</b></div><div class="toi"><span>${f ? `${PILOTE}, meilleur tour` : 'Tour habituel'}</span><b>${C.chrono(b)}</b></div><div class="ecart"><span>Écart</span><b>${f && !leSien.exact ? `≈ ${nb(e, 1)}` : nb(e, 3)}<i>s</i></b></div>${f ? h`<div class="hab"><span>${PILOTE}, d'habitude</span><b>${C.chrono(habituel)}</b></div>` : ''}`;
+  };
+  const lister = () => {
+    const l = [...(face() ? F.virages : A.virages)].sort((a, b) => b.gain - a.gain), M = Math.max(...l.map(perd), .01), z = $('.c-liste', trois), y = z.scrollTop;
+    z.innerHTML = h`<h2>À travailler <small>${nb(l.reduce((s, v) => s + perd(v), 0), 1)} s ${face() ? 'perdues' : 'à prendre'} par tour, d'habitude</small></h2><button data-tour aria-pressed="${vu3 == null}"><b>Tour entier</b></button>${l.map((v, k) => h`<button data-v="${v.i}" aria-pressed="${vu3 === v.i}" style="--p:${(perd(v) / M * 100).toFixed(0)}%"><em>${k + 1}</em><b>${de(v.i).nom}</b><strong>${nb(perd(v), 2)} s</strong><span>${v.conseils[0]?.titre ?? (v.gain < .04 ? 'En place' : 'Aucun geste précis')}</span>${vu3 === v.i ? geste(v.i) : ''}</button>`)}`;
+    z.scrollTop = y; const b = $('[aria-pressed=true]', z); if (b && (b.offsetTop < z.scrollTop || b.offsetTop + b.offsetHeight > z.scrollTop + z.clientHeight)) z.scrollTop = b.offsetTop - z.clientHeight / 3; return l[0].i;
+  };
+  const RANGS = [['frein', 'pression', 'entree'], ['trou', 'vmin'], ['fond', 'sortie']];
+  const detail = i => {
+    const x = del(i), v = de(i), P_ = duPro(i), pertes = P_ ? x.pertes : v.pertes.map(p => p.s); zone.dataset.virage = i;
+    $('.c-detail', zone).innerHTML = h`<h2>${v.nom} <small>${P_ ? `tes passages habituels face à ${pro.lettre}` : 'tes passages habituels face aux meilleurs'}</small></h2><div class="c-temps">${K.PHASES.map((p, k) => {
+      const l = x.conseils.filter(c => c.phase === p.k).slice(0, P_ ? 1 : 3), t = !P_ && !l.length && pertes[k] < .04 ? 0 : pertes[k];
+      return h`<div class="${t > .015 ? 'perdu' : ''}"><header><b>${p.nom}</b><strong class="${t > .015 ? 'f-perdu' : t < -.015 ? 'f-gagne' : ''}">${t > .015 ? `${nb(t, 2)} s ${P_ ? 'perdues' : 'à prendre'}` : t < -.015 && P_ ? `${nb(-t, 2)} s gagnées` : P_ ? 'Jeu égal' : 'En place'}</strong></header>${P_ ? h`${l.length ? h`<p class="c-geste">${l[0].titre}</p>` : ''}${RANGS[k].map(c => barres(x, c, pro.court))}` : l.length ? h`<ul>${l.map(c => h`<li class="${c.sur}"><b>${c.titre}</b>${c.sur === 'indice' ? h`<small>à confirmer</small>` : ''}<p>${c.texte}</p></li>`)}</ul>` : h`<p class="c-bien">${t < .04 ? 'Rien à changer.' : 'Aucun geste ne ressort de tes tours.'}</p>`}</div>`; })}</div>
+      <div class="c-bas">${P_ ? courbes(x, pro.lettre, `${PILOTE}, d'habitude`) : courbes(v)}${aides(v)}</div>`;
+  };
+  const souvent = () => { const f = face(), l = f ? F.habitudes : A.habitudes, n = (f ? F : A).virages.length, z = $('.c-habitudes', zone); z.hidden = !l.length; z.innerHTML = h`<h2>Ce qui revient souvent</h2><div>${l.map(x => h`<div><b>${x.titre}</b><p>${x.texte ? x.texte + ' ' : ''}${x.virages.length === n ? `Dans les ${n} virages.` : `${x.virages.length} virages sur ${n} : ${liste(x.virages.map(de).sort((a, b) => a.m - b.m))}.`}</p></div>`)}</div>`; };
+  const voir = i => { vu3 = i; const pire = lister(); detail(i ?? pire); D3?.voir(i); }, refaire = () => { $$('[data-contre]', zone).forEach(b => b.setAttribute('aria-pressed', b.dataset.contre === contre)); if (vu3 != null && !(face() ? F : A).virages.some(v => v.i === vu3)) vu3 = null; chronos(); souvent(); voir(vu3); };
+  zone.onclick = e => {
+    const w = e.target.closest('[data-contre]'); if (w) { contre = w.dataset.contre; refaire(); return D3?.changer(); } if (e.target.closest('[data-tour]')) return voir(null);
+    const b = e.target.closest('[data-v]'); if (!b) return; const clavier = b.closest('.c-liste') && document.activeElement === b; voir(+b.dataset.v); if (clavier) $(`.c-liste [data-v="${b.dataset.v}"]`, zone)?.focus({ preventScroll: true }); if (b.closest('.c-table')) trois.scrollIntoView({ block: 'start' });
+  }; refaire();
+  (async () => { duo.courant = await tracer(milieu).catch(() => null); if (!vaut()) return; D3 = await T3.scene(trois, g, vaut, { lire: lire3, carte: carte3 }); if (D3 && vu3 != null) D3.voir(vu3); })().catch(e => { console.warn(e); if (vaut()) T3.sans3D(trois); });
+}

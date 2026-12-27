@@ -1,0 +1,108 @@
+import { VIERGE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as M from './mesures.js';
+import { coupee } from './plateau.js';
+import * as X from './calculs-course.js';
+import { film } from './film.js';
+import { ouvrir } from './saisie.js';
+import { h, brut, $, $$, drapeau, fondCircuit, annoncer } from './ui.js';
+const s_ = n => n > 1 ? 's' : '', heure = t => t.replace(':', 'h'), nb = (v, n) => C.nombre(v, n);
+const tuile = (n, v, note = '') => h`<div class="tuile"><span>${n}</span><b>${v}</b>${note ? h`<small>${note}</small>` : ''}</div>`;
+const PAR_PAGE = 40, lienPage = n => n > 1 ? '#/seance?page=' + n : '#/seance';
+let courtes = false, numero = 1;
+const mots = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z]+/).filter(x => x.length > 2);
+export function equipierDuJeu(nom) { const l = D.etat.carnet.equipiers.filter(e => mots(e.nom).some(m => mots(nom).includes(m))); return l.length === 1 ? l[0].id : null; }
+export const nomCourt = nom => { const p = nom.trim().split(/\s+/).map(x => x[0].toUpperCase() + x.slice(1).toLowerCase()); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : p[0]; };
+export function nomCourse(r, c) {
+  const heures = r.minutes / 60, n = D.circuit(c)?.nom; if (r.nature !== 'R' || !n || !Number.isInteger(heures) || heures < 2) return null;
+  return `${heures}H ${/^Le /.test(n) ? 'du ' + n.slice(3) : /^[AEIOUY]/i.test(n) ? 'd\'' + n : 'de ' + n}`;
+}
+export const titreSeance = (r, c, s) => s?.nom || nomCourse(r, c) || (c ? D.circuit(c).nom : r.lieu);
+export const sousTitre = (r, c) => r.nature === 'R' ? `Course${r.minutes && !nomCourse(r, c) ? ` de ${C.duree(r.minutes)}` : ''}` : `${J.NATURES[r.nature]}${r.nature === 'P' && r.roulage ? ` · ${C.duree(r.roulage)} de roulage` : ''}`;
+export async function seance(page, params) {
+  const pour = D.session(params.get('pour')), f = params.get('f');
+  if (!f) numero = Math.max(1, parseInt(params.get('page')) || 1);
+  page.innerHTML = h`<section class="contenu seance"><a class="retour" href="${pour ? '#/sessions/' + pour.id : f ? lienPage(numero) : '#/sessions'}">${pour ? pour.nom || D.circuit(pour.circuit).nom : f ? 'Les séances du jeu' : 'Sessions'}</a><div id="corps" aria-live="polite"><p class="vide">Lecture des séances du jeu…</p></div></section>`;
+  const z = $('#corps', page);
+  try { if (f) await choisirTours(z, f, pour); else await choisirSeance(z, pour); }
+  catch (e) { console.error(e); if (z.isConnected) z.innerHTML = h`<p class="vide">${e.message}</p>`; }
+  if (z.isConnected) z.dataset.pret = f ? 'tours' : 'liste';
+}
+async function choisirSeance(z, pour) {
+  const seances = await J.liste(), tout = seances.filter(x => x.nature !== 'Q'), l = pour ? tout.filter(x => J.auCircuit(x, pour.circuit) && (!pour.date || Math.abs(C.joursAvant(x.fin.slice(0, 10).replaceAll('_', '-'), pour.date)) <= 1)) : tout, prises = new Map(D.sessions().filter(s => s.jeu).map(s => [s.jeu, s]));
+  z.innerHTML = h`<header class="tete ligne-tete"><div><h1>Séances du jeu</h1><p>${pour ? 'Laquelle correspond à ta session ?' : VIERGE && !D.etat.carnet.reglages.sansAuto ? 'Tes séances s\'ajoutent toutes seules. Les plus courtes, d\'un ou deux tours, sont ici.' : 'Clique sur celle que tu veux garder. Rien ne s\'ajoute tout seul.'}</p></div><div class="boutons"><button id="fichier">Choisir un fichier…</button><input type="file" id="xml" accept=".xml" hidden></div></header><nav class="pages" aria-label="Pages"></nav><div id="seances"></div><nav class="pages" aria-label="Pages, en bas"></nav><p class="boutons" id="suite"></p>`;
+  const liste = $('#seances', z), R = new Map(); let complet = false;
+  const lues = () => l.map(x => R.get(x.fichier)).filter(x => x?.tours), gardees = () => lues().filter(x => courtes || pour || x.tours >= 3);
+  const pages = total => $$('.pages', z).forEach((n, bas) => { n.innerHTML = pour || (complet && total < 2) ? '' : h`${numero > 1 ? h`<a class="bouton" href="${lienPage(numero - 1)}">← Plus récent</a>` : h`<span></span>`}${bas ? h`<span class="numeros">${Array.from({ length: Math.max(total, numero) }, (_, i) => i + 1 === numero ? h`<b aria-current="page">${i + 1}</b>` : h`<a href="${lienPage(i + 1)}" aria-label="Page ${i + 1}">${i + 1}</a>`)}</span>` : h`<span></span>`}${numero < total || !complet ? h`<a class="bouton" href="${lienPage(numero + 1)}">Plus ancien →</a>` : h`<span></span>`}`; });
+  const dessiner = () => {
+    const petites = lues().filter(x => x.tours < 3), bonnes = gardees(), total = Math.max(1, Math.ceil(bonnes.length / PAR_PAGE)); if (complet) numero = Math.min(numero, total);
+    const montrees = pour ? bonnes : bonnes.slice((numero - 1) * PAR_PAGE, numero * PAR_PAGE); let jour = null; pages(total);
+    liste.innerHTML = montrees.length ? h`${montrees.map(x => { const c = J.circuitDe(x), nouveau = x.date !== jour; jour = x.date; return h`${nouveau ? h`<h2>${C.dateLongue(x.date)}</h2>` : ''}<a class="ligne partie ${x.nature === 'R' ? 'course' : 'training'}" href="#/seance?f=${x.fichier}${pour ? '&pour=' + pour.id : ''}">${c ? drapeau(D.circuit(c).pays) : ''}<span class="date">${heure(x.debut)}</span><span class="titre"><b>${titreSeance(x, c, prises.get(x.fichier))}</b><small>${sousTitre(x, c)}${x.qualif ? ` · qualif ${C.chrono(x.qualif)}` : ''}${x.nature === 'R' && x.equipage.length ? ` · avec ${x.equipage.map(nomCourt).join(', ')}` : ''}</small></span><span class="auto">${x.auto}</span><span>${x.tours} tour${s_(x.tours)}</span><b class="res ${x.nature === 'R' && !x.fini ? 'abandon' : ''}">${x.nature === 'R' ? x.fini ? C.position(x.place) : 'Abandon' : ''}</b><span class="chrono">${C.chrono(x.meilleur)}</span><small class="deja">${prises.has(x.fichier) ? 'Dans le carnet' : ''}</small></a>`; })}` : h`<p class="vide">${pour ? 'Le jeu n\'a pas gardé de séance à cette date sur ce circuit.' : 'Aucune séance ici.'}</p>`;
+    $('#suite', z).innerHTML = h`${petites.length && !pour ? h`<button id="courtes">${courtes ? 'Cacher' : 'Montrer'} les séances de moins de 3 tours (${petites.length})</button>` : ''}`;
+  };
+  const lire = async () => {
+    let i = 0; const suite = async () => { const p = l.slice(i, i += 24); await J.parPaquets(p, async x => { const r = await J.resume(x.fichier).catch(() => null); R.set(x.fichier, r && x.nature === 'R' ? { ...r, qualif: await J.qualifAvant(x.lieu, `${r.date} ${r.debut}`, seances) } : r); }); complet = i >= l.length; };
+    do await suite(); while (!complet && z.isConnected && (pour || gardees().length < numero * PAR_PAGE));
+    if (z.isConnected) dessiner();
+    (async () => { while (!complet && z.isConnected) await suite(); if (z.isConnected) dessiner(); })();
+  };
+  const apporter = async x => { try { const { fichier } = await D.api('POST', 'jeu/fichier/' + encodeURIComponent(x.name), await x.arrayBuffer()); J.oublier(); location.hash = `#/seance?f=${fichier}${pour ? '&pour=' + pour.id : ''}`; } catch (e) { annoncer(e.message, true); } };
+  z.onclick = async e => { if (e.target.id === 'courtes') { courtes = !courtes; if (numero > 1) location.hash = lienPage(1); else dessiner(); } if (e.target.id === 'fichier') $('#xml', z).click(); };
+  $('#xml', z).onchange = e => e.target.files[0] && apporter(e.target.files[0]);
+  z.ondragover = e => e.preventDefault(); z.ondrop = e => { e.preventDefault(); const x = e.dataTransfer.files[0]; if (x) apporter(x); };
+  await lire();
+}
+async function choisirTours(z, f, pour) {
+  if (/Q\d+\.xml$/i.test(f)) {
+    const x = await J.courseApres(f); if (!z.isConnected) return; if (x) { location.replace(`#/seance?f=${x}${pour ? '&pour=' + pour.id : ''}`); return; }
+    z.innerHTML = h`<header class="tete"><h1>Qualif</h1><p>Aucune course n'a suivi cette qualif. Le carnet garde une qualif avec sa course.</p></header>`; return;
+  }
+  const [r, conso] = await Promise.all([J.course(f), J.conso(f)]), qualif = r.nature === 'R' ? await J.qualifAvant(r.lieu, r.debut) : null; if (!z.isConnected) return;
+  const v = r.voitures.find(x => x.moi), miens = M.mesTours(v), circuit = J.circuitDe(r), course = r.nature === 'R', hors = new Set(pour?.jeu === f ? pour.mesures?.ecartes ?? [] : []), P = course ? { tours: [] } : X.pousses(miens), deja = D.sessions().find(s => s.jeu === f);
+  const autres = !course ? [] : [...new Set(v.relais.filter(q => !q.moi && q.nom !== 'A Driver').map(q => q.nom))].filter(n => v.tours.filter(t => M.pilote(v, t[M.N])?.nom === n && t[M.MS] > 0).length > 1), qui = new Map(autres.map(n => [n, equipierDuJeu(n) ?? '+']));
+  const c = circuit ? D.circuit(circuit) : null;
+  z.innerHTML = h`${c ? fondCircuit(c) : ''}<header class="tete"><h1>${titreSeance(r, circuit, deja)}</h1><p>${sousTitre(r, circuit)}${qualif || (course && v.grille) ? ` · qualif ${[v.grille && C.position(v.grille), qualif && C.chrono(qualif)].filter(Boolean).join(', ')}` : ''} · ${C.dateLongue(r.debut.slice(0, 10))} à ${heure(r.debut.slice(11))} · ${r.auto}</p></header>
+    ${deja && deja !== pour ? h`<p class="fait">Cette séance est déjà dans le carnet : <a class="lien" href="#/sessions/${deja.id}">voir la session</a>.</p>` : ''}
+    <div class="apport"><div>
+      ${P.tours.length ? h`<div class="question"><p><b>${P.tours.length} tour${s_(P.tours.length)} avec une pointe inhabituelle</b> : jusqu'à ${P.max} km/h, d'habitude ${P.habitude}. Aspiration, ou un copain qui pousse ?</p><button type="button" id="ecarter">Les écarter</button></div>` : ''}
+      <p class="aide">Décoche un tour qui ne vient pas vraiment de toi : il ne comptera ni dans ton chrono, ni dans tes moyennes.</p>
+      <table class="tours"><thead><tr><th>Compte</th><th>Tour</th><th>Temps</th><th>Pointe</th><th>Énergie</th><th></th></tr></thead><tbody>${miens.map(t => { const i = v.tours.indexOf(t), a = v.tours[i - 1], e = a?.[10] != null && t[10] != null && a[10] > t[10] ? (a[10] - t[10]) * 100 : (() => { const p = conso.passages.find(q => q.n === t[M.N]), q = conso.passages.find(x => x.n === t[M.N] + 1); return p && q && p.energie > q.energie ? p.energie - q.energie : null; })(); return h`<tr data-n="${t[M.N]}" class="${P.tours.includes(t[M.N]) ? 'pousse' : ''}"><td><input type="checkbox" aria-label="Compter le tour ${t[M.N]}" ${hors.has(t[M.N]) ? '' : brut('checked')}></td><td>${t[M.N]}</td><td class="chrono">${t[M.MS] ? C.chrono(t[M.MS]) : C.VIDE}</td><td>${t[8] ? `${Math.round(t[8])} km/h` : C.VIDE}</td><td>${e ? nb(e, 1) + ' %' : C.VIDE}</td><td><small>${t[M.STAND] ? 'Stand' : t[M.VALIDE] ? '' : 'Non validé'}</small></td></tr>`; })}</tbody></table></div>
+    <aside><div id="resume"></div>
+      ${autres.length ? h`<h2>Équipage</h2>${autres.map((n, i) => h`<label class="champ"><span>${nomCourt(n)}</span><select data-qui="${i}"><option value="+">Nouveau : ${nomCourt(n)}</option>${D.equipe([qui.get(n)]).map(e => h`<option value="${e.id}" ${qui.get(n) === e.id ? brut('selected') : ''}>${e.nom}</option>`)}<option value="">Ne pas l'ajouter</option></select></label>`)}` : ''}
+      <button class="principal large" id="garder">${pour ? 'Compléter la session' : 'Ajouter au carnet'}</button><p class="aide">${pour ? 'Seules les cases vides sont remplies. Ce que tu as écrit ne change pas.' : 'Tu vérifies tout avant d\'enregistrer.'}</p></aside></div>`;
+  let m;
+  const maj = () => {
+    m = X.mesurer(r, conso, [...hors]);
+    $('#resume', z).innerHTML = h`<div class="tuiles">${tuile('Meilleur tour', C.chrono(m.meilleur))}${tuile('Rythme', C.chrono(m.rythme), 'mon tour moyen')}${tuile('Tours propres', m.propres ? `${Math.round(m.propres.propres / m.propres.sur * 100)} %` : C.VIDE, m.propres ? `${m.propres.propres} sur ${m.propres.sur}` : '')}${tuile('Tour idéal', C.chrono(m.ideal), m.ideal ? 'les 3 meilleurs secteurs réunis' : '')}${tuile('Par tour', m.energie ? `${nb(m.energie, 2)} %` : C.VIDE, m.litres ? `${nb(m.litres, 2)} L` : 'énergie virtuelle')}${tuile('Gomme par tour', m.usure[0] ? `${nb(m.usure[0].parTour, 2)} %` : C.VIDE, m.usure[0] ? { Soft: 'Tendre', Medium: 'Medium', Hard: 'Dur', Wet: 'Pluie' }[m.usure[0].gomme] ?? m.usure[0].gomme : '')}</div>${m.meteo ? h`<p class="mention">Piste ${m.meteo.piste} °C, air ${m.meteo.air} °C${m.meteo.humide > 5 ? `, humide jusqu'à ${m.meteo.humide} %` : ', sec'}.</p>` : ''}`;
+    $$('tbody tr', z).forEach(l => { const n = +l.dataset.n; l.classList.toggle('hors', hors.has(n)); $('input', l).checked = !hors.has(n); l.classList.toggle('meilleur', !hors.has(n) && miens.find(t => t[M.N] === n)[M.MS] === m.meilleur && !!m.meilleur); });
+    const b = $('#ecarter', z); if (b) b.textContent = P.tours.every(n => hors.has(n)) ? 'Les reprendre' : 'Les écarter';
+  };
+  maj();
+  z.onchange = e => { if (e.target.dataset.qui != null) qui.set(autres[+e.target.dataset.qui], e.target.value); const l = e.target.closest('tr[data-n]'); if (l) { hors[e.target.checked ? 'delete' : 'add'](+l.dataset.n); maj(); } };
+  z.onclick = async e => {
+    if (e.target.id === 'ecarter') { const tous = P.tours.every(n => hors.has(n)); P.tours.forEach(n => tous ? hors.delete(n) : hors.add(n)); maj(); }
+    if (e.target.id !== 'garder') return;
+    e.target.disabled = true;
+    try {
+      const equipiers = autres.filter(n => qui.get(n)).map(n => { const p = m.pilotes.find(x => x.nom === n), l = v.tours.filter(t => M.pilote(v, t[M.N])?.nom === n), i = qui.get(n) === '+' ? D.ajouterEquipier(nomCourt(n)).id : qui.get(n); return { id: i, tours: l.length, chrono: p?.meilleur ?? null }; }).filter((p, i, l) => l.findIndex(x => x.id === p.id) === i);
+      const n = rediger(f, r, m, qualif, equipiers);
+      if (pour) { completer(D.session(pour.id), n); location.hash = '#/sessions/' + pour.id; annoncer('Session complétée.'); }
+      else ouvrir({ session: { id: D.id(), equipiers: [], images: [], notes: null, ...n }, copie: true }, () => { $('a.retour', z.closest('.seance')).click(); return true; });
+    } catch (x) { console.error(x); annoncer(x.message, true); } finally { e.target.disabled = false; }
+  };
+}
+export function rediger(f, r, m, qualif, equipiers) {
+  const v = r.voitures.find(x => x.moi), miens = M.mesTours(v), circuit = J.circuitDe(r), course = r.nature === 'R', resteV = r.voitures.flatMap(x => x.tours.filter(t => t[M.VALIDE] && t[M.MS] > 0).map(t => t[M.MS]));
+  const partie = !v.fini && !!coupee(r) && !['DNF', 'DQ'].includes(v.statut) && r.minutes >= 120;
+  const type = !course ? 'training' : equipiers.length || r.minutes >= 180 ? 'endurance' : 'course', voiture = J.voitureDe(r);
+  return { type, date: r.debut.slice(0, 10), circuit, trace: circuit ? J.traceDe(r, circuit) : null, voiture, tours: miens.length, meilleur: m.meilleur, jeu: f, mesures: { ...m, film: film(r) }, ...(course ? { nom: nomCourse(r, circuit), duree: r.minutes || null, pilotes: r.voitures.length, qualif: { place: v.grille || null, chrono: qualif, pilote: 'moi' }, abandon: !v.fini && !partie, arrivee: v.fini ? v.place : null, meilleurCourse: resteV.length ? Math.min(...resteV) : null, ...(type === 'endurance' ? { equipiers } : {}) } : {}) };
+}
+export function completer(s, n) {
+  s.jeu = n.jeu; s.mesures = n.mesures; const course = C.estCourse(s);
+  for (const k of ['date', 'trace', 'voiture', 'tours', 'meilleur', ...(course ? ['duree', 'pilotes', 'meilleurCourse'] : [])]) if (s[k] == null && n[k] != null && !(k === 'meilleur' && s.aConfirmer)) s[k] = n[k];
+  if (s.voiture) s.categorie = D.voiture(s.voiture)?.cat ?? null; if (course && !s.abandon && s.arrivee == null) s.arrivee = n.arrivee ?? null;
+  if (course) { s.qualif ??= {}; if (s.qualif.place == null) s.qualif.place = n.qualif?.place ?? null; for (const p of s.equipiers ?? []) { const x = n.equipiers?.find(e => e.id === p.id); if (x) { p.tours ??= x.tours; p.chrono ??= x.chrono; } } }
+  D.poserSession(s);
+}

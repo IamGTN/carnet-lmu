@@ -1,0 +1,164 @@
+import { DE_PILOTE } from './identite.js';
+import { h, brut, $, $$, confirmer, annoncer } from './ui.js';
+import * as D from './donnees.js';
+import * as C from './calculs.js';
+import { champFleches, apercu, annonce, CLES } from './rangs.js';
+const opt = (v, n, choisi) => h`<option value="${v}" ${v === (choisi ?? '') ? brut('selected') : ''}>${n}</option>`;
+const chronoTexte = ms => ms == null ? '' : C.chrono(ms);
+export const PAYS = { ar: 'Argentine', au: 'Australie', at: 'Autriche', az: 'Azerbaïdjan', bh: 'Bahreïn', be: 'Belgique', br: 'Brésil', ca: 'Canada', cn: 'Chine', kr: 'Corée du Sud', dk: 'Danemark', ae: 'Émirats arabes unis', es: 'Espagne', us: 'États-Unis', fi: 'Finlande', fr: 'France', hu: 'Hongrie', in: 'Inde', ie: 'Irlande', it: 'Italie', jp: 'Japon', my: 'Malaisie', mx: 'Mexique', mc: 'Monaco', no: 'Norvège', nz: 'Nouvelle-Zélande', nl: 'Pays-Bas', pl: 'Pologne', pt: 'Portugal', qa: 'Qatar', ro: 'Roumanie', gb: 'Royaume-Uni', sa: 'Arabie saoudite', sg: 'Singapour', se: 'Suède', ch: 'Suisse', cz: 'Tchéquie', th: 'Thaïlande', tr: 'Turquie', za: 'Afrique du Sud', de: 'Allemagne' };
+export function ouvrir({ session = null, copie = false, circuit, trace } = {}, fini) {
+  const d = $('#saisie'); if (d.open) return;
+  const derniere = [...D.sessions()].sort((a, b) => (b.creeLe ?? '').localeCompare(a.creeLe ?? ''))[0];
+  const neuve = !session || copie;
+  const s = session ?? { id: D.id(), type: null, date: C.aujourdhui(), circuit: circuit ?? derniere?.circuit ?? null, trace: circuit ? trace || null : derniere?.trace ?? null, voiture: derniere?.voiture ?? null, images: [] };
+  s.equipiers ??= []; s.images ??= [];
+  const garde = ((c, v) => n => n.circuit === c && n.voiture === v)(s.circuit, s.voiture);
+  const q = s.qualif ?? {};
+  let touche = false, enEnvoi = 0;
+  const champ = (nom, label, corps, cl = '') => h`<label class="champ ${cl}" data-champ="${nom}"><span>${label}</span>${corps}<em role="alert"></em></label>`;
+  const texte = (nom, label, v, ph = '', cl = '', plus = '') => champ(nom, label, h`<input name="${nom}" value="${v}" placeholder="${ph}" autocomplete="off" ${brut(plus)}>`, cl);
+  const num = (nom, label, v, cl = '') => texte(nom, label, v, '', cl, 'inputmode="numeric"');
+  const temps = (nom, label, ms, cl = '') => texte(nom, label, chronoTexte(ms), '1:45.773', 'temps ' + cl, 'inputmode="decimal"');
+  d.innerHTML = h`<form novalidate class="${s.type ?? 'sans-type'}">
+    <header><h2>${neuve ? 'Nouvelle session' : 'Modifier la session'}</h2><button type="button" class="fermer" data-f="fermer" aria-label="Fermer">×</button></header>
+    <div class="types" role="group" aria-label="Type de session">${Object.entries(C.TYPES).map(([k, n]) => h`<button type="button" class="${k}" data-type="${k}">${n}</button>`)}</div>
+    <p class="depuis-jeu"><a href="#/seance" data-f="jeu">Depuis une séance du jeu</a></p>
+    <div class="corps">
+      <fieldset>
+        ${champ('date', 'Date', h`<input type="date" name="date" value="${s.date}">`)}
+        ${champ('circuit', 'Circuit', h`<select name="circuit"></select>`)}
+        ${champ('trace', 'Tracé', h`<select name="trace"></select>`)}
+        ${champ('voiture', 'Voiture', h`<select name="voiture"></select>`, 'l2')}
+        ${champ('categorie', 'Catégorie', h`<output name="categorie">-</output>`)}
+        ${texte('nom', 'Nom, si tu veux', s.nom, 'Prépa 6H, 4H du Castellet…', 'l3')}
+        <div class="creation" hidden></div>
+      </fieldset>
+      <fieldset class="c">
+        ${texte('duree', 'Durée', s.duree ? C.duree(s.duree) : '', '45 min, 4h')}
+        ${texte('split', 'Split', s.split, '4/5')}${num('pilotes', 'Nombre de pilotes', s.pilotes)}
+        ${num('qualifPlace', 'Place en qualif', q.place)}${temps('qualifChrono', 'Chrono de qualif', q.chrono)}
+        ${champ('qualifPilote', 'Qualif faite par', h`<select name="qualifPilote"></select>`, 'e')}
+        ${num('arrivee', 'Place à l\'arrivée', s.arrivee)}<label class="champ case"><span>Abandon</span><input type="checkbox" name="abandon" ${s.abandon ? brut('checked') : ''}></label>
+      </fieldset>
+      <fieldset>
+        ${num('tours', `Tours ${DE_PILOTE}`, s.tours)}${temps('meilleur', 'Meilleur tour', s.meilleur)}${temps('meilleurCourse', 'Meilleur tour de la course', s.meilleurCourse, 'c')}
+        <div class="equipe e" data-champ="equipiers"><div id="equipe"></div><em role="alert"></em></div>
+        <p class="fleches-titre l3 c">Flèches DR et SR</p>${CLES.map(c => champFleches(c, s[c + 'Fleches']))}
+        ${texte('fait', 'Fait de course', s.fait, 'Contact subi, triangle cassé', 'l3 c')}
+      </fieldset>
+      <details ${s.setup || s.notes || s.images.length ? brut('open') : ''}><summary>Setup, notes et images</summary><fieldset>
+        ${champ('setup', 'Setup', h`<textarea name="setup" rows="2">${s.setup}</textarea>`, 'l3')}${champ('notes', 'Notes', h`<textarea name="notes" rows="2">${s.notes}</textarea>`, 'l3')}
+        <div class="images l3"><div id="vignettes"></div><button type="button" data-f="image">Ajouter des images</button><input type="file" id="fichiers" accept="image/*" multiple hidden><small>ou colle une capture avec Ctrl+V</small></div></fieldset></details>
+    </div>
+    <footer><small>Ctrl + Entrée pour enregistrer</small><button type="button" data-f="fermer">Annuler</button><button class="principal">Enregistrer</button></footer></form>`;
+  const f = $('form', d), el = n => f.elements[n];
+  const listeCircuits = () => { el('circuit').innerHTML = h`${s.circuit ? '' : opt('', 'Choisir…', '')}${D.circuits().map(c => opt(c.id, c.nom, s.circuit))}<option value="+">+ Ajouter un circuit…</option>`; listeTraces(); };
+  const listeTraces = () => { const t = s.circuit ? D.circuit(s.circuit).traces : []; if (t.length === 1) s.trace = t[0].id; el('trace').innerHTML = h`${opt('', 'À préciser', s.trace)}${t.map(x => opt(x.id, x.nom, s.trace))}${s.circuit ? h`<option value="+">+ Ajouter un tracé…</option>` : ''}`; };
+  const listeVoitures = () => {
+    el('voiture').innerHTML = h`${opt('', '-', s.voiture)}${D.CATEGORIES.map(k => { const l = D.voitures().filter(v => (v.cat ?? 'Autre') === k); return l.length ? h`<optgroup label="${k}">${l.map(v => opt(v.id, v.nom, s.voiture))}</optgroup>` : ''; })}<option value="+">+ Ajouter une voiture…</option>`;
+    el('categorie').textContent = D.voiture(s.voiture)?.cat ?? '-';
+  };
+  const lireEquipe = () => $$('.pilote', f).forEach((r, i) => Object.assign(s.equipiers[i], { tours: entier($('[data-t]', r).value), chrono: C.lireChrono($('[data-c]', r).value), brut: $('[data-c]', r).value }));
+  const equipe = () => {
+    const libres = D.equipe().filter(e => !s.equipiers.some(p => p.id === e.id)), qui = el('qualifPilote').value || q.pilote || 'moi';
+    $('#equipe').innerHTML = h`${s.equipiers.map((p, i) => h`<div class="pilote"><b>${D.nomPilote(p.id)}</b>
+      <label class="champ" data-champ="equipier${i}Tours"><span>Tours</span><input data-t inputmode="numeric" value="${Number.isNaN(p.tours) ? '' : p.tours}"><em role="alert"></em></label>
+      <label class="champ temps" data-champ="equipier${i}Chrono"><span>Meilleur tour</span><input data-c placeholder="1:45.773" value="${p.brut ?? chronoTexte(p.chrono)}"><em role="alert"></em></label>
+      <button type="button" data-f="moins" data-i="${i}" aria-label="Retirer ${D.nomPilote(p.id)}">×</button></div>`)}
+      <select id="plusEquipier" aria-label="Ajouter un coéquipier"><option value="">+ Coéquipier</option>${libres.map(e => h`<option value="${e.id}">${e.nom}</option>`)}<option value="+">Nouveau coéquipier…</option></select>`;
+    el('qualifPilote').innerHTML = h`${[{ id: 'moi' }, ...s.equipiers].map(p => opt(p.id, D.nomPilote(p.id), s.equipiers.some(x => x.id === qui) ? qui : 'moi'))}`;
+  };
+  const vignettes = () => $('#vignettes').innerHTML = h`${s.images.map((n, i) => h`<span><img src="/images/${n}" alt=""><button type="button" data-f="moins-image" data-i="${i}" aria-label="Retirer l'image">×</button></span>`)}`;
+  const choisirType = t => { s.type = t; f.className = t; $$('[data-type]', f).forEach(b => { b.classList.toggle('actif', b.dataset.type === t); b.setAttribute('aria-pressed', b.dataset.type === t); }); if (f.elements.date) flechesAJour(); };
+  const creer = (quoi) => {
+    const z = $('.creation', f), km = h`<input data-n="km" inputmode="decimal" placeholder="Longueur en km" aria-label="Longueur en km">`;
+    z.hidden = false;
+    z.innerHTML = h`<input data-n="nom" maxlength="60" placeholder="${{ circuit: 'Nom du circuit', trace: 'Nom du tracé', voiture: 'Nom de la voiture', equipier: 'Nom du coéquipier' }[quoi]}" aria-label="Nom">
+      ${quoi === 'circuit' ? h`<select data-n="pays" aria-label="Pays">${Object.entries(PAYS).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([k, n]) => opt(k, n, 'fr'))}</select>` : ''}${quoi === 'circuit' || quoi === 'trace' ? km : ''}
+      ${quoi === 'voiture' ? h`<select data-n="cat" aria-label="Catégorie">${D.CATEGORIES.map(k => opt(k, k, 'LMGT3'))}</select>` : ''}<button type="button" data-c="oui">Ajouter</button><button type="button" data-c="non">Annuler</button>`;
+    const v = n => $(`[data-n="${n}"]`, z)?.value.trim();
+    const clore = () => { z.hidden = true; z.innerHTML = ''; listeCircuits(); listeVoitures(); equipe(); };
+    const valide = () => {
+      if (!v('nom')) return $('[data-n="nom"]', z).focus();
+      let l = v('km') ? parseFloat(v('km').replace(',', '.')) : null;
+      if (l !== null && !(l > 0 && l < 100)) return annoncer('Longueur attendue en kilomètres, par exemple 5,770', true);
+      if (quoi === 'circuit') { s.circuit = D.ajouterCircuit(v('nom'), v('pays'), l).id; s.trace = 'principal'; }
+      if (quoi === 'trace') { const t = { id: D.id(), nom: v('nom'), km: l }; (D.etat.carnet.traces[s.circuit] ??= []).push(t); D.enregistrer(); s.trace = t.id; }
+      if (quoi === 'voiture') s.voiture = D.ajouterVoiture(v('nom'), v('cat')).id;
+      if (quoi === 'equipier') { lireEquipe(); s.equipiers.push({ id: D.ajouterEquipier(v('nom')).id, tours: null, chrono: null }); }
+      clore();
+    };
+    z.onclick = e => { if (e.target.dataset.c === 'oui') valide(); if (e.target.dataset.c === 'non') clore(); };
+    z.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); valide(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clore(); } };
+    $('[data-n="nom"]', z).focus(); z.scrollIntoView({ block: 'nearest' });
+  };
+  const entier = t => { t = t.trim(); return t === '' ? null : /^\d+$/.test(t) ? +t : NaN; };
+  const lire = () => {
+    const t = n => el(n).value.trim() || null, base = { id: s.id, creeLe: s.creeLe, type: s.type, nom: t('nom'), date: t('date'), circuit: s.circuit, trace: s.trace || null, voiture: s.voiture || null, categorie: D.voiture(s.voiture)?.cat ?? null, tours: entier(el('tours').value), meilleur: C.lireChrono(el('meilleur').value), setup: t('setup'), notes: t('notes'), images: s.images, ...(s.jeu ? { jeu: s.jeu } : {}), ...(s.setupJeu && garde(s) ? { setupJeu: s.setupJeu } : {}), ...(s.mesures ? { mesures: s.mesures } : {}) };
+    if (s.type === 'training' || !s.type) return base;
+    const endu = s.type === 'endurance'; if (endu) lireEquipe();
+    Object.assign(base, { duree: C.lireDuree(el('duree').value), split: C.lireSplit(el('split').value), pilotes: entier(el('pilotes').value),
+      qualif: { place: entier(el('qualifPlace').value), chrono: C.lireChrono(el('qualifChrono').value), pilote: endu ? el('qualifPilote').value : 'moi' },
+      abandon: el('abandon').checked, arrivee: el('abandon').checked ? null : entier(el('arrivee').value), meilleurCourse: C.lireChrono(el('meilleurCourse').value),
+      dr: s.dr ?? null, drSens: s.drSens ?? null, sr: s.sr ?? null, srSens: s.srSens ?? null, fait: t('fait') });
+    for (const c of CLES) { const v = f.querySelector(`[name=${c}Fleches]:checked`)?.value; base[c + 'Fleches'] = v == null ? null : +v; }
+    if (endu) { base.equipiers = s.equipiers.map(({ id, tours, chrono }) => ({ id, tours, chrono })); if (s.aConfirmer) base.aConfirmer = s.aConfirmer; }
+    return base;
+  };
+  const montrerErreurs = (e, seul) => {
+    $$('[data-champ]', f).forEach(c => { const n = c.dataset.champ; if (seul && n !== seul) return; const m = e[n]; c.classList.toggle('faux', !!m); const z = c.querySelector(':scope > em'); if (z) z.textContent = m ?? ''; });
+  };
+  const flechesAJour = () => { const l = lire(); for (const c of CLES) $(`[data-fleches=${c}] output`, f).textContent = C.estCourse(l) ? apercu(l, c) : ''; };
+  const images = async liste => {
+    enEnvoi++;
+    try { for (const x of liste) if (x.type.startsWith('image/')) { s.images.push(await D.envoyerImage(x)); touche = true; vignettes(); $('details', f).open = true; } }
+    catch (err) { annoncer(err.message, true); } finally { enEnvoi--; }
+  };
+  const fermer = async () => { if (touche && !await confirmer('Abandonner la saisie ?', 'Ce que tu as tapé ne sera pas gardé.', 'Abandonner')) return; d.close(); };
+  f.oninput = () => touche = true;
+  let coche = null;
+  f.onpointerdown = e => { const r = e.target.closest('.fleches label')?.querySelector('input'); coche = r?.checked ? r : null; };
+  f.onclick = e => {
+    if (e.target.dataset.f === 'jeu') { d.close(); return; }
+    if (e.target.matches('.fleches input')) { if (e.target === coche) { e.target.checked = false; touche = true; } coche = null; flechesAJour(); return; }
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.type) { choisirType(b.dataset.type); touche = true; (neuve ? el(b.dataset.type === 'training' ? 'tours' : 'nom') : b).focus(); }
+    if (b.dataset.f === 'fermer') fermer();
+    if (b.dataset.f === 'moins') { lireEquipe(); s.equipiers.splice(+b.dataset.i, 1); touche = true; equipe(); }
+    if (b.dataset.f === 'image') $('#fichiers').click();
+    if (b.dataset.f === 'moins-image') { s.images.splice(+b.dataset.i, 1); touche = true; vignettes(); }
+  };
+  f.onchange = e => {
+    const x = e.target;
+    if (x.name === 'circuit') { if (x.value === '+') return creer('circuit'); s.circuit = x.value || null; s.trace = D.sessions().filter(y => y.circuit === s.circuit && y.trace).at(-1)?.trace ?? null; listeCircuits(); }
+    if (x.name === 'trace') { if (x.value === '+') return creer('trace'); s.trace = x.value || null; }
+    if (x.name === 'voiture') { if (x.value === '+') return creer('voiture'); s.voiture = x.value || null; listeVoitures(); }
+    if (x.id === 'plusEquipier') { if (x.value === '+') return creer('equipier'); if (x.value) { lireEquipe(); s.equipiers.push({ id: x.value, tours: null, chrono: null }); equipe(); } }
+    if (x.name === 'date' || x.closest('.fleches')) flechesAJour();
+    if (x.name === 'abandon') el('arrivee').disabled = x.checked;
+    if (x.id === 'fichiers') { images(x.files); return; }
+    const nom = x.closest('[data-champ]')?.dataset.champ;
+    if (nom && s.type) {
+      const l = lire(); montrerErreurs(C.valider(l), nom);
+      if (x.closest('.temps')) { const v = C.lireChrono(x.value); if (Number.isFinite(v)) x.value = C.chrono(v); }
+    }
+  };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (!s.type) { annoncer('Choisis d\'abord : training, course ou endurance.', true); return; }
+    if (enEnvoi) { annoncer('Une image est encore en cours d\'ajout.', true); return; }
+    const l = lire(), err = C.valider(l); montrerErreurs(err);
+    if (Object.keys(err).length) { const premier = $('.faux input, .faux select', f); premier?.focus(); premier?.scrollIntoView({ block: 'center' }); return; }
+    const gagnee = C.estPodium(l) && !C.trophees(D.sessions()).some(x => x.id === l.id); D.poserSession(l); d.close(); const reste = fini() === true; if (!reste) location.hash = '#/sessions/' + l.id; const mot = [reste ? 'Ajoutée à ton carnet.' : '', gagnee ? `Une coupe de plus dans la salle des trophées : ${C.position(l.arrivee)} !` : '', annonce(l)].filter(Boolean).join('  ·  '); if (mot) annoncer(mot);
+  };
+  d.onkeydown = e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); f.requestSubmit(); } else if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])') && !e.target.closest('.creation')) e.preventDefault(); };
+  d.oncancel = e => { if (e.target !== d) return; e.preventDefault(); fermer(); };
+  d.onpaste = e => { const l = [...e.clipboardData.files]; if (l.length) { e.preventDefault(); images(l); } };
+  d.ondragover = e => e.preventDefault();
+  d.ondrop = e => { if (e.dataTransfer.files.length) { e.preventDefault(); images(e.dataTransfer.files); } };
+  listeCircuits(); listeVoitures(); equipe(); vignettes();
+  if (s.type) choisirType(s.type);
+  el('arrivee').disabled = !!s.abandon;
+  d.showModal();
+  if (!s.type) $('.types button', f).focus();
+}

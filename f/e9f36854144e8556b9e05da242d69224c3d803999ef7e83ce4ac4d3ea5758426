@@ -1,0 +1,26 @@
+import { fiche } from './lecons.js';
+const mediane = l => { const s = l.filter(v => v != null).sort((a, b) => a - b), m = s.length >> 1; return s.length ? s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 : null; };
+const nb = (v, n = 0) => v.toFixed(n).replace('.', ',');
+export const MINI = 8;
+export function lien(a, b) {
+  const rang = l => { const o = l.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]), r = []; for (let i = 0; i < o.length;) { let j = i; while (j < o.length && o[j][0] === o[i][0]) j++; for (let k = i; k < j; k++) r[o[k][1]] = (i + j - 1) / 2; i = j; } return r; };
+  const n = a.length, x = rang(a), y = rang(b), m = (n - 1) / 2; let c = 0, p = 0, q = 0; for (let i = 0; i < n; i++) { c += (x[i] - m) * (y[i] - m); p += (x[i] - m) ** 2; q += (y[i] - m) ** 2; } return p * q > 0 ? c / Math.sqrt(p * q) : 0;
+}
+const GESTES = [
+  { id: 'frein', lire: f => f.debut, seuil: 7, dire: v => `freine ${nb(Math.abs(v))} m plus ${v > 0 ? 'tard' : 'tôt'}` },
+  { id: 'vitesse', lire: f => f.vitesse, seuil: 2, dire: v => `passe ${nb(Math.abs(v))} km/h ${v > 0 ? 'plus' : 'moins'} vite au milieu` },
+  { id: 'fond', lire: f => f.fond, seuil: 10, dire: v => `est à fond ${nb(Math.abs(v))} m plus ${v > 0 ? 'tard' : 'tôt'}` },
+  { id: 'libre', lire: f => f.libre, seuil: .15, dire: v => `reste ${nb(Math.abs(v), 1)} s de ${v > 0 ? 'plus' : 'moins'} en roue libre` },
+  { id: 'relache', lire: f => f.pied?.relache, seuil: .2, dire: v => `relâche le frein plus ${v > 0 ? 'doucement' : 'vite'}` }
+];
+export function etudier(tours, q, bandes = null) {
+  let l = tours.filter(t => t.points && t.compte).map(t => ({ t, f: fiche(t, q, bandes) })).filter(x => x.f); if (l.length < MINI) return null;
+  const seul = l.filter(x => !x.f.gene && !x.f.aspire); if (seul.length >= MINI) l = seul;
+  l = l.map(x => ({ ...x, s: x.f.temps })).sort((a, b) => a.s - b.s); const n = l.length, k = Math.max(3, Math.floor(n / 3)), bons = l.slice(0, k), moins = l.slice(-k), S = l.map(x => x.s), habituel = mediane(S), bon = mediane(bons.map(x => x.s));
+  const gestes = GESTES.map(g => { const a = mediane(bons.map(x => g.lire(x.f))), b = mediane(moins.map(x => g.lire(x.f))); if (a == null || b == null) return null; const ok = l.filter(x => g.lire(x.f) != null), r = ok.length < MINI ? 0 : lien(ok.map(x => g.lire(x.f)), ok.map(x => x.s)), v = a - b; return { id: g.id, bon: a, moins: b, v, net: Math.abs(v) >= g.seuil && Math.abs(r) >= Math.max(.4, 2 / Math.sqrt(ok.length)) && Math.sign(r) === Math.sign(-v) && !(g.id === 'libre' && v > 0), force: Math.abs(r), texte: g.dire(v) }; }).filter(Boolean);
+  const nets = gestes.filter(g => g.net).sort((a, b) => b.force - a.force), F = l.map(x => x.f.debut).filter(v => v != null).sort((a, b) => a - b), part = p => F[Math.round(p * (F.length - 1))];
+  return { n, bons, moins, passages: [...l].sort((a, b) => a.t.n - b.t.n), habituel, bon, gagner: habituel - bon, ecart: mediane(moins.map(x => x.s)) - bon, gestes, nets, freinage: F.length >= MINI ? part(.9) - part(.1) : null };
+}
+export const phrase = e => e.nets.slice(0, 2).map(g => g.texte).join(' et ');
+export const priorites = (E, max = 2) => E.map((e, i) => ({ e, i })).filter(x => x.e && x.e.gagner >= .04 && x.e.nets.length).sort((a, b) => b.e.gagner - a.e.gagner).slice(0, max);
+export function etSi(ms, pertes, choisis, meilleurs) { const gain = pertes.reduce((s, v, i) => s + (choisis.has(i) && v > 0 ? v : 0), 0), neuf = Math.round(ms - gain * 1000), place = v => 1 + meilleurs.filter(m => m < v).length; return { gain, ms: neuf, avant: place(ms), apres: place(neuf) }; }

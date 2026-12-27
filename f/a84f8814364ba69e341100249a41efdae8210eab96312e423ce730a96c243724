@@ -1,0 +1,59 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { h, $, confirmer, annoncer, ligne } from './ui.js';
+export async function poserCasque(zone, k, options) {
+  const url = D.urlModele(k.modele);
+  zone.classList.add('charge');
+  let ok = false;
+  try { if (url) ok = await (await import('./scene3d.js')).montrer(zone, [url], options); } catch (e) { console.error(e); }
+  if (!zone.isConnected) return;
+  zone.classList.remove('charge');
+  if (!ok) zone.innerHTML = k.photos?.length ? h`<img class="casque" src="${D.urlPhoto(k.photos[0])}" alt="${k.nom}">` : h`<p class="sans-trace">Ajoute un modèle 3D ou une photo.</p>`;
+}
+export function casques(page, id) {
+  const tous = D.etat.carnet.casques, idees = D.etat.carnet.ideesCasque ??= [], k = tous.find(x => x.id === id) ?? C.casqueActuel(tous);
+  const refaire = () => casques(page, id);
+  const courses = k && C.coursesDuCasque(D.sessions(), k), b = courses && C.bilan(courses, D.longueur), sansDate = D.sessions().filter(s => C.estCourse(s) && !s.date).length;
+  const stat = (n, v, c = '') => h`<div class="tuile ${c}"><span>${n}</span><b>${v}</b></div>`;
+  page.innerHTML = h`<section class="contenu vitrine"><header class="tete ligne-tete"><h1>Casques</h1><button data-k="ajouter">Ajouter un casque</button></header>
+    ${tous.length > 1 ? h`<div class="onglets">${tous.map(x => h`<a href="#/casques/${x.id}" class="${x === k ? 'actif' : ''}">${x.nom}</a>`)}</div>` : ''}
+    ${k ? h`<div class="presentoir"><div><div class="socle" id="socle"></div><div class="boutons"><button data-k="modele">${k.modele ? 'Remplacer' : 'Ajouter'} le modèle 3D</button><input type="file" id="glb" accept=".glb" hidden>${k.modele ? '' : h`<button data-k="photo">${k.photos.length ? 'Changer' : 'Ajouter'} la photo</button><input type="file" id="photos" accept="image/*" hidden>`}</div>${k.aVerifier ? h`<p class="mention">À vérifier : ${k.aVerifier}</p>` : ''}</div>
+    <div class="fiche-casque">
+      <input class="nom-casque" name="nom" value="${k.nom}" maxlength="50" aria-label="Nom du casque">
+      <div class="dates"><label class="champ"><span>Porté depuis le</span><input type="date" name="debut" value="${k.debut}"></label><label class="champ"><span>Jusqu'au</span><input type="date" name="fin" value="${k.fin}"></label></div>
+      <div class="tuiles">${stat('Courses', b ? b.courses : C.VIDE)}${stat('Victoires', b ? b.victoires : C.VIDE, 'or')}${stat('Podiums', b ? b.podiums : C.VIDE)}${stat('Kilomètres', b ? C.nombre(b.km.total) : C.VIDE)}</div>
+      ${!k.debut ? h`<p class="aide">Indique depuis quand tu le portes : les courses de la période s'ajoutent toutes seules.</p>` : ''}${sansDate ? h`<p class="aide"><a class="suite" href="#/completer">${sansDate} course${sansDate > 1 ? 's' : ''} sans date</a> ne compte${sansDate > 1 ? 'nt' : ''} pour aucun casque.</p>` : ''}
+      ${tous.length > 1 ? h`<button class="danger" data-k="retirer">Retirer ce casque</button>` : ''}
+    </div></div>
+    ${courses?.length ? h`<h2>Courses avec ce casque</h2>${C.trier(courses).map(s => ligne(s))}` : ''}` : h`<p class="vide">Ajoute ton premier casque.</p>`}
+    <h2>Idées pour le prochain</h2><div class="idees">${idees.map(i => h`<div class="idee" data-id="${i.id}">${i.image ? h`<button class="photo" data-action="image" data-src="${D.urlPhoto(i.image)}" aria-label="Agrandir l'image"><img src="${D.urlPhoto(i.image)}" alt=""></button>` : ''}<textarea rows="3" name="idee" aria-label="Idée">${i.texte}</textarea><button data-k="moins-idee" aria-label="Retirer l'idée">×</button></div>`)}
+      <form class="idee nouvelle"><textarea name="texte" rows="3" placeholder="Une couleur, un motif, un sponsor…" aria-label="Nouvelle idée"></textarea><div class="boutons"><button>Ajouter l'idée</button><button type="button" data-k="image-idee">Ajouter une image</button></div><input type="file" id="imageIdee" accept="image/*" hidden></form></div></section>`;
+  if (k) poserCasque($('#socle'), k, { distance: 5.6 });
+  page.onclick = async e => {
+    const x = e.target.closest('[data-k]'); if (!x) return;
+    switch (x.dataset.k) {
+      case 'ajouter': { const n = { id: D.id(), nom: 'Nouveau casque', debut: null, fin: null, histoire: '', modele: null, photos: [] }; tous.push(n); D.enregistrer(); location.hash = '#/casques/' + n.id; break; }
+      case 'modele': $('#glb').click(); break;
+      case 'photo': $('#photos').click(); break;
+      case 'image-idee': $('#imageIdee').click(); break;
+      case 'moins-idee': if (await confirmer('Retirer cette idée ?', 'Elle disparaîtra de la vitrine.', 'Retirer')) { D.etat.carnet.ideesCasque = idees.filter(i => i.id !== x.closest('[data-id]').dataset.id); D.enregistrer(); refaire(); } break;
+      case 'retirer': if (await confirmer(`Retirer « ${k.nom} » ?`, 'Sa fiche disparaîtra. Les sessions ne changent pas.', 'Retirer')) { D.etat.carnet.casques = tous.filter(y => y !== k); D.enregistrer(); if (location.hash === '#/casques') refaire(); else location.hash = '#/casques'; } break;
+    }
+  };
+  page.onchange = async e => {
+    const x = e.target, f = [...(x.files ?? [])];
+    try {
+      if (x.id === 'glb' && f[0]) { k.modele = await D.envoyerModele(f[0]); delete k.aVerifier; D.enregistrer(); refaire(); }
+      else if (x.id === 'photos' && f.length) { k.photos.unshift(await D.envoyerImage(f[0])); D.enregistrer(); refaire(); }
+      else if (x.id === 'imageIdee' && f[0]) { idees.push({ id: D.id(), texte: $('.nouvelle textarea').value.trim(), image: await D.envoyerImage(f[0]) }); D.enregistrer(); refaire(); }
+      else if (x.name === 'nom') { if (x.value.trim()) { k.nom = x.value.trim(); D.enregistrer(); } else x.value = k.nom; }
+      else if (x.name === 'debut' || x.name === 'fin') {
+        const v = { debut: k.debut, fin: k.fin, [x.name]: x.value || null };
+        if (v.debut && v.fin && v.fin < v.debut) { annoncer('La fin doit venir après le début.', true); x.value = k[x.name] ?? ''; return; }
+        Object.assign(k, v); D.enregistrer(); refaire();
+      }
+      else if (x.name === 'idee') { idees.find(i => i.id === x.closest('[data-id]').dataset.id).texte = x.value; D.enregistrer(); }
+    } catch (err) { annoncer(err.message, true); }
+  };
+  $('.nouvelle').onsubmit = e => { e.preventDefault(); const t = $('.nouvelle textarea').value.trim(); if (!t) return; idees.push({ id: D.id(), texte: t, image: null }); D.enregistrer(); refaire(); };
+}

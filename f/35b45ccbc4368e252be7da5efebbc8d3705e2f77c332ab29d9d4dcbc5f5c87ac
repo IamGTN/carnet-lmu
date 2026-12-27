@@ -1,0 +1,85 @@
+import * as C from './calculs.js';
+import * as F from './freinages.js';
+import * as J from './jeu.js';
+import * as M from './mesures.js';
+import { film } from './film.js';
+import { relier } from './courbes.js';
+import { carte } from './variantes.js';
+import { h, $, $$ } from './ui.js';
+const nb = (v, n = 0) => C.nombre(v, n), km = d => `${(d / 1000).toFixed(1).replace('.', ',')} km`, COURBES = ['p-vitesse', 'p-gaz', 'p-frein'];
+let lieux = null;
+export async function lieuDe(s) { lieux ??= fetch('/data/virages.json').then(r => r.json()).catch(() => ({})); const d = await carte(s.circuit, s.trace).catch(() => null), t = d?.traces[s.trace]; return { noms: (await lieux)[`${s.circuit}/${typeof t === 'string' ? t : s.trace}`]?.v, trace: d?.trace.p }; }
+export async function pedales(z, s, fichier, ici) {
+  const r = await J.course(fichier), liste = await J.toursDe(r); if (!ici()) return;
+  const vide = () => { z.innerHTML = h`<p class="vide">Le jeu n'a pas gardé la télémétrie de cette session.</p>`; }; if (!liste.length) return vide();
+  let lus = 0; const recus = new Map(), dire = () => { const p = $('.vide', z); if (p) p.textContent = `Lecture des tours : ${lus} sur ${liste.length}…`; }; dire();
+  await J.parPaquets(liste, async t => { if (!ici()) return; const x = await J.trace(t).catch(() => null); lus++; if (x) recus.set(t.n, x); if (ici()) dire(); });
+  if (!ici()) return; if (!recus.size) return vide();
+  const evts = r.nature === 'R' ? film(r)?.evts ?? [] : [], accroches = new Set(evts.filter(e => e.k === 'contact' && e.moi).map(e => e.n)), ecartes = new Set(s.jeu === fichier ? s.mesures?.ecartes ?? [] : []);
+  let L = liste.filter(t => recus.has(t.n)).map(t => { const p = recus.get(t.n).points, g = M.sansCoupures(p); return { ...t, points: p.map((q, i) => { const x = [...q]; x[2] = g[i]; return x; }) }; });
+  const bons = F.tri(L, new Set([...accroches, ...ecartes])); L = L.map(t => ({ ...t, compte: bons.has(t.n) }));
+  const Z = F.analyser(L), l = L.filter(t => t.compte && t.valide), mieux = (l.length ? l : L).reduce((a, b) => b.ms < a.ms ? b : a), total = M.mesTours(r.voitures.find(v => v.moi)).length;
+  const lieu = await lieuDe(s), noms = F.nommer(Z, lieu.noms, lieu.noms?.length ? F.caler(mieux.points, lieu.trace) : null, mieux.points.length * 5); if (!ici()) return; Z.forEach((q, i) => { q.nom = noms[i]; });
+  const note = t => t.stand ? 'Stand' : accroches.has(t.n) ? 'Contact' : ecartes.has(t.n) ? 'Écarté' : t.valide ? '' : 'Non validé';
+  const R = M.plan(mieux.points).pts, nR = R.length, fin = nR - 1, compte = L.filter(t => t.compte), tries = [...(l.length ? l : compte)].sort((a, b) => a.ms - b.ms), pires = new Set([...Z].sort((a, b) => b.perte - a.perte).slice(0, 3).map(q => q.n));
+  let choisi = tries[tries.length >> 1] ?? L[0], zone = null;
+  z.innerHTML = h`${Z.length ? h`<div class="freinages"><button type="button" data-zone="0"><span>Tout le circuit</span><b>${Z.length}</b><small>freinages</small></button>${Z.map(q => h`<button type="button" data-zone="${q.n}"><span>Freinage ${q.n}</span>${Z.some(x => x.nom) ? h`<em>${q.nom ?? ''}</em>` : ''}<b class="${pires.has(q.n) ? 'perdu' : ''}">${nb(q.perte, 2)} s</b><small>perdues par tour</small></button>`)}</div>` : ''}
+    <div class="pied"><div class="dit-pied"><h2 id="p-titre"></h2><p id="p-dit" aria-live="polite"></p></div><div class="choix-tour"><button type="button" data-pas="-1" aria-label="Tour précédent">‹</button><select id="p-tour" aria-label="Tour">${L.map(t => { const n = note(t); return h`<option value="${t.n}">Tour ${t.n} · ${C.chrono(t.ms)}${t === mieux ? ' · le meilleur' : n ? ` · ${n.toLowerCase()}` : ''}</option>`; })}</select><button type="button" data-pas="1" aria-label="Tour suivant">›</button></div></div>
+    <div class="piste-et-courbes"><figure class="sur-piste"><svg role="img" aria-label="Le circuit, avec les freinages et les accélérations"></svg><figcaption><span><i class="pf">Frein</i><i class="pg">Accélérateur</i><i class="pr">Ni l'un ni l'autre</i></span><small id="p-ronds"></small></figcaption></figure><div>${COURBES.map(k => h`<figure id="${k}"></figure>`)}</div></div>
+    <details class="detail" id="p-detail"><summary>Tous les tours à ce freinage</summary><div class="defile-x" id="p-table"></div></details>
+    ${L.length < total ? h`<p class="mention">${L.length} tour${L.length > 1 ? 's enregistrés' : ' enregistré'} sur ${total}.</p>` : ''}`;
+  const svg = $('.sur-piste svg', z), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16; let place = null;
+  const q0 = () => zone && zone.passages.find(p => p && p.compte && p.temps === zone.mieux), reference = () => zone ? L.find(t => t.n === q0().n) : mieux, celui = () => zone?.passages.find(p => p?.n === choisi.n) ?? null;
+  const cadre = () => { if (!zone) return [0, fin]; const f = zone.passages.filter(p => p?.compte && p.fond != null).map(p => p.fond / 5).sort((a, b) => a - b); return [Math.max(0, zone.a - 16), Math.min(fin, Math.max(zone.b + 24, (f[f.length >> 1] ?? zone.b) + 14))]; };
+  const piste = () => {
+    const w = svg.clientWidth, H = svg.clientHeight; if (w < 60) return; const [i0, i1] = cadre(), v = R.slice(i0, i1 + 1), X = v.map(p => p[0]), Y = v.map(p => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), marge = (zone ? 74 : 44) * rem;
+    const e = Math.min((w - 2 * marge) / Math.max(x1 - x0, 1), (H - 2 * marge) / Math.max(y1 - y0, 1)), P = R.map(p => [(p[0] - (x0 + x1) / 2) * e + w / 2, (p[1] - (y0 + y1) / 2) * e + H / 2]), gros = (zone ? 20 : 9) * rem, d = (a, b) => 'M' + P.slice(a, b + 1).map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L');
+    const normale = i => { const a = P[Math.max(0, i - 3)], b = P[Math.min(fin, i + 3)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+    const cote = (i, r) => { const [nx, ny] = normale(i), libre = s => { const x = P[i][0] + nx * r * s, y = P[i][1] + ny * r * s; return x < 14 || y < 14 || x > w - 14 || y > H - 14 ? -1 : Math.min(...P.map(p => Math.hypot(p[0] - x, p[1] - y))); }, s = libre(1) >= libre(-1) ? 1 : -1; return [nx * s, ny * s]; };
+    const poses = [], place1 = i => { const [nx, ny] = normale(i), [sx, sy] = cote(i, 27 * rem), s = nx * sx + ny * sy, l = [27, 54, 81].flatMap(r => [s, -s].map(k => [P[i][0] + nx * r * rem * k, P[i][1] + ny * r * rem * k])), libre = q => poses.every(p => Math.hypot(p[0] - q[0], p[1] - q[1]) > 32 * rem) && q[0] > 14 && q[1] > 14 && q[0] < w - 14 && q[1] < H - 14 && P.every(p => Math.hypot(p[0] - q[0], p[1] - q[1]) > 19 * rem), q = l.find(libre) ?? l[0]; poses.push(q); return q; };
+    const etat = p => p[3] >= F.FREINE ? 'pf' : p[2] >= 20 ? 'pg' : 'pr', bouts = []; const T = choisi.points; for (let i = 0; i < Math.min(fin, T.length); i++) { const k = etat(T[i]), q = bouts.at(-1); if (q?.k === k) q.b = i + 1; else bouts.push({ k, a: i, b: i + 1 }); }
+    const n0 = normale(0), demi = gros * .95, fl = Math.min(fin - 1, Math.round((zone ? 6 : 26))), nf = normale(fl), dir = [nf[1], -nf[0]];
+    let ronds = '';
+    if (zone) { const piles = new Map(), m = q0(), l = [...zone.passages].filter(p => p?.compte && p.frein != null).sort((a, b) => (b === m) - (a === m)), t = 6 * rem, sens = cote(zone.a, gros * 2.4);
+      ronds = l.map(p => { const i = p.frein / 5, k = piles.get(i) ?? 0; piles.set(i, k + 1); const r = gros * .5 + 12 * rem + k * t * 2.25; return h`<circle class="${p === m ? 'or' : ''} ${p.n === choisi.n ? 'choisi' : ''}" data-tour="${p.n}" cx="${P[i][0] + sens[0] * r}" cy="${P[i][1] + sens[1] * r}" r="${t}"><title>Tour ${p.n}</title></circle>`; }); }
+    let petit = '';
+    if (zone) { const c = 132 * rem, g = 12 * rem, TX = R.map(p => p[0]), TY = R.map(p => p[1]), l = Math.max(...TX), h2 = Math.max(...TY), k = (c - 2 * g) / Math.max(l, h2), visibles = P.filter(p => p[0] > -20 && p[0] < w + 20 && p[1] > -20 && p[1] < H + 20);
+      const [X0, Y0] = [[0, 0], [w - c, 0], [0, H - c], [w - c, H - c]].map(([x, y]) => [x, y, Math.min(...visibles.map(p => Math.hypot(Math.max(x - p[0], 0, p[0] - x - c), Math.max(y - p[1], 0, p[1] - y - c))))]).sort((a, b) => b[2] - a[2])[0];
+      const Q = R.map(p => [X0 + (c - l * k) / 2 + p[0] * k, Y0 + (c - h2 * k) / 2 + p[1] * k]), t = (a, b) => 'M' + Q.slice(a, b + 1).map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L');
+      petit = h`<g class="petit"><rect x="${X0}" y="${Y0}" width="${c}" height="${c}" rx="10"/><path d="${t(0, fin)}Z"/><path class="la" d="${t(i0, i1)}"/></g>`; }
+    svg.setAttribute('viewBox', `0 0 ${w} ${H}`);
+    svg.innerHTML = h`<path class="dessous" stroke-width="${gros + 8 * rem}" d="${d(0, fin)}Z"/>${bouts.map(b => h`<path class="${b.k}" stroke-width="${gros}" d="${d(b.a, b.b)}"/>`)}
+      <line class="ligne-depart" x1="${P[0][0] - n0[0] * demi}" y1="${P[0][1] - n0[1] * demi}" x2="${P[0][0] + n0[0] * demi}" y2="${P[0][1] + n0[1] * demi}"/>
+      ${zone ? ronds : h`<path class="fleche" d="M${P[fl][0] + dir[0] * 9 * rem} ${P[fl][1] + dir[1] * 9 * rem}L${P[fl][0] + nf[0] * 6 * rem} ${P[fl][1] + nf[1] * 6 * rem}L${P[fl][0] - nf[0] * 6 * rem} ${P[fl][1] - nf[1] * 6 * rem}Z"/>`}
+      ${petit}
+      ${zone ? '' : Z.map(q => { const [x, y] = place1(Math.round((q.a + q.b) / 2)); return h`<g class="n-frein ${pires.has(q.n) ? 'pire' : ''}" data-zone="${q.n}"><circle cx="${x}" cy="${y}" r="${14 * rem}"/><text x="${x}" y="${y + 5 * rem}" text-anchor="middle">${q.n}</text></g>`; })}<circle class="ici" r="${(zone ? 11 : 8) * rem}" visibility="hidden"/>`.toString();
+    place = m => { const c = $('.ici', svg), p = m == null ? null : P[Math.min(fin, Math.round(m / 5))]; c.setAttribute('visibility', p ? 'visible' : 'hidden'); if (p) { c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); } };
+  };
+  const courbes = () => {
+    const [i0, i1] = cadre(), ref = reference(), bout = (t, c) => t.points.slice(i0, i1 + 1).map((p, i) => [(i0 + i) * 5, p[c]]), deux = (c, classe) => [...(choisi === ref ? [] : [{ nom: `Tour ${ref.n}, le meilleur${zone ? ' ici' : ''}`, classe: 'pr', points: bout(ref, c) }]), { nom: `Tour ${choisi.n}`, classe, points: bout(choisi, c) }];
+    const commun = { depuis: zone ? i0 * 5 : null, fx: zone ? d => `${Math.round(d - i0 * 5)} m` : km, lireX: d => { const q = Z.find(q => d >= q.a * 5 && d <= q.b * 5); return q ? `Freinage ${q.n}` : zone ? '' : km(d); }, reperes: zone ? null : Z.map(q => ({ x0: q.a * 5, x1: q.b * 5, nom: q.n })) };
+    relier([{ ...commun, titre: 'Vitesse', hauteur: 210, series: deux(1, 'pv'), fy: v => `${Math.round(v)} km/h` }, { ...commun, titre: 'Frein', hauteur: 125, y: [-6, 106], series: deux(3, 'pf'), fy: v => `${Math.round(v)} %` }, { ...commun, titre: 'Accélérateur', hauteur: 125, y: [-6, 106], series: deux(2, 'pg'), fy: v => `${Math.round(v)} %` }], COURBES.map(k => $('#' + k, z)), d => place?.(d));
+  };
+  const secondes = v => `${nb(v, 2)} s`, phrase = l => l.length ? majuscule(l.join(', ')) + '.' : '';
+  const dire2 = () => {
+    const p = celui(), m = q0(); $('#p-titre', z).textContent = zone ? `Freinage ${zone.n}${zone.nom ? ` · ${zone.nom}` : ''}` : 'Tout le circuit'; $('#p-tour', z).value = choisi.n; const i = L.indexOf(choisi); $('[data-pas="-1"]', z).disabled = !i; $('[data-pas="1"]', z).disabled = i === L.length - 1;
+    const e = (choisi.ms - mieux.ms) / 1000; let t;
+    if (!zone) t = h`<b>Tour ${choisi.n}</b> : ${choisi === mieux ? 'le meilleur tour.' : `${secondes(e)} de plus que le meilleur.`}`;
+    else if (!p) t = h`<b>Tour ${choisi.n}</b> : pas de mesure ici.`;
+    else { const plus = p.temps - m.temps; t = h`<b>Tour ${p.n}</b> : ${p === m ? 'le meilleur passage.' : `${secondes(Math.abs(plus))} ${plus >= 0 ? 'perdues' : 'gagnées'} sur le tour ${m.n}. ${phrase(F.comparer(p, m))}`}`; }
+    $('#p-dit', z).innerHTML = t; $('#p-ronds', z).textContent = zone ? 'Un rond par tour, là où commence le freinage. En doré, le meilleur passage.' : '';
+    $$('.freinages [data-zone]', z).forEach(b => { const a = +b.dataset.zone === (zone?.n ?? 0); b.classList.toggle('actif', a); b.setAttribute('aria-pressed', a); });
+  };
+  const rel = (v, m, avant, apres) => v == null || m == null ? C.VIDE : v === m ? 'Pareil' : `${nb(Math.abs(v - m))} m ${v < m ? avant : apres}`;
+  const table = () => {
+    $('#p-detail', z).hidden = !zone; if (!zone) return; const m = q0();
+    $('#p-table', z).innerHTML = h`<table class="duel"><thead><tr><th>Tour</th><th>Temps perdu</th><th>Freinage</th><th>Vitesse mini</th><th>À fond</th><th></th></tr></thead><tbody>${zone.passages.map((p, i) => p ? h`<tr data-tour="${p.n}" class="${p.compte ? '' : 'hors'} ${L[i] === choisi ? 'choisi' : ''}"><td>${p.n}</td><td class="${p === m ? 'plus' : ''}">${!p.compte ? C.VIDE : p === m ? 'Le meilleur' : secondes(p.temps - m.temps)}</td><td>${p === m ? C.VIDE : rel(p.frein, m.frein, 'plus tôt', 'plus tard')}</td><td>${Math.round(p.vitesse)} km/h</td><td>${p === m ? C.VIDE : rel(p.fond, m.fond, 'plus tôt', 'plus tard')}</td><td>${note(L[i])}</td></tr>` : '')}</tbody></table>`;
+  };
+  const tout = () => { dire2(); piste(); courbes(); table(); }, prendre = t => { if (t) { choisi = t; tout(); } };
+  const aller = n => { zone = Z.find(q => q.n === n) ?? null; if (zone) { const l = zone.passages.filter(p => p?.compte).sort((a, b) => a.temps - b.temps); choisi = L.find(t => t.n === l[Math.floor((l.length - 1) * .85)].n); } tout(); };
+  z.onchange = e => { if (e.target.id === 'p-tour') prendre(L.find(t => t.n === +e.target.value)); };
+  z.onclick = e => { const b = e.target.closest('[data-zone]'), t = e.target.closest('[data-tour]'), p = e.target.closest('[data-pas]'); if (b) aller(+b.dataset.zone); else if (t) prendre(L.find(x => x.n === +t.dataset.tour)); else if (p) prendre(L[L.indexOf(choisi) + +p.dataset.pas]); };
+  let vu = ""; const taille = () => `${svg.clientWidth}x${svg.clientHeight}`; new ResizeObserver(() => { if (svg.clientWidth && taille() !== vu) { vu = taille(); piste(); } }).observe(svg);
+  tout();
+}
+const majuscule = t => t[0].toUpperCase() + t.slice(1);

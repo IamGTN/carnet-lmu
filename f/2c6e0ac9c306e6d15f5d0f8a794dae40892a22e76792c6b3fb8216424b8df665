@@ -1,0 +1,118 @@
+import * as D from './donnees.js';
+import { modifierRangs } from './rangs.js';
+import * as V from './vues.js';
+import { INSCRIT, VIERGE } from './identite.js';
+import { appliquer, bienvenue } from './affichage.js';
+import { casques } from './casques.js';
+import { garage } from './garage.js';
+import { setups } from './setups.js';
+import { chiffres } from './chiffres.js';
+import { nouveautes } from './nouveautes.js';
+import { calendrier } from './calendrier.js';
+import { bilan } from './bilans.js';
+import { equipiers } from './equipiers.js';
+import { trophees } from './trophees.js';
+import { atelier } from './atelier.js';
+import { analyse } from './analyse.js';
+import { souvenir } from './souvenir.js';
+import { seance } from './seance.js';
+import { strategies, strategie } from './strategie.js';
+import { stand } from './stand.js';
+import { ouvrir } from './saisie.js';
+import { h, $, $$, confirmer, annoncer, preparerImages } from './ui.js';
+import { annoncerTransition } from './calme.js';
+import { teinter, circuitDePage } from './couleurs.js';
+import { preparerOuverture, jouerOuverture } from './ouverture.js';
+const page = $('#page');
+export function afficher() {
+  const [chemin, requete] = location.hash.replace(/^#/, '').split('?'), [, vue = '', id] = chemin.split('/'), params = new URLSearchParams(requete);
+  page.onchange = page.onclick = page.onsubmit = null; $('#infobulle').hidden = true;
+  const cible = decodeURIComponent(id ?? ''), couleur = circuitDePage(vue, cible); if (couleur !== undefined) teinter(couleur);
+  if (vue === '') V.accueil(page);
+  else if (vue === 'circuits') id ? V.circuit(page, cible, params) : V.circuits(page);
+  else if (vue === 'sessions') id ? V.session(page, cible) : V.sessions(page);
+  else if (vue === 'affiche') D.session(cible) ? atelier(page, cible) : V.introuvable(page, 'Cette session n\'existe plus.');
+  else if (vue === 'analyse') D.session(cible) ? analyse(page, cible, params) : V.introuvable(page, 'Cette session n\'existe plus.');
+  else if (vue === 'souvenir') souvenir(page, cible);
+  else if (vue === 'casques') casques(page, cible);
+  else if (vue === 'garage') garage(page, cible);
+  else if (vue === 'setups') setups(page, cible, params);
+  else if (vue === 'donnees') chiffres(page, cible, params);
+  else if (vue === 'nouveautes') nouveautes(page, cible, params);
+  else if (vue === 'trophees') trophees(page, cible);
+  else if (vue === 'calendrier') calendrier(page, params);
+  else if (vue === 'equipiers') equipiers(page, cible, params);
+  else if (vue === 'bilan') bilan(page, cible);
+  else if (vue === 'seance') seance(page, params);
+  else if (vue === 'strategie') !id ? strategies(page) : D.strategie(cible) ? strategie(page, cible, params) : V.introuvable(page, 'Cette stratégie n\'existe plus.');
+  else if (vue === 'stand') D.strategie(cible) ? stand(page, cible) : V.introuvable(page, 'Cette stratégie n\'existe plus.');
+  else if (vue === 'completer') V.completer(page);
+  else if (vue === 'reglages') V.reglages(page);
+  else V.introuvable(page, 'Cette page n\'existe pas.');
+  $$('[data-nav]').forEach(a => { const actif = a.dataset.nav === ({ affiche: 'sessions', analyse: 'sessions', seance: 'sessions', stand: 'strategie', souvenir: 'bilan' }[vue] ?? (vue || 'accueil')); a.classList.toggle('actif', actif); actif ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  page.dataset.vue = vue || 'accueil'; document.body.classList.toggle('plein', vue === 'stand');
+}
+const nomPage = hash => hash.startsWith('#/seance') ? hash : hash.split('?')[0], places = new Map(), listes = new Map();
+let precedent = null, retour = false, historique = false;
+history.scrollRestoration = 'manual';
+globalThis.navigation?.addEventListener('navigate', e => { historique = e.navigationType === 'traverse'; });
+document.addEventListener('click', e => { retour = !!e.target.closest?.('a.retour'); if (e.target.closest?.('[data-nav]')) queueMicrotask(() => listes.clear()); }, true);
+function replacer(y) {
+  scrollTo(0, y); if (Math.abs(scrollY - y) < 2) return;
+  const ici = location.hash, debut = performance.now(); page.style.minHeight = `${y + innerHeight}px`; scrollTo(0, y);
+  const suivre = () => {
+    if (location.hash !== ici) return; const z = page.firstElementChild;
+    if (!page.querySelector('[data-pret]') && z && z.getBoundingClientRect().bottom + scrollY < y + innerHeight && performance.now() - debut < 6000) return setTimeout(suivre, 40);
+    const bouge = Math.abs(scrollY - y) > 2; page.style.minHeight = ''; if (!bouge) scrollTo(0, y);
+  };
+  suivre();
+}
+addEventListener('hashchange', e => {
+  const c = nomPage(location.hash), change = c !== precedent, avant = new URL(e.oldURL).hash; precedent = c;
+  if (change) { places.set(avant, scrollY); if (!retour) listes.set(avant, scrollY); }
+  const y = (historique ? places : retour ? listes : null)?.get(location.hash) ?? 0; retour = historique = false; page.style.minHeight = '';
+  if (!change || document.hidden || !document.startViewTransition || c.startsWith('#/seance')) { afficher(); if (change) replacer(y); return; }
+  const v = document.startViewTransition(() => { afficher(); replacer(y); }); annoncerTransition(v.finished); v.ready.catch(() => {}); v.updateCallbackDone.catch(e => console.error(e));
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-action]'); if (!b) return;
+  const s = b.dataset.id ? D.session(b.dataset.id) : null;
+  switch (b.dataset.action) {
+    case 'rangs': modifierRangs(afficher); break;
+    case 'nouvelle': ouvrir({ circuit: b.dataset.circuit, trace: b.dataset.trace }, afficher); break;
+    case 'modifier': ouvrir({ session: structuredClone(s) }, afficher); break;
+    case 'dupliquer': ouvrir({ session: D.dupliquer(s), copie: true }, afficher); break;
+    case 'supprimer':
+      if (await confirmer('Supprimer cette session ?', 'Elle disparaîtra de tes records et de tes statistiques.', 'Supprimer')) { D.supprimerSession(s.id); location.hash = '#/sessions'; annoncer('Session supprimée.'); }
+      break;
+    case 'attribuer': {
+      const ms = s.aConfirmer.chrono;
+      if (b.dataset.pilote === 'moi') s.meilleur = ms; else s.equipiers.find(p => p.id === b.dataset.pilote).chrono = ms;
+      delete s.aConfirmer; D.poserSession(s); afficher(); break;
+    }
+    case 'image': { e.preventDefault(); const d = document.createElement('dialog'); d.className = 'visionneuse'; d.innerHTML = h`<img src="${b.dataset.src}" alt="Image de la session">`; d.onclick = () => d.close(); d.onclose = () => d.remove(); document.body.append(d); d.showModal(); break; }
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.closest('input,textarea,select,dialog')) { e.preventDefault(); ouvrir({}, afficher); }
+});
+D.surEtat(e => {
+  const z = $('#etat');
+  z.className = e.type;
+  if (e.type === 'ok') z.textContent = 'Enregistré à ' + e.heure;
+  if (e.type === 'echec') { z.textContent = 'Non enregistré'; annoncer('Enregistrement impossible : ' + e.message + ' Nouvel essai dans 5 secondes.', true); setTimeout(D.enregistrer, 5000); }
+});
+window.carnetOccupe = D.occupe;
+try {
+  await D.charger(); if (VIERGE) { appliquer(); if (!INSCRIT) { bienvenue(); throw null; } if (!D.secondaire) { const c = await import('./charger.js'), redire = n => { annoncer(`${n} séance${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''} depuis le jeu.`); if (!document.querySelector('dialog[open]') && !page.contains(document.activeElement)) afficher(); }; if (D.etat.carnet.reglages.charge == null && !D.etat.carnet.reglages.sansAuto) { const p = await c.premier(); if (!p.fini) p.tout.then(n => n && redire(n)); document.body.classList.add('ouvre'); } c.surveiller(redire); } } const ouvre = preparerOuverture();
+  afficher(); if (ouvre) await jouerOuverture().catch(e => { document.body.classList.remove('ouvre'); console.error(e); });
+  if (D.etat.avertissement) annoncer(D.etat.avertissement, true);
+  setTimeout(async () => { await Promise.all([import('./circuit3d.js'), import('./scene3d.js')]).catch(() => {}); preparerImages(D.etat.circuits.map(c => `/maquettes/cartes/${c.id}.webp`)); }, 1500);
+} catch (e) {
+  if (e) {
+  document.body.classList.remove('ouvre');
+  page.innerHTML = h`<section class="contenu"><header class="tete"><h1>Carnet indisponible</h1><p>${e.message}</p></header></section>`;
+  $('[data-action="nouvelle"]').disabled = true;
+  console.error(e);
+  }
+}

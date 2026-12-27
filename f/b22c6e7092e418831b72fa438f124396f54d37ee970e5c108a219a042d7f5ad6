@@ -1,0 +1,86 @@
+import { ambiance } from './ambiances.js';
+import * as D from './donnees.js';
+import * as C from './calculs.js';
+class Brut { constructor(s) { this.s = s; } toString() { return this.s; } }
+export const brut = s => new Brut(s);
+const ech = v => v == null || v === false ? '' : v instanceof Brut ? v.s : Array.isArray(v) ? v.map(ech).join('')
+  : String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const h = (t, ...v) => brut(t.reduce((s, x, i) => s + x + (i < v.length ? ech(v[i]) : ''), ''));
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const drapeau = pays => pays ? h`<i class="drapeau" style="background-image:url(/drapeaux/${pays}.svg)"></i>` : '';
+export const maquette = (c, reduite = false) => D.etat.circuits.some(x => x.id === c) ? h`<i class="modele" data-modele="${c}"><img src="/maquettes/${reduite ? 'cartes/' : ''}${c}.webp" alt=""></i>` : '';
+export const fondCircuit = c => { const a = D.teintes(c.id); return h`<div class="fond avec-maquette" style="--brume:${a.brume}">${maquette(c.id)}${drapeau(c.pays)}</div>`; };
+export const fondNu = c => h`<div class="fond avec-maquette nu" style="--brume:${D.teintes(c.id).brume}">${drapeau(c.pays)}</div>`;
+const images = new Map();
+export function garderImages(racine) { for (const i of $$('.modele>img', racine)) { const a = i.getAttribute('src'), b = images.get(a); if (b && b !== i && !b.isConnected) i.replaceWith(b); else if (!b) images.set(a, i); } }
+export async function preparerImages(L) { for (const a of L) { if (images.has(a)) continue; const i = new Image(); i.alt = ''; i.src = a; try { await i.decode(); } catch { continue; } if (!images.has(a)) images.set(a, i); await new Promise(r => setTimeout(r, 40)); } }
+export const etiquette = type => h`<span class="type ${type}">${C.TYPES[type]}</span>`;
+export function chemin(f) {
+  const p = f.pts; let d = `M${p[0]} ${p[1]}`;
+  for (let i = 2; i < p.length; i += 2) d += `L${p[i]} ${p[i + 1]}`;
+  return d + 'Z';
+}
+function cadre(f, marge = 1.12) {
+  let x = 0, y = 0;
+  for (let i = 0; i < f.pts.length; i += 2) { x = Math.max(x, Math.abs(f.pts[i])); y = Math.max(y, Math.abs(f.pts[i + 1])); }
+  return { l: x * 2 * marge, h: y * 2 * marge };
+}
+export function traceSvg(c, t, classe = '') {
+  const f = D.forme(c, t);
+  if (!f) return h`<div class="sans-trace ${classe}">Tracé à venir</div>`;
+  const { l, h: ht } = cadre(f);
+  return h`<svg class="trace ${classe}" viewBox="${-l / 2} ${-ht / 2} ${l} ${ht}" aria-hidden="true"><path d="${chemin(f)}"/></svg>`;
+}
+export function traceRelief(c, t) {
+  const f = D.forme(c, t);
+  if (!f) return h`<div class="relief"><div class="sans-trace">Tracé à venir<small>Aucune source fiable trouvée pour l'instant.</small></div></div>`;
+  const { l, h: ht } = cadre(f, 1.16), cote = Math.max(l, ht), vb = `${-l / 2} ${-ht / 2} ${l} ${ht}`, d = chemin(f);
+  const couche = (i, cl) => h`<svg class="${cl}" viewBox="${vb}" style="--z:${i};--e:${cote}"><path d="${d}"/></svg>`;
+  return h`<div class="relief" data-relief title="Fais glisser pour tourner"><div class="plateau" style="aspect-ratio:${l}/${ht};--r:${l / ht}">
+    ${couche(-14, 'ombre')}${[0, 3, 6, 9, 12].map(i => couche(i, 'flanc'))}${couche(15, 'piste')}
+    <svg class="lueur" viewBox="${vb}" style="--z:16;--e:${cote}"><path d="${d}" pathLength="1000"/></svg></div></div>`;
+}
+export function activerRelief(racine) {
+  for (const r of $$('[data-relief]', racine)) {
+    const p = $('.plateau', r); let a = -18, i = 52, de = null;
+    const poser = () => p.style.transform = `rotateX(${i}deg) rotateZ(${a}deg)`;
+    poser();
+    r.addEventListener('pointerdown', e => { de = [e.clientX, e.clientY, a, i]; r.setPointerCapture(e.pointerId); r.classList.add('tourne'); });
+    r.addEventListener('pointermove', e => { if (!de) return; a = de[2] - (e.clientX - de[0]) * .4; i = Math.max(0, Math.min(75, de[3] - (e.clientY - de[1]) * .3)); poser(); });
+    const fin = () => { de = null; r.classList.remove('tourne'); };
+    r.addEventListener('pointerup', fin); r.addEventListener('pointercancel', fin);
+  }
+}
+export function resultat(s) {
+  if (!C.estCourse(s)) return h`<b class="res">${C.VIDE}</b>`;
+  if (s.abandon) return h`<b class="res abandon">Abandon</b>`;
+  return h`<b class="res ${C.estVictoire(s) ? 'or' : ''}">${C.position(s.arrivee)}</b>`;
+}
+export function gain(s) {
+  const g = C.places(s);
+  if (g == null) return h`<span class="gain">${C.VIDE}</span>`;
+  return h`<span class="gain ${g > 0 ? 'plus' : g < 0 ? 'moins' : ''}">${g > 0 ? '▲ ' + g : g < 0 ? '▼ ' + -g : '='}</span>`;
+}
+export function ligne(s, court = false) {
+  const c = D.circuit(s.circuit);
+  return h`<a class="ligne ${s.type} ${court ? 'court' : ''}" href="#/sessions/${s.id}">
+    ${drapeau(c.pays)}<span class="date">${C.dateCourte(s.date)}</span>
+    <span class="titre"><b>${s.nom || c.nom}</b><small>${C.TYPES[s.type]}${s.nom ? ' · ' + c.nom : ''}${s.split ? ' · split ' + s.split : ''}</small></span>
+    ${court ? '' : h`<span class="auto">${D.nomVoiture(s.voiture)}</span>`}
+    ${resultat(s)}${court ? '' : gain(s)}<span class="chrono">${C.chrono(s.meilleur)}</span></a>`;
+}
+export function confirmer(titre, texte, bouton) {
+  const d = $('#confirme');
+  d.innerHTML = h`<form method="dialog"><h2>${titre}</h2><p>${texte}</p><footer><button value="non" autofocus>Annuler</button><button value="oui" class="danger">${bouton}</button></footer></form>`;
+  d.returnValue = '';
+  d.showModal();
+  return new Promise(r => { d.onclick = e => { if (e.target.value === 'oui') r(true); }; d.onclose = () => r(false); });
+}
+let minuterie;
+export function annoncer(texte, erreur = false) {
+  $('#annonce')?.remove();
+  const e = document.createElement('div'); e.id = 'annonce'; e.setAttribute('role', erreur ? 'alert' : 'status'); e.className = erreur ? 'erreur' : ''; e.textContent = texte;
+  ($('dialog[open]') ?? document.body).append(e);
+  clearTimeout(minuterie); minuterie = setTimeout(() => e.remove(), erreur ? 9000 : 4000);
+}
