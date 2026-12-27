@@ -1,0 +1,122 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+const LIEUX = { bahrein: /bahr/, barcelone: /barcelon|catalunya/, castellet: /castellet|ricard/, cota: /americas|cota|austin|lone star/, daytona: /daytona/, fuji: /fuji/, imola: /imola|enzo e dino/, indianapolis: /indianapolis/, interlagos: /interlagos|sao paulo|carlos pace/, 'laguna-seca': /laguna/, 'le-mans': /sarthe|du mans/, 'long-beach': /long beach/, lusail: /lusail|qatar/, monza: /monza/, portimao: /algarve|portimao/, 'road-atlanta': /road atlanta|petit le mans/, sebring: /sebring/, silverstone: /silverstone/, spa: /\bspa\b/, 'watkins-glen': /watkins/ };
+const simple = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const auCircuit = (x, c) => (LIEUX[c] ?? new RegExp(simple(D.circuit(c).nom).replace(/[^a-z0-9]+/g, '.*') || '^$')).test(simple(x.lieu + ' ' + x.evenement));
+const memoire = new Map();
+const lire = route => { if (!memoire.has(route)) memoire.set(route, D.api('GET', 'jeu/' + route).catch(e => { memoire.delete(route); throw e; })); return memoire.get(route); };
+const lireVite = route => D.api('GET', 'jeu/' + route);
+const jour = date => { const r = 'seances/' + date; if (date === C.aujourdhui()) memoire.delete(r); return lire(r); };
+const brute = f => lire('course/' + encodeURIComponent(f));
+export function recoller(avant, r) {
+  const a = avant.voitures.find(x => x.moi), v = r.voitures.find(x => x.moi);
+  if (!a || !v || v.tours.length <= a.tours.length || !memeVoiture(a, v)) return null;
+  const tous = [...avant.voitures, ...(avant.autres ?? [])], coller = x => { const y = x === v ? a : tous.find(y => y !== a && memeVoiture(y, x)); return y ? recollerVoiture(y, x) : x; };
+  return { ...r, morceaux: [...(avant.morceaux ?? [avant.fichier]), r.fichier], debut: avant.debut, film: recollerFilm(avant.film, r.film), voitures: r.voitures.map(coller), ...(r.autres ? { autres: r.autres.map(coller) } : {}) };
+}
+const memeVoiture = (a, v) => a.tours.length > 0 && a.modele === v.modele && v.tours.length >= a.tours.length && a.tours.every((t, i) => t[0] === v.tours[i][0] && (t[2] === v.tours[i][2] || !t[2] && i === a.tours.length - 1));
+function recollerVoiture(a, v) {
+  const fin = a.tours.at(-1)[0], relais = [];
+  const vu = t => t[10] != null || t[9] !== 1;
+  const tours = v.tours.map((t, i) => { const p = a.tours[i]; if (!p) return t.slice(); const x = p.map((q, k) => q ?? t[k]); for (const k of [2, 3, 4]) x[k] = p[k] || t[k]; return x; });
+  const n = a.tours.length, av = tours.findLastIndex((t, i) => i < n && vu(t)), ap = tours.findIndex((t, i) => i >= n && vu(t));
+  if (av >= 0 && ap > av && tours[ap][9] > tours[av][9] + .05 && !tours.slice(av, ap).some(t => t[4])) {
+    let k = av + 1; for (let i = av + 1; i <= ap; i++) if (tours[i][2] > tours[k][2]) k = i;
+    if (tours[av][2] && tours[k][2] > tours[av][2] * 1.12) tours[k - 1][4] = 1;
+  }
+  for (const t of tours.slice(0, n + 5)) if (t.length > 11 && !vu(t)) t[9] = t[11] = null;
+  for (const q of [...a.relais.map(q => ({ ...q, a: Math.min(q.a, fin) })), ...v.relais.filter(q => q.a > fin).map(q => ({ ...q, de: Math.max(q.de, fin + 1) })).filter(q => q.de <= v.tours.at(-1)[0])]) { const d = relais.at(-1); if (d?.nom === q.nom) d.a = q.a; else relais.push({ ...q }); }
+  return { ...v, relais, tours };
+}
+const LISTES = ['contacts', 'avertissements', 'sanctions', 'changements'];
+function recollerFilm(a, b) {
+  if (!b) return b; if (!a?.suivi || !b.suivi) return a ? { ...b, de: Math.max(b.de, a.a) } : b;
+  return { ...b, depart: a.depart, de: a.de, reprises: [...(a.reprises ?? []), { t: a.a, depart: b.depart }], ...Object.fromEntries(LISTES.map(k => [k, [...(a[k] ?? []), ...(b[k] ?? []).filter(x => x.t > a.a)]])) };
+}
+const relaisConnus = (r, l) => l?.length ? { ...r, voitures: r.voitures.map(v => v.moi ? { ...v, relais: l.map(q => ({ ...q })) } : v) } : r;
+export function marquerInconnues(r) {
+  if (!(r.minutes >= 120)) return r; const une = v => v.tours.filter(t => t[9] === 1 && t[10] == null).length * 2 > v.tours.length ? { ...v, inconnue: true } : v;
+  return { ...r, voitures: r.voitures.map(une), ...(r.autres ? { autres: r.autres.map(une) } : {}) };
+}
+export async function course(f) { return marquerInconnues(relaisConnus(await assembler(f), D.sessions().find(s => s.jeu === f)?.relais)); }
+async function assembler(f) {
+  const r = await brute(f); if (r.nature !== 'R' || !(r.minutes >= 120)) return r;
+  const l = await liste(), x = l.find(y => y.fichier === f); if (!x) return r;
+  for (const y of l.filter(y => y.nature === 'R' && y.lieu === x.lieu && y.fichier < f && finDe(x) - finDe(y) < r.minutes * 6e4).sort((a, b) => a.fichier < b.fichier ? 1 : -1)) {
+    const c = await assembler(y.fichier).catch(() => null), t = c && recoller(c, r); if (t) return t;
+  }
+  return r;
+}
+export const tours = f => lire('tours/' + encodeURIComponent(f));
+export async function toursDe(r) { const l = await Promise.all((r.morceaux ?? [r.fichier]).map(tours)); return [...new Map(l.flat().map(t => [t.n, t])).values()].sort((a, b) => a.n - b.n); }
+export const comparables = async () => new Set(await lire('faces'));
+export const face = r => lire('face/' + [r.fichier, ...(r.morceaux ?? []).filter(f => f !== r.fichier).reverse()].map(encodeURIComponent).join('/'));
+export const chocs = r => lire('chocs/' + [r.fichier, ...(r.morceaux ?? []).filter(f => f !== r.fichier).reverse()].map(encodeURIComponent).join('/'));
+export const faceTours = (f, p, l) => lireVite(`face-tours/${encodeURIComponent(f)}/${p}/${l.join('.')}`), faceTemps = (f, z) => lireVite(`face-temps/${encodeURIComponent(f)}/${z.join('.')}`);
+export const heure = f => lire(`heure/${encodeURIComponent(f)}`);
+export const trace = t => lire(`trace/${encodeURIComponent(t.bande)}/${t.a}/${t.b}`);
+export const liste = () => { memoire.delete('liste'); return lire('liste'); };
+export const resume = f => lire('resume/' + encodeURIComponent(f));
+export const conso = f => lire('conso/' + encodeURIComponent(f));
+export const oublier = () => memoire.clear();
+export const relacher = f => { const e = encodeURIComponent(f); memoire.delete('course/' + e); memoire.delete('conso/' + e); };
+export async function parPaquets(l, f) { const file = [...l]; await Promise.all(Array.from({ length: 4 }, async () => { while (file.length) await f(file.shift()); })); }
+export const circuitDe = x => Object.keys(LIEUX).find(c => auCircuit(x, c)) ?? D.circuits().find(c => c.perso && auCircuit(x, c.id))?.id ?? null;
+export function traceDe(x, c) {
+  const p = simple(x.piste ?? ""), l = D.circuit(c).traces, dit = [["1av2s", /1a-v2 short/], ["1av2", /1a-v2/], ["1a", /\b1a\b/], ["3a", /\b3a\b/], ["elms", /elms/], ["endurance", /endurance/], ["outer", /outer/], ["paddock", /paddock/], ["national", /national circuit|- national|cota national/], ["international", /silverstone international/], ["classic", /classic/], ["mulsanne", /mulsanne|no chicane|sans chicane/], ["short", /short/], ["grande", /curva grande|grande/], ["school", /school/], ["wec", /wec/]].find(([i, r]) => r.test(p) && l.some(t => t.id === i));
+  return dit?.[0] ?? (c === "castellet" ? null : l[0]?.id ?? null);
+}
+export function voitureDe(x) {
+  const a = simple(x.auto ?? ""), elms = /elms/.test(simple(`${x.piste} ${x.evenement} ${x.classe ?? x.voitures?.find(v => v.moi)?.classe ?? ''}`)), R = [["296-gt3-evo", /296.*evo/], ["296-gt3", /296/], ["m4-gt3", /\bm4\b/], ["911-gt3", /911 gt3/], ["rcf-gt3", /rc ?f/], ["vantage-gt3", /vantage.*gt3/], ["vantage-gte", /vantage.*gte/], ["z06-gt3", /z06/], ["mustang-gt3", /mustang/], ["huracan-gt3", /huracan/], ["720s-challenge", /720s.*challenge/], ["720s-gt3", /720s.*gt3/], ["amg-gt3", /amg|mercedes/], ["488-gte", /488/], ["911-rsr", /rsr/], ["c8r", /c8\.?r/], ["alpine-a424", /a424/], ["valkyrie", /valkyrie/], ["bmw-v8", /bmw m hybrid/], ["cadillac", /cadillac/], ["ferrari-499p", /499/], ["genesis", /genesis/], ["glickenhaus", /glickenhaus|scg/], ["isotta", /isotta/], ["sc63", /sc63/], ["porsche-963", /963/], ["gr010", /gr010/], ["tr010", /tr010/], ["peugeot-9x8", /9x8/], ["camaro", /camaro/], ["992s-pc", /992/], ["vanwall", /vanwall/], ["adess", /adess/], ["duqueine", /duqueine/], ["ginetta", /ginetta/], ["ligier", /ligier/], [elms ? "oreca-elms" : "oreca-wec", /oreca/]];
+  const i = R.find(([, r]) => r.test(a))?.[0] ?? null; return i && D.voiture(i) ? i : null;
+}
+const instant = s => Date.parse(s.replace(' ', 'T')), finDe = x => instant(`${x.fin.slice(0, 10).replaceAll('_', '-')} ${x.fin.slice(11).replace('_', ':')}`);
+export function qualifsDe(lieu, debut, l) {
+  const depart = instant(debut), avant = l.filter(x => x.lieu === lieu && depart - finDe(x) > -6e4 && depart - finDe(x) < 108e5), autre = Math.max(0, ...avant.filter(x => x.nature === 'R').map(finDe));
+  return avant.filter(x => x.nature === 'Q' && finDe(x) > autre).sort((a, b) => finDe(b) - finDe(a));
+}
+export async function qualifAvant(lieu, debut, l) {
+  for (const q of qualifsDe(lieu, debut, l ?? await liste())) { const ms = (await resume(q.fichier).catch(() => null))?.meilleur; if (ms) return ms; }
+  return null;
+}
+let carnetVu = null;
+export async function duCarnet() {
+  const l = await liste(), S = D.sessions(), cle = l.length + '|' + S.map(s => [s.id, s.jeu ?? s.mesures?.fichier, C.maQualif(s)].join()).join('|'); if (carnetVu?.cle === cle) return l.filter(x => carnetVu.f.has(x.fichier)); const f = new Set();
+  await parPaquets(S, async s => {
+    const i = s.jeu ?? s.mesures?.fichier, x = l.find(y => y.fichier === i); if (!x) return; f.add(i); if (x.nature !== 'R') return; const r = await resume(i).catch(() => null); if (!r) return;
+    if (r.minutes >= 120) for (const m of (await course(i).catch(() => null))?.morceaux ?? []) f.add(m);
+    const q = C.maQualif(s); if (q) for (const y of qualifsDe(x.lieu, `${r.date} ${r.debut}`, l)) if (Math.abs(((await resume(y.fichier).catch(() => null))?.meilleur ?? 0) - q) <= 2) { f.add(y.fichier); break; }
+  });
+  carnetVu = { cle, f }; return l.filter(x => f.has(x.fichier));
+}
+export async function courseApres(f) {
+  const l = await liste(), q = l.find(x => x.fichier === f); if (!q) return null;
+  const x = l.filter(y => y.nature === 'R' && y.lieu === q.lieu && finDe(y) > finDe(q)).sort((a, b) => finDe(a) - finDe(b))[0], r = x && await resume(x.fichier).catch(() => null);
+  return r && qualifsDe(x.lieu, `${r.date} ${r.debut}`, l).includes(q) ? x.fichier : null;
+}
+export const NATURES = { P: 'Essais', Q: 'Qualif', R: 'Course' };
+export async function trouver(s) {
+  if (!s.date) return { fichier: null, choix: [], raison: 'date' };
+  const l = (await jour(s.date)).filter(x => auCircuit(x, s.circuit)), genre = l.filter(x => (x.nature === 'R') === C.estCourse(s));
+  if (s.jeu && (l.some(x => x.fichier === s.jeu) || (await liste()).some(x => x.fichier === s.jeu))) return { fichier: s.jeu, choix: genre };
+  const chrono = genre.filter(x => s.meilleur && x.meilleur && Math.abs(x.meilleur - s.meilleur) <= 2), place = genre.filter(x => C.estCourse(s) && s.arrivee && s.tours && x.tours === s.tours && [x.place, x.placeClasse].includes(s.arrivee));
+  const sur = chrono.length ? chrono : place;
+  return { fichier: sur.length === 1 ? sur[0].fichier : null, choix: genre };
+}
+async function qualif(s) {
+  const q = C.maQualif(s); if (!q || !s.date) return null;
+  const l = (await jour(s.date)).filter(x => x.nature === 'Q' && auCircuit(x, s.circuit) && x.meilleur && Math.abs(x.meilleur - q) <= 2);
+  return l.length === 1 ? l[0].fichier : null;
+}
+export async function toursComparables(s) {
+  const l = C.trier(C.surTrace(D.sessions(), s.circuit, s.trace)), r = [];
+  for (const x of [s, ...l.filter(y => y.id !== s.id)]) {
+    const { fichier } = await trouver(x), q = await qualif(x);
+    for (const [f, nature] of [[fichier, C.estCourse(x) ? 'Course' : 'Training'], [q, 'Qualif']]) {
+      if (!f) continue;
+      const t = (await tours(f)).filter(y => !y.stand).map(y => ({ ...y, cle: `${f}~${y.n}` }));
+      if (t.length) r.push({ session: x, nature, fichier: f, tours: t });
+    }
+  }
+  return r;
+}

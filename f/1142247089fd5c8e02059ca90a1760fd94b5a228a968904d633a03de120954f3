@@ -1,0 +1,25 @@
+import * as D from './donnees.js';
+import * as C from './calculs.js';
+let lignes = [], minuteur = 0; const vues = new Map();
+const vider = () => { clearTimeout(minuteur); minuteur = 0; if (!lignes.length) return Promise.resolve(); const t = lignes.join('\n'); lignes = []; return D.api('POST', 'journal', t).catch(() => {}); };
+export function noter(texte) {
+  const t = String(texte).slice(0, 900), n = (vues.get(t) ?? 0) + 1; vues.set(t, n); if (n > 5) return;
+  lignes.push(`${new Date().toLocaleTimeString('fr-FR')} ${t}`); minuteur ||= setTimeout(vider, 1000);
+}
+const dire = x => x instanceof Error ? `${x.message} ${(x.stack ?? '').split('\n').slice(1, 5).map(l => l.trim().replace(/https?:\/\/[^/]+/, '')).join(' < ')}` : typeof x === 'object' && x ? JSON.stringify(x)?.slice(0, 300) : String(x);
+export function brancherJournal() {
+  for (const k of ['error', 'warn']) { const avant = console[k]; console[k] = (...a) => { noter(`${k === 'error' ? 'ERREUR' : 'attention'} ${location.hash} ${a.map(dire).join(' ')}`); avant.apply(console, a); }; }
+  addEventListener('error', e => noter(`ERREUR ${location.hash} ${e.error ? dire(e.error) : e.message ?? `fichier ${e.target?.src ?? e.target?.href ?? ''}`}`), true);
+  addEventListener('unhandledrejection', e => e.reason && noter(`ERREUR ${location.hash} ${dire(e.reason)}`));
+  addEventListener('hashchange', () => { vues.delete(`page ${location.hash}`); noter(`page ${location.hash}`); }); addEventListener('pagehide', vider);
+  noter(`démarrage, écran ${screen.width} x ${screen.height}, fenêtre ${innerWidth} x ${innerHeight}, zoom ${devicePixelRatio}, 3D : ${carte()}`);
+}
+function carte() { try { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return 'IMPOSSIBLE'; const x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'oui'; g.getExtension('WEBGL_lose_context')?.loseContext(); return n; } catch (e) { return 'IMPOSSIBLE ' + e.message; } }
+const compter = (l, f) => { const m = new Map(); for (const x of l) { const k = f(x); m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${n} x ${k}`).join('\n') || '  rien'; };
+export async function rapport() {
+  await vider(); const S = D.sessions(), c = D.etat.carnet, r = c.reglages;
+  const t = [`Écran ${screen.width} x ${screen.height}, fenêtre ${innerWidth} x ${innerHeight}, zoom ${devicePixelRatio}`, `Carte 3D : ${carte()}`, `Pilote : ${JSON.stringify(r.identite)}`, `Chargé jusqu'à : ${r.charge ?? 'jamais'}, ajout automatique : ${r.sansAuto ? 'non' : 'oui'}, onglets cachés : ${(r.sansOnglets ?? []).join(', ') || 'aucun'}`,
+    `Sessions : ${S.length}, coéquipiers : ${c.equipiers.length}, garage : ${c.garage.length}`, 'Sessions par catégorie :', compter(S, D.catDe), 'Sessions par voiture :', compter(S, s => `${D.nomVoiture(s.voiture)} (dans le jeu : ${s.mesures?.auto ?? '?'})`), 'Sessions par circuit :', compter(S, s => `${D.circuit(s.circuit).nom}, ${D.nomTrace(s.circuit, s.trace)}`),
+    'À compléter :', compter(S.filter(s => C.manques(s).length), s => `${C.manques(s).join(' et ')} : ${s.mesures?.auto ?? '?'}, ${D.circuit(s.circuit).nom}, ${s.jeu ?? 'à la main'}`)].join('\n');
+  return D.api('POST', 'rapport', t);
+}

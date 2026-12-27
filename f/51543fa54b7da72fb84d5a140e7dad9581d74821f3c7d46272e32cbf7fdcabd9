@@ -1,0 +1,66 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as M from './mesures.js';
+import * as X from './calculs-course.js';
+import { rediger, nomCourt } from './seance.js';
+import { h, $ } from './ui.js';
+import { noter } from './journal.js';
+const MINI = 3;
+const R = () => D.etat.carnet.reglages ??= {}, cle = n => n.normalize('NFD').replace(/[^\p{L}\d#]/gu, '').toLowerCase();
+function equipier(nom) {
+  const k = cle(nom), l = D.etat.carnet.equipiers, court = nomCourt(nom.replace(/#\d+$/, '')); let e = l.find(e => e.jeu === k) ?? l.find(e => !e.jeu && e.nom === court);
+  if (e) { e.jeu ??= k; delete e.supprime; return e.id; }
+  e = { id: D.id(), nom: l.some(x => x.nom === court) ? nom.replace(/#\d+$/, '') : court, jeu: k }; l.push(e); return e.id;
+}
+const CLASSES = [[/hyper|lmh|lmdh/i, 'Hypercar'], [/lmp2/i, 'LMP2'], [/lmp3/i, 'LMP3'], [/gt3/i, 'LMGT3'], [/gte/i, 'GTE'], [/nascar|stock|cup car/i, 'NASCAR']];
+function voitureDuJeu(x, classe) {
+  const i = J.voitureDe(x); if (i || !x.auto?.trim()) return i; const id = 'jeu-' + cle(x.auto), l = D.etat.carnet.voitures; if (!l.some(v => v.id === id)) { l.push({ id, nom: x.auto.trim(), cat: CLASSES.find(([r]) => r.test(classe ?? ''))?.[1] ?? null }); noter(`nouvelle voiture : ${x.auto}, classe ${classe}`); } return id;
+}
+async function reparer() {
+  const l = D.sessions().filter(s => s.jeu && (!s.voiture || !s.trace || !s.categorie)); let n = 0; if (!l.length) return 0;
+  await J.parPaquets(l, async s => { const r = await J.resume(s.jeu).catch(() => null), avant = [s.voiture, s.trace, s.categorie].join(); if (!r?.auto) return; s.voiture ??= voitureDuJeu(r, r.classe); s.trace ??= s.circuit ? J.traceDe(r, s.circuit) : null; s.categorie = D.voiture(s.voiture)?.cat ?? null; if ([s.voiture, s.trace, s.categorie].join() !== avant) n++; });
+  if (n) { noter(`${n} sessions complétées sur ${l.length}`); await D.enregistrer(); } return n;
+}
+async function ranger(f, pris) {
+  const res = await J.resume(f); if (!res?.tours || (res.nature !== 'R' && res.tours < MINI)) return;
+  const [r, conso] = await Promise.all([J.course(f), J.conso(f)]), v = r.voitures.find(x => x.moi); if (!v) return;
+  const course = r.nature === 'R', qualif = course ? await J.qualifAvant(r.lieu, r.debut, liste) : null, m = X.mesurer(r, conso, []);
+  const autres = !course ? [] : [...new Set(v.relais.filter(q => !q.moi && q.nom.trim() && q.nom !== 'A Driver').map(q => q.nom))].map(n => ({ n, l: v.tours.filter(t => M.pilote(v, t[M.N])?.nom === n) })).filter(x => x.l.filter(t => t[M.MS] > 0).length > 1);
+  if (pris.has(f)) return;
+  const equipiers = autres.map(({ n, l }) => ({ id: equipier(n), tours: l.length, chrono: m.pilotes.find(p => p.nom === n)?.meilleur ?? null })), n = rediger(f, r, m, qualif, equipiers); if (!n.circuit) { noter(`circuit inconnu : ${r.lieu} / ${r.piste}, ${f}`); return; } n.voiture ??= voitureDuJeu(r, v.classe);
+  const morceaux = r.morceaux ?? [f], S = D.sessions(), deja = S.find(s => morceaux.includes(s.jeu)), s = { id: D.id(), equipiers: [], images: [], notes: null, creeLe: new Date(r.debut.replace(' ', 'T')).toISOString(), ...n, categorie: n.voiture ? D.voiture(n.voiture)?.cat ?? null : null };
+  if (deja) S[S.indexOf(deja)] = { ...deja, ...n, nom: deja.nom ?? n.nom ?? null, categorie: s.categorie }; else S.push(s);
+  morceaux.forEach(x => pris.add(x));
+}
+export async function reconnaitre() {
+  const i = R().identite; if (!i || i.reconnu) { if (!D.sessions().length) delete R().charge; return false; }
+  const l = (await D.api('GET', 'jeu/pilotes').catch(() => [])).filter(p => p.sur).map(p => p.nom); if (!l.length) { if (!D.sessions().length) delete R().charge; return false; }
+  const avant = (i.jeu ?? []).map(cle).sort().join(), change = avant !== l.map(cle).sort().join(); i.jeu = l; i.reconnu = true; if (change || !D.sessions().length) delete R().charge;
+  return await D.enregistrer() && change;
+}
+let liste = [], enCours = null;
+export function charger(suivre) {
+  return enCours ??= (async () => {
+    const t0 = performance.now(); await reparer();
+    liste = await J.liste(); const pris = new Set(D.sessions().flatMap(s => s.jeu ? [s.jeu] : [])), avant = D.sessions().length, depuis = R().charge ?? '';
+    const l = liste.filter(x => x.nature !== 'Q' && x.fichier > depuis && !pris.has(x.fichier)).sort((a, b) => a.fichier < b.fichier ? 1 : -1); if (!l.length) { if (liste.length && R().charge == null) { R().charge = ""; } return 0; }
+    let n = 0, rate = null, garde = performance.now();
+    await J.parPaquets(l, async x => {
+      if (!pris.has(x.fichier)) try { await ranger(x.fichier, pris); } catch (e) { console.warn('Séance illisible :', x.fichier, e.message); rate = !rate || x.fichier < rate ? x.fichier : rate; }
+      J.relacher(x.fichier); suivre?.(++n, l.length); if (performance.now() - garde > 15000) { garde = performance.now(); D.enregistrer(); }
+    });
+    const recent = l[0].fichier; if (rate !== recent && D.sessions().length) R().charge = recent;
+    await D.enregistrer(); noter(`chargement : ${l.length} séances lues, ${D.sessions().length - avant} ajoutées, ${Math.round((performance.now() - t0) / 1000)} s`); return D.sessions().length - avant;
+  })().finally(() => { enCours = null; });
+}
+export async function premier() {
+  const z = document.createElement('div'); z.className = 'bienvenue affichage chargement'; z.innerHTML = h`<div class="a-etape"><h1>Le Mans Ultimate</h1><p class="a-compte" role="status">Lecture des séances…</p><div class="a-jauge"><i></i></div></div><footer><button type="button" class="principal">Entrer</button></footer>`;
+  document.body.append(z); document.body.classList.remove('ouvre');
+  const tout = charger((n, sur) => { $('.a-compte', z).innerHTML = h`<b>${C.nombre(n)}</b> sur ${C.nombre(sur)} séances`; $('.a-jauge i', z).style.width = n / sur * 100 + '%'; }).catch(e => { console.error(e); return 0; });
+  const fini = await Promise.race([tout.then(() => true), new Promise(r => $('button', z).onclick = () => r(false))]); z.remove(); return { fini, tout };
+}
+export function surveiller(ajoute) {
+  let vu = 0; const voir = async () => { if (R().sansAuto || document.hidden || enCours || performance.now() - vu < 30000) return; vu = performance.now(); const n = await charger().catch(e => { console.warn(e.message); return 0; }); if (n > 0) ajoute(n); };
+  setTimeout(() => { vu = -1e9; voir(); }, 2500); addEventListener('focus', voir); document.addEventListener('visibilitychange', voir);
+}

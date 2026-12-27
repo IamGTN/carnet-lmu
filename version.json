@@ -1,6 +1,6 @@
 {
-  "version": "1.0.1",
-  "nouveau": "Toutes tes courses se chargent, quel que soit le pseudo choisi au départ.",
+  "version": "1.1.0",
+  "nouveau": "Toutes les voitures reconnues, circuits et setups par catégorie, sessions complétées toutes seules, rapport à envoyer en cas de problème.",
   "fichiers": [
     {
       "chemin": "Accessibility.dll",
@@ -9,17 +9,17 @@
     },
     {
       "chemin": "Carnet LMU.deps.json",
-      "sha256": "3a23c864da1f6ee5a336f2a2571fa0b837052c26fa9f827dfd55318c4a3fa76e",
+      "sha256": "3f382a107094b8c14070400d2a3ac2971c9e56d9ae38c2ef6817201ebdc8bda8",
       "taille": 37812
     },
     {
       "chemin": "Carnet LMU.dll",
-      "sha256": "f82f9b9002213e8bb71ed4c80c48513ab4427a61fefc28bcbde3b92cfd464890",
-      "taille": 31744
+      "sha256": "186627593be555d54d078fb1a6de56d6edfdef39d06eb497a7e466366b218e91",
+      "taille": 32256
     },
     {
       "chemin": "Carnet LMU.exe",
-      "sha256": "ee69e560e7d03362c01a6dd1dd155e75c555a24acfc434de976feb4ddd1ff5c2",
+      "sha256": "a08fc5b9c337bca67074715a78cace3838a9598785614bf6ec08ae331d296a9c",
       "taille": 161280
     },
     {
@@ -29,8 +29,8 @@
     },
     {
       "chemin": "Carnet.Core.dll",
-      "sha256": "7b30a6844d4ddba848f24c5354971c661a957bccc04eb03ef3cf8293d456b718",
-      "taille": 309248
+      "sha256": "351e8a2c8d8a2dbe44cd0f15fe36e5706bb707c2c934a6293d87f54f371dc14b",
+      "taille": 319488
     },
     {
       "chemin": "clretwrc.dll",
@@ -1354,8 +1354,8 @@
     },
     {
       "chemin": "web\\css\\style.css",
-      "sha256": "5ae662dd6364cca1a73fe7334a9cdb43759345db7520d6356afbb0a04eaf01b9",
-      "taille": 186387
+      "sha256": "c3a585aaf0979710bf1823717f7cbe21760ed8853c6d51d7bcf825b04bef23c6",
+      "taille": 188235
     },
     {
       "chemin": "web\\data\\circuits.json",
@@ -1384,8 +1384,8 @@
     },
     {
       "chemin": "web\\data\\voitures.json",
-      "sha256": "75d595120759face4789d881de06d1bd9004ed31cb6b0d7c9ed12c4c9294d543",
-      "taille": 2180
+      "sha256": "c869f12507299644b59ff47bfb8b70949436a857e247331e6bfbd0a293fe8a4b",
+      "taille": 2302
     },
     {
       "chemin": "web\\data\\decor\\bahrein.json",
@@ -2024,8 +2024,8 @@
     },
     {
       "chemin": "web\\js\\app.js",
-      "sha256": "7708a469191a80b03bf38676f1bbddcdd5d9bc589d5775fa0a2c1152577bd55a",
-      "taille": 8574
+      "sha256": "3389b35354358afbacf056e89d63582f406615c37dbebb1d3e4eec346963a06a",
+      "taille": 8624
     },
     {
       "chemin": "web\\js\\atelier.js",
@@ -2044,8 +2044,8 @@
     },
     {
       "chemin": "web\\js\\bilans.js",
-      "sha256": "a8ccc26ffc26919b130e9e3395280be5aaf05a1171297afc5d70e2e043de6e61",
-      "taille": 7638
+      "sha256": "d8c701843e9056b7a273adb8b7772175e3f6c45704466593a6d114d84c832ce1",
+      "taille": 7786
     },
     {
       "chemin": "web\\js\\bobine.js",
@@ -2074,8 +2074,8 @@
     },
     {
       "chemin": "web\\js\\calculs.js",
-      "sha256": "5408c16d19e9580192e26431f54df168045a16abbf8570ee24fb5f58a54bc4bb",
-      "taille": 22640
+      "sha256": "1e2223432e299b89c7b381ea579b2802b3dbefa661384484aa925c63072741bd",
+      "taille": 22692
     },
     {
       "chemin": "web\\js\\calendrier.js",
@@ -2104,8 +2104,8 @@
     },
     {
       "chemin": "web\\js\\charger.js",
-      "sha256": "462817703c3d561e9a7f1292eadb2187cdc98798917a7fdcf142604f349514f3",
-      "taille": 5050
+      "sha256": "51543fa54b7da72fb84d5a140e7dad9581d74821f3c7d46272e32cbf7fdcabd9",
+      "taille": 6532
     },
     {
       "chemin": "web\\js\\chiffres-calculs.js",
@@ -2184,8 +2184,8 @@
     },
     {
       "chemin": "web\\js\\donnees.js",
-      "sha256": "0e9f35c87c2659ece97e98201f4061f83edf7151ad7e6df153ea2781086dd385",
-      "taille": 13132
+      "sha256": "02deab3fdfdebc033ef919e7bb01c8c4b98eccf443fb38dffdcb56676c458a96",
+      "taille": 13385
     },
     {
       "chemin": "web\\js\\duel-calculs.js",
@@ -2229,8 +2229,8 @@
     },
     {
       "chemin": "web\\js\\equipiers.js",
-      "sha256": "73d67c7f528bf14487325f7dd20587d1926cbcbe1a52066c26c91636dccabd98",
-      "taille": 10433
+      "sha256": "74a753ace35ad84b14edd99752ed919ad48e3c09b0d42008931c2e611a1ede3b",
+      "taille": 10767
     },
     {
       "chemin": "web\\js\\face.js",
@@ -2274,8 +2274,13 @@
     },
     {
       "chemin": "web\\js\\jeu.js",
-      "sha256": "2024532964d7b8ffd3613d668b643ba0b73f593cd73b4872161774d0df3a5a5a",
-      "taille": 11880
+      "sha256": "c06f5663069bab06286941553d4f3c4f3f0f3c0d5b1141b1739919cb1b34a5bf",
+      "taille": 12069
+    },
+    {
+      "chemin": "web\\js\\journal.js",
+      "sha256": "1142247089fd5c8e02059ca90a1760fd94b5a228a968904d633a03de120954f3",
+      "taille": 3282
     },
     {
       "chemin": "web\\js\\lecons.js",
@@ -2344,8 +2349,8 @@
     },
     {
       "chemin": "web\\js\\nouveautes.js",
-      "sha256": "4ca04104cc39a1a7df5f12c97210c1bfa0988baa34a7abbe9be16c2f96df2316",
-      "taille": 25870
+      "sha256": "c8ef52557078ecb5eb7b1fda81dbde477ed058bd9253ac2a5a04ae28a5ac5136",
+      "taille": 26239
     },
     {
       "chemin": "web\\js\\ouverture.js",
@@ -2424,13 +2429,13 @@
     },
     {
       "chemin": "web\\js\\setups-calculs.js",
-      "sha256": "62f324d31a186d978e6c09d0f130b88bf9ee7ed6421206519f7d181e49b8f766",
-      "taille": 10487
+      "sha256": "0caddaa85a388f9befc5d2fcdccdb7b910c02b4c602b665c4dc227299ea678bb",
+      "taille": 11643
     },
     {
       "chemin": "web\\js\\setups.js",
-      "sha256": "5fc39bb609c7f9575cf6528469e6e661e0f0eacafa41220b861c875d850c0356",
-      "taille": 26586
+      "sha256": "16e81fcfb8ebed284f165458dbe35ccdaed24aeef09f21f50ba8dd8da20c55cf",
+      "taille": 27959
     },
     {
       "chemin": "web\\js\\souvenir.js",
@@ -2489,8 +2494,8 @@
     },
     {
       "chemin": "web\\js\\vues.js",
-      "sha256": "7cf4b4c27f25632b085a807293f2a0c68fb8cabf9fdf86ad8ac0fe5da2d7ebcd",
-      "taille": 45075
+      "sha256": "c41e4c72edac8942dd31e11f11ec3725cf41ae61de531617e92d6a1603b47c0f",
+      "taille": 47713
     },
     {
       "chemin": "web\\js\\three\\BufferGeometryUtils.js",
