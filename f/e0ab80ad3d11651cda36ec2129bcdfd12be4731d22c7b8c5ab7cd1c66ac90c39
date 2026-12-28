@@ -1,0 +1,85 @@
+import { cestMoi, NOM_PILOTE, PILOTE } from './identite.js';
+import * as M from './mesures.js';
+import { mediane } from './calculs-course.js';
+const ATTENTE = 'A Driver', fin = t => t[M.T0] + t[M.MS] / 1000;
+export const beau = n => cestMoi(n) ? NOM_PILOTE : n.replace(/(^|[\s-])\p{L}/gu, x => x.toUpperCase());
+export const prenoms = equipiers => (nom, moi = false) => {
+  const n = beau(nom ?? ''); if (moi || n === NOM_PILOTE) return PILOTE; const mots = n.toLowerCase().split(/[\s.]+/);
+  const e = equipiers.find(q => { const l = q.nom.toLowerCase().split(/[\s.]+/).filter(Boolean); return l.length && l.every(m => m.length === 1 ? mots.some(x => x[0] === m) : mots.includes(m)); });
+  return e ? e.nom.replace(/^\p{L}\.\s*/u, '') : n;
+};
+export function coupee(r) {
+  const l = [...r.voitures, ...(r.autres ?? [])]; if (r.nature !== 'R' || l.some(v => v.fini)) return null;
+  const t = Math.max(0, ...l.map(v => v.tours.at(-1)).filter(Boolean).map(fin)); return t || null;
+}
+export const apres = s => s >= 3600 ? `${Math.floor(s / 3600)}h${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.round(s)} s`;
+export const gagnant = (nom, coupe) => coupe ? `${nom} est en tête quand les données s'arrêtent, après ${apres(coupe)}.` : `${nom} gagne la catégorie.`;
+export function verdict(moi, l, duree, cause, coupe = null) {
+  const s = n => n > 1 ? 's' : '', dire = e => e.tours ? `${e.tours} tour${s(e.tours)}` : duree(e.s), second = l[1], g = moi.gain, places = g ? `${Math.abs(g)} place${s(Math.abs(g))} ${g > 0 ? 'gagnée' : 'perdue'}${s(Math.abs(g))}` : '';
+  if (moi.statut === 'DQ') return 'Disqualification.'; if (moi.abandon) return `Abandon au tour ${moi.tours}${cause ? ` : ${cause}` : ''}.`;
+  if (coupe) return `Les données s'arrêtent après ${apres(coupe)}, avant l'arrivée. P${moi.place} sur ${l.length} à ce moment-là.`;
+  if (moi === l[0]) return `Victoire${second?.ecart ? ` avec ${dire(second.ecart)} d'avance sur ${second.titre}` : ''}.`;
+  const t = [places, moi.ecart ? `à ${dire(moi.ecart)} du vainqueur` : ''].filter(Boolean).join(', ') || `P${moi.place} sur ${l.length}`; return `${t[0].toUpperCase()}${t.slice(1)}.`;
+}
+export const et = l => l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} et ${l.at(-1)}`;
+export const CLASSES = { GT3: 'LMGT3', Hyper: 'Hypercar', LMP2: 'LMP2 WEC', LMP2_ELMS: 'LMP2 ELMS', LMP3: 'LMP3', GTE: 'GTE', Innovative: 'NASCAR' };
+const MARQUES = [['ferrari', 'Ferrari'], ['porsche', 'Porsche'], ['bmw', 'BMW'], ['mercedes', 'Mercedes'], ['ford', 'Ford'], ['mclaren', 'McLaren'], ['astonmartin', 'Aston Martin'], ['lamborghini', 'Lamborghini'], ['chevrolet', 'Chevrolet', /corvette/i], ['toyota', 'Toyota'], ['cadillac', 'Cadillac'], ['peugeot', 'Peugeot'], ['lexus', 'Lexus'], [null, 'Isotta Fraschini']];
+export function marque(modele) {
+  const m = MARQUES.find(([, nom, r]) => (r ?? new RegExp(nom, 'i')).test(modele)); if (m) return { logo: m[0], nom: m[1] };
+  return { logo: null, nom: (modele || '-').split(' ')[0] };
+}
+export function relais(v) {
+  const T = v.tours; if (!T.length) return [];
+  return v.relais.filter(q => q.nom !== ATTENTE).map(q => { const l = T.filter(t => t[M.N] >= q.de && t[M.N] <= q.a); return l.length ? { nom: beau(q.nom), moi: q.moi, de: l[0][M.N], a: l.at(-1)[M.N], tours: l.length } : null; }).filter(Boolean);
+}
+export function pilotes(v) {
+  return [...new Set(v.relais.map(q => q.nom))].filter(n => n !== ATTENTE).map(nom => { const l = v.tours.filter(t => M.pilote(v, t[M.N])?.nom === nom), r = M.resume(v, l); return { nom: beau(nom), moi: v.relais.some(q => q.nom === nom && q.moi), tours: l.length, moyenne: r.moyenne, meilleur: r.meilleur }; }).filter(p => p.tours);
+}
+export function places(voitures) {
+  const r = voitures.map(v => v.grille ? [[0, v.grille]] : []), parTour = new Map();
+  voitures.forEach((v, i) => { for (const t of v.tours) if (t[M.MS] > 0) { if (!parTour.has(t[M.N])) parTour.set(t[M.N], []); parTour.get(t[M.N]).push([i, fin(t)]); } });
+  for (const n of [...parTour.keys()].sort((a, b) => a - b)) parTour.get(n).sort((a, b) => a[1] - b[1]).forEach(([i], k) => r[i].push([n, k + 1]));
+  voitures.forEach((v, i) => { if (v.fini && v.place && r[i].length > 1) r[i].at(-1)[1] = v.place; });
+  return r;
+}
+export function ecarts(voitures, ref = null) {
+  const base = new Map();
+  if (ref != null) for (const t of voitures[ref].tours) { if (t[M.MS] > 0) base.set(t[M.N], fin(t)); }
+  else for (const v of voitures) for (const t of v.tours) if (t[M.MS] > 0) base.set(t[M.N], Math.min(base.get(t[M.N]) ?? Infinity, fin(t)));
+  return voitures.map(v => v.tours.filter(t => t[M.MS] > 0 && base.has(t[M.N])).map(t => [t[M.N], fin(t) - base.get(t[M.N])]));
+}
+export function rythme(v) {
+  const l = M.toursPropres(v, v.tours);
+  return l.map((t, i) => { const w = l.filter(x => Math.abs(x[M.N] - t[M.N]) <= 2); return [t[M.N], w.reduce((a, x) => a + x[M.MS], 0) / w.length, { coupe: i > 0 && t[M.N] - l[i - 1][M.N] > 5 }]; });
+}
+const part = (l, f) => { const x = (l.length - 1) * f, i = Math.floor(x); return l[i] + ((l[i + 1] ?? l[i]) - l[i]) * (x - i); };
+export function equipes(voitures) {
+  const l = voitures.filter(v => v.tours.length), tete = l[0], total = v => v.total || (v.tours.at(-1)[M.MS] > 0 ? fin(v.tours.at(-1)) - v.tours[0][M.T0] : null), tt = tete && total(tete);
+  return l.map((v, i) => {
+    const r = M.resume(v, v.tours), p = v.inconnue ? [] : pilotes(v), equipage = p.length > 1 || !!v.inconnue && !!v.equipe, noms = p.length ? p.map(x => x.nom) : [beau(v.nom)], propres = M.toursPropres(v, v.tours).map(t => t[M.MS]).sort((a, b) => a - b), t = total(v), retard = tete.tours.length - v.tours.length;
+    const abandon = v.statut === 'DNF' || v.statut === 'DQ';
+    return {
+      i, v, moi: !!v.moi, titre: equipage ? v.equipe || noms.join(', ') : noms[0], sous: v.inconnue && equipage ? `${noms[0]} au volant à la fin` : equipage ? noms.join(', ') : v.equipe, equipage, marque: marque(v.modele), modele: v.modele, place: v.place, grille: v.grille || null, gain: v.grille && v.place ? v.grille - v.place : null,
+      tours: v.tours.length, meilleur: r.meilleur, moyenne: r.moyenne, ideal: r.ideal, regularite: r.regularite, vmax: r.vmax, laisse: r.ideal && r.meilleur ? r.meilleur - r.ideal : null,
+      habituel: propres.length >= 5 ? { bas: Math.round(part(propres, .1)), milieu: Math.round(mediane(propres)), haut: Math.round(part(propres, .9)) } : null,
+      arrets: v.inconnue ? null : v.tours.filter(x => x[M.STAND]).length, court: v.tours.length < tete.tours.length / 2, stands: v.tours.filter(x => x[M.STAND]).map(x => x[M.N]), total: t, statut: v.statut, cause: v.cause, abandon,
+      ecart: i === 0 || abandon ? null : retard > 0 ? { tours: retard } : t && tt ? { s: t - tt } : null, relais: v.inconnue ? [] : relais(v), pilotes: p,
+      secteurs: [5, 6, 7].map(k => { const x = v.tours.filter(q => q[M.VALIDE] && q[k]).map(q => q[k]); return x.length ? Math.min(...x) : null; }),
+    };
+  });
+}
+export function classer(l, cle, inverse = false) {
+  const r = l.filter(x => x[cle] != null).sort((a, b) => inverse ? b[cle] - a[cle] : a[cle] - b[cle]);
+  return r.map((e, k) => ({ e, rang: k + 1, valeur: e[cle], ecart: Math.abs(e[cle] - r[0][cle]) }));
+}
+export function secteurs(l, moi = null, equipage = false) {
+  const tour = tours => tours.filter(t => t[M.VALIDE] && t[M.MS] > 0 && t[5] && t[6] && t[7]).reduce((a, t) => !a || t[M.MS] < a[M.MS] ? t : a, null), ligne = (t, x) => t && { ...x, ms: t[M.MS], s: [t[5], t[6], t[7]] };
+  const autres = l.filter(x => x !== moi).map(x => { const t = tour(x.v.tours); return ligne(t, { nom: x.titre, pilote: t && x.equipage && !x.v.inconnue ? beau(M.pilote(x.v, t[M.N])?.nom ?? '') : x.sous }); }).filter(Boolean).sort((a, b) => a.ms - b.ms), ref = autres[0]; if (!ref) return null;
+  const miens = !moi ? [] : (equipage ? [...new Set(moi.v.relais.map(q => q.nom))].filter(n => n !== ATTENTE) : [null]).map(n => ligne(tour(n == null ? moi.v.tours : moi.v.tours.filter(t => M.pilote(moi.v, t[M.N])?.nom === n)), { mien: true, brut: n ?? '', equipe: moi.equipage ? moi.titre : moi.sous, duPilote: n == null || moi.v.relais.some(q => q.nom === n && q.moi) })).filter(Boolean);
+  const lignes = [...autres.slice(0, 5), ...miens].sort((a, b) => a.ms - b.ms); for (const x of lignes) x.d = x.s.map((t, i) => t - ref.s[i]); return { ref, lignes };
+}
+export function moments(points) {
+  let gagne = null, perdu = null;
+  for (let i = 1; i < points.length; i++) { const d = points[i - 1][1] - points[i][1]; if (d > 0 && (!gagne || d > gagne.d)) gagne = { n: points[i][0], d }; if (d < 0 && (!perdu || -d > perdu.d)) perdu = { n: points[i][0], d: -d }; }
+  return { gagne, perdu };
+}

@@ -1,0 +1,86 @@
+import { PILOTE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import { mesTours, resume } from './mesures.js';
+import { ambiance } from './ambiances.js';
+import { h, $, annoncer, traceRelief, activerRelief } from './ui.js';
+const cle = (c, t) => `${c}/${t}`;
+export const modeleCircuit = (c, t) => D.etat.carnet.modelesCircuits[cle(c, t)] ?? null;
+export const traceVisible = (c, t) => D.etat.traces[cle(c, t)] ? t : D.circuit(c).traces.find(x => D.etat.traces[cle(c, x.id)])?.id ?? t;
+export const zoneMaquette = (c, t) => h`<div class="maquette charge"><div class="toile"></div>${traceRelief(c, t)}</div>`;
+let ici = null; addEventListener('hashchange', () => { if (location.hash.split('?')[0] !== '#/circuits/' + ici) ici = null; });
+export const nouvelleVisite = i => { const n = ici !== i; ici = i; return n; };
+export const decorCircuit = c => { const a = D.teintes(c.id); return h`<div class="fond paysage" style="--brume:${a.brume};--lisere:${a.lisere}"></div>`; };
+export const generique = (c, final) => h`<div class="generique"><div class="titre-film"><b>${c.nom}</b><small>${c.complet}</small></div><p class="virage-film"></p><p class="compteur"><b>0,0</b> km</p><button type="button" data-m="passer">Passer</button></div><div class="final" hidden><i></i><div><small>${final.titre}</small><b class="${final.ms ? '' : 'defi'}">${final.ms ? C.chrono(final.ms) : 'À toi de jouer'}</b></div></div>`;
+function profil(p, bas, haut) {
+  const n = p.length / 3, y = z => 92 - (z - bas) / Math.max(12, haut - bas) * 80, pts = Array.from({ length: n }, (_, i) => `${(i / (n - 1) * 1000).toFixed(1)} ${y(p[3 * i + 2]).toFixed(1)}`).join('L');
+  return h`<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="aire" d="M0 100L${pts}L1000 100Z"/><path class="trait" d="M${pts}"/></svg>`;
+}
+async function regularite(L) {
+  for (const s of C.trier(L.filter(C.estCourse)).slice(0, 5)) {
+    const { fichier } = await J.trouver(s); if (!fichier) continue;
+    const moi = (await J.course(fichier)).voitures.find(v => v.moi), r = moi && resume(moi, mesTours(moi)); if (r?.meilleur && r.regularite != null) return { ecart: r.moyenne - r.meilleur, moyenne: r.moyenne, session: s };
+  }
+  return null;
+}
+export async function poserMaquette(zone, c, t) {
+  if (!zone || !D.etat.circuits.some(x => x.id === c)) return; await new Promise(r => setTimeout(r, 350)); if (!zone.isConnected) return;
+  try { const { montrerCircuit } = await import('./circuit3d.js'), ctl = await montrerCircuit(zone, c, traceVisible(c, t), { ile: true }); if (zone.isConnected) zone.classList.add(ctl ? 'vivante' : 'fixe'); } catch (e) { console.error(e); zone.classList.add('fixe'); }
+}
+export async function infosFilm(c, t, cat = null) {
+  const toutes = C.surTrace(D.sessions(), c, t), L = cat ? toutes.filter(s => D.catDe(s) === cat) : toutes, f = C.forme(L), ci = D.circuit(c), pc = v => `${C.nombre(Math.round(v))} %`, sur = n => n > 1 ? `sur les ${n} dernières courses` : 'sur 1 course', court = ms => `${(Math.abs(ms) / 1000).toFixed(2).replace('.', ',')} s`;
+  const courses = L.filter(C.estCourse).length, vide = (titre, detail) => ({ titre, valeur: C.VIDE, detail }), en = cat && D.catsDe(toutes).length > 1 ? ` en ${D.nomCat(cat)}` : '', sansCourse = `pas encore de course${en} ici`;
+  const g = await Promise.race([regularite(L).catch(() => null), new Promise(r => setTimeout(r, 2500, null))]);
+  return { nom: ci.nom, pays: ci.pays, chiffres: [
+    !f.progression ? vide('La progression', L.length ? 'il faut 2 sessions, même voiture' : 'pas encore roulé ici') : { titre: 'La progression', valeur: `${f.progression.ecart > 0 ? '+' : '−'}${court(f.progression.ecart)}`, detail: `de ${C.chrono(f.progression.debut)} à ${C.chrono(f.progression.fin)}`, sens: -Math.sign(f.progression.ecart) },
+    !f.place ? vide('Place moyenne', courses ? 'pas de place notée' : sansCourse) : { titre: 'Place moyenne', valeur: `P${C.nombre(f.place.valeur, Number.isInteger(f.place.valeur) ? 0 : 1)}`, detail: sur(f.place.n), sens: f.place.sens },
+    !f.plateau ? vide(`${PILOTE} finit devant`, courses ? 'nombre de pilotes à noter' : sansCourse) : { titre: `${PILOTE} finit devant`, valeur: pc(f.plateau.valeur), detail: `du plateau, ${f.plateau.n > 1 ? `sur ${f.plateau.n} courses` : 'sur 1 course'}` },
+    !f.top5 ? vide('Dans le top 5', courses ? 'pas de place notée' : sansCourse) : { titre: 'Dans le top 5', valeur: pc(f.top5.valeur), detail: `podiums ${pc(f.top5.podiums)}, ${f.top5.n > 1 ? `sur ${f.top5.n} courses` : 'sur 1 course'}` },
+    !g ? vide('Régularité', courses ? 'tours introuvables dans le jeu' : sansCourse) : { titre: 'Régularité', valeur: `+${court(g.ecart)}`, detail: `tour moyen ${C.chrono(g.moyenne)}` },
+  ] };
+}
+export async function activerMaquette(racine, c, t, { commandes = false, film = false, cat = null } = {}) {
+  const zone = $('.maquette', racine); if (!zone) return; activerRelief(zone);
+  const toile = $('.toile', zone), perso = D.urlModele(modeleCircuit(c, t)); let ctl = null, d = null, curseur = null;
+  const page = commandes ? racine.querySelector('.fiche') : null, fond = page && $('.paysage', page), km = c && D.longueur(c, t ?? traceVisible(c, t));
+  if (page && !km) $('.compteur', page)?.remove();
+  const surLigne = () => { const f = $('.final', page); f.getAnimations({ subtree: true }).forEach(a => a.cancel()); $('.titre-film', page).hidden = true; f.hidden = false; };
+  const ranger = () => {
+    const f = $('.final', page), b = $('b', f), but = $('.records b', page); if (f.hidden) return; const fini = () => { f.hidden = true; page.classList.remove('atterrit'); if (but) but.style.visibility = ''; };
+    $('small', f).animate({ opacity: 0 }, { duration: 250, fill: 'forwards' });
+    if (b.classList.contains('defi') || !but) { b.animate({ opacity: 0, transform: 'scale(1.15)' }, { duration: 450, fill: 'forwards', easing: 'ease-in' }).finished.then(fini, () => {}); return; }
+    page.classList.add('atterrit'); const texte = document.createRange(); texte.selectNodeContents(but); const a = b.getBoundingClientRect(), z = texte.getBoundingClientRect(); but.style.visibility = 'hidden';
+    b.animate([{ transform: 'none' }, { transform: `translate(${z.left - a.left}px,${z.top - a.top}px) scale(${z.width / a.width},${z.height / a.height})` }], { duration: 750, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' }).finished.then(fini, () => { but.style.visibility = ''; });
+  };
+  const surVirage = nom => { const v = $('.virage-film', page); if (!nom) { v.classList.add('sort'); return; } $('.titre-film', page).hidden = true; v.classList.remove('sort'); v.innerHTML = h`<b>${nom}</b>`; };
+  const surFilm = (oui, geant) => { if (!page) return; if (oui) { page.classList.toggle('geant', !!geant); $('.final', page).hidden = true; $('.virage-film', page).textContent = ''; $('.titre-film', page).hidden = false; } page.classList.toggle('cinema', oui); page.classList.toggle('revele', !oui); if (oui) scrollTo(0, 0); else ranger(); };
+  try {
+    if (perso) ctl = await (await import('./scene3d.js')).montrer(toile, [perso], { depart: .4, distance: 5.4, texte: 'Circuit en 3D' });
+    if (!ctl) { const m = await import('./circuit3d.js'); d = await m.carte(c, traceVisible(c, t)); ctl = d && await m.montrerCircuit(fond ?? toile, c, traceVisible(c, t), { decor: fond ? { cadre: zone, film, infos: infosFilm(c, t, cat), surFilm, surLigne, surVirage } : null, surPosition: (f, fait) => { if (curseur) curseur.style.left = f * 100 + '%'; if (fait != null && km && page?.classList.contains('cinema')) $('.compteur b', page).textContent = C.nombre(Math.min(1, fait) * km, 1); }, surTour: x => { page?.classList.toggle('a-bord', x); const b = $('[data-m=tour]', racine); if (b) b.textContent = x ? 'Vue d\'ensemble' : 'Faire un tour'; } }); }
+  } catch (e) { console.error(e); }
+  if (!zone.isConnected) return;
+  if (page && (!ctl || perso)) page.classList.remove('cinema'); if (fond && ctl && !perso) { zone.classList.add('prise'); fond.classList.add('pret'); }
+  zone.classList.remove('charge'); if (ctl) $('.relief', zone)?.remove();
+  if (!commandes) return;
+  const barre = $('.commandes', racine);
+  barre.innerHTML = h`${d && ctl ? h`<div class="profil" title="Clique pour te placer sur le circuit">${profil(d.trace.p, d.trace.bas, d.trace.haut)}<i></i></div><p class="mention">Altitude : de ${C.nombre(d.trace.bas)} à ${C.nombre(d.trace.haut)} m d'altitude · hauteurs doublées en vue d'ensemble</p>` : ''}
+    <div class="boutons">${d && ctl ? h`<button class="principal" data-m="tour">Faire un tour</button>${fond ? h`<button data-m="film">Revoir l'arrivée</button>` : ''}` : ''}${ctl ? h`<button data-m="plein">Plein écran</button>` : ''}${t ? h`<button data-m="modele">${perso ? 'Remplacer' : 'Utiliser'} mon modèle 3D</button>` : ''}${perso ? h`<button data-m="origine">Revenir au circuit d'origine</button>` : ''}</div><input type="file" accept=".glb" hidden>`;
+  curseur = $('.profil i', barre); const choisir = m => { const l = D.etat.carnet.modelesCircuits; if (m) l[cle(c, t)] = m; else delete l[cle(c, t)]; D.enregistrer(); fond?.replaceChildren(); fond?.classList.remove('pret'); zone.outerHTML = zoneMaquette(c, t).toString(); activerMaquette(racine, c, t, { commandes }); };
+  barre.onclick = e => {
+    const p = e.target.closest('.profil'); if (p) { const r = p.getBoundingClientRect(); ctl.aller((e.clientX - r.left) / r.width); return; }
+    switch (e.target.dataset.m) {
+      case 'tour': ctl.basculer(); $('.toile3d', zone)?.focus({ preventScroll: true }); break;
+      case 'film': ctl.film(); break;
+      case 'plein': document.fullscreenElement ? document.exitFullscreen() : (fond && ctl && !perso ? fond : zone).requestFullscreen().catch(() => annoncer('Plein écran indisponible.', true)); break;
+      case 'modele': $('input', barre).click(); break;
+      case 'origine': choisir(null); break;
+    }
+  };
+  if (page && fond && ctl?.passer) {
+    const finir = e => { if (!page.isConnected) { removeEventListener('keydown', finir); removeEventListener('wheel', finir); return; } if (page.classList.contains('cinema') && (e.type !== 'keydown' || ['Escape', 'Enter', ' '].includes(e.key))) { if (e.type === 'keydown') e.preventDefault(); ctl.passer(); } else if (e.key === 'Escape' && page.classList.contains('a-bord')) ctl.basculer(); };
+    $('.generique', page).onclick = finir; addEventListener('keydown', finir); addEventListener('wheel', finir, { passive: true });
+    $('.sortir', page).onclick = () => ctl.basculer();
+  }
+  $('input', barre).onchange = async e => { const f = e.target.files[0]; if (f) try { choisir(await D.envoyerModele(f)); } catch (err) { annoncer(err.message, true); } };
+}

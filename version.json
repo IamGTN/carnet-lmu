@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
-  "nouveau": "Livrées FSR en écrivant FSR comme équipe, circuits en 3D dans chaque catégorie, voitures redessinées, onglets Setups et Données refaits, contacts en 3D sans télémétrie.",
+  "version": "1.4.3",
+  "nouveau": "Hypercars, LMP2, LMP3 et NASCAR redessinées, garage avec les logos des marques, coéquipiers à ranger dans l'ordre voulu, setups plus lisibles, les nouveautés signalées par un « new » rouge.",
   "fichiers": [
     {
       "chemin": "Accessibility.dll",
@@ -9,17 +9,17 @@
     },
     {
       "chemin": "Carnet LMU.deps.json",
-      "sha256": "3bf65694ca3740afed403c30f89cee450a9d3a82e5c3704b2dbe47385d8120b9",
+      "sha256": "41030ccb341900501b2360ff085e10e0408dc5e03d5bd1b189550d51ccc9ed55",
       "taille": 37812
     },
     {
       "chemin": "Carnet LMU.dll",
-      "sha256": "2603be1125748cf8c9f817b2afcb40542bf48b8af0ee460c2bcefd4ad5896edb",
+      "sha256": "de7b6656e3b6a1f607754a78e6c8ccb9a7ff9e2616f7211fe3cdf56086aaecc9",
       "taille": 32256
     },
     {
       "chemin": "Carnet LMU.exe",
-      "sha256": "c600f39d0f2186c07cd7563e24ae2b4b4f2153792d60c25b533aba415c6c5806",
+      "sha256": "43a712b38681e6ab4d1ae52ba62f315efe1d326551853d123dc22087ceabfa1c",
       "taille": 161280
     },
     {
@@ -29,8 +29,8 @@
     },
     {
       "chemin": "Carnet.Core.dll",
-      "sha256": "d766cf6ce063187c555059288eb6a1961ee01b2f4c86a59fa2b5beba7cf58559",
-      "taille": 322560
+      "sha256": "6ac08f431fe360cc5f645d63c4783c6ec4b3aa29453d6a7c3c28494e381b932a",
+      "taille": 324096
     },
     {
       "chemin": "clretwrc.dll",
@@ -1354,8 +1354,8 @@
     },
     {
       "chemin": "web\\css\\style.css",
-      "sha256": "f2a4034d8aad11d7044bbb0b0a4c837425be6637d4aa5e478f0d7353fcd45689",
-      "taille": 190194
+      "sha256": "aa187c50ce792246faac9d11d81065a7191d0cffc27387a677adced5446ce884",
+      "taille": 195469
     },
     {
       "chemin": "web\\data\\circuits.json",
@@ -1384,8 +1384,8 @@
     },
     {
       "chemin": "web\\data\\voitures.json",
-      "sha256": "c869f12507299644b59ff47bfb8b70949436a857e247331e6bfbd0a293fe8a4b",
-      "taille": 2302
+      "sha256": "74eb6908b1343fd2ca690bbd235861acab83d3b8ea2c267ab535fc47446c6d22",
+      "taille": 2311
     },
     {
       "chemin": "web\\data\\decor\\bahrein.json",
@@ -2004,8 +2004,8 @@
     },
     {
       "chemin": "web\\js\\affichage.js",
-      "sha256": "bc26bbfff2d4ddf922f8fda4607ef0ca80b69e4e1b5a783d13d6852bee82cf1a",
-      "taille": 8075
+      "sha256": "2e8ba27be7d08066d9dc6d39cac930682c97d3ccff3ec71e5c7154aff3d7cc85",
+      "taille": 8287
     },
     {
       "chemin": "web\\js\\affiche.js",
@@ -2024,8 +2024,8 @@
     },
     {
       "chemin": "web\\js\\app.js",
-      "sha256": "3389b35354358afbacf056e89d63582f406615c37dbebb1d3e4eec346963a06a",
-      "taille": 8624
+      "sha256": "b9c9e5741347a47344bc2eda33c411b4e488b500903d5c180ffe6ad59201c0b6",
+      "taille": 8815
     },
     {
       "chemin": "web\\js\\atelier.js",
@@ -2034,8 +2034,8 @@
     },
     {
       "chemin": "web\\js\\autos3d.js",
-      "sha256": "67b630eb0ae269a41931fdbe1298788d773b88fcb4fca4d8002d6ec94dd9d4ae",
-      "taille": 60026
+      "sha256": "acaece3cad5efd4a2570057c422fc583d9cb1a3122c1afb4c4b98caea2f28924",
+      "taille": 60028
     },
     {
       "chemin": "web\\js\\batailles.js",
@@ -2059,13 +2059,13 @@
     },
     {
       "chemin": "web\\js\\bolides-protos.js",
-      "sha256": "8d398045fd218e0abc559b21c82bea3666b9a29d56f9da6dd6386ebad881ffbd",
-      "taille": 30686
+      "sha256": "a274a39378bb6c176ab15080e5c99d0d7284d44401e384809e8f9b89eab3bf1d",
+      "taille": 36793
     },
     {
       "chemin": "web\\js\\bolides.js",
-      "sha256": "06b964c5bcb23409d54481e3783c2ea61a68088110718df4a89ca675faf75169",
-      "taille": 44805
+      "sha256": "a607c3e3351e25d95623c2a82aa39bfcfeffe1e98b84c2e0974579b4ca2916c3",
+      "taille": 45315
     },
     {
       "chemin": "web\\js\\bord.js",
@@ -2109,8 +2109,8 @@
     },
     {
       "chemin": "web\\js\\charger.js",
-      "sha256": "51543fa54b7da72fb84d5a140e7dad9581d74821f3c7d46272e32cbf7fdcabd9",
-      "taille": 6532
+      "sha256": "f5858400616beeeeb76454ab74cc5ca3dc436599efe6c6efc754c1e8915a3607",
+      "taille": 6772
     },
     {
       "chemin": "web\\js\\chiffres-calculs.js",
@@ -2119,8 +2119,13 @@
     },
     {
       "chemin": "web\\js\\chiffres.js",
-      "sha256": "6e32b8d97eda853bf03fed220d114f42e006e855e872e631d53a7bf5186f5855",
-      "taille": 19039
+      "sha256": "0ea948b36587bede82c4221e0e65d9be17b8a391426b023acad9d9785c7e5052",
+      "taille": 19425
+    },
+    {
+      "chemin": "web\\js\\choix.js",
+      "sha256": "12bdbadc255b422c00ed914577fe7c357a3d2141d7d0babfd66116b68f7a661b",
+      "taille": 2912
     },
     {
       "chemin": "web\\js\\circuit3d.js",
@@ -2189,8 +2194,8 @@
     },
     {
       "chemin": "web\\js\\donnees.js",
-      "sha256": "860665e96f4a787eb5401e64f3167680d07b968aafc5694ede0e63e49dad80d9",
-      "taille": 14877
+      "sha256": "126f49db68b14ce02fe44caf0f50dd1368caa7edcc8cb80d7199c3a2db2ebc3b",
+      "taille": 15992
     },
     {
       "chemin": "web\\js\\duel-calculs.js",
@@ -2219,8 +2224,8 @@
     },
     {
       "chemin": "web\\js\\eclate.js",
-      "sha256": "a0baf49e00095537452228d92e0a09ed6b322f153153f8c03640ccdc8e875e7f",
-      "taille": 21355
+      "sha256": "cc8fd52136fcc5b1243b727be4912204e4688a38ecafb66956dfde2aeda96e6a",
+      "taille": 21395
     },
     {
       "chemin": "web\\js\\edition.js",
@@ -2234,8 +2239,8 @@
     },
     {
       "chemin": "web\\js\\equipiers.js",
-      "sha256": "74a753ace35ad84b14edd99752ed919ad48e3c09b0d42008931c2e611a1ede3b",
-      "taille": 10767
+      "sha256": "828dac3f54ff52c7e85efda7f704f84cdab5cbd296be348c1b06917478fce2d8",
+      "taille": 11210
     },
     {
       "chemin": "web\\js\\face.js",
@@ -2254,8 +2259,13 @@
     },
     {
       "chemin": "web\\js\\garage.js",
-      "sha256": "f8c49ee94976af1ef2f305ae7225c2bc825d43353e303ea867639a068ab2d2f8",
-      "taille": 11563
+      "sha256": "0070e8fe19fb0635b92d8757a12531b287dad43fb9b0a350acf2518673c19c76",
+      "taille": 11992
+    },
+    {
+      "chemin": "web\\js\\glisser.js",
+      "sha256": "99e9c34f4b8fde3ed59450b028b751b0f3be96cad3a9539f6efe9a75e0cb401a",
+      "taille": 3221
     },
     {
       "chemin": "web\\js\\graphique.js",
@@ -2269,8 +2279,8 @@
     },
     {
       "chemin": "web\\js\\identite.js",
-      "sha256": "a663de157a4f3cffd51ce37edf06426446f43317a6d8b8eb83b40d801b0d3f63",
-      "taille": 977
+      "sha256": "b0b07a991932a6f89698d5cd4bbd90df31608ed6796b0d61f2290f2ff7757994",
+      "taille": 1055
     },
     {
       "chemin": "web\\js\\ile.js",
@@ -2279,8 +2289,8 @@
     },
     {
       "chemin": "web\\js\\jeu.js",
-      "sha256": "c06f5663069bab06286941553d4f3c4f3f0f3c0d5b1141b1739919cb1b34a5bf",
-      "taille": 12069
+      "sha256": "c01153323cac7598a1c78cedf344d0910068961ee4b926fe4fb678fb91be4b0e",
+      "taille": 12475
     },
     {
       "chemin": "web\\js\\journal.js",
@@ -2299,8 +2309,8 @@
     },
     {
       "chemin": "web\\js\\livrees-protos.js",
-      "sha256": "eefe12453d59b978746d818fb92ab42e9a59eda8eee458883c5f93a69b11e163",
-      "taille": 31061
+      "sha256": "784a4e23640fe470becab7b4ebddc300b21fbb73b12c40dcf73ac4a2378d1bc2",
+      "taille": 31102
     },
     {
       "chemin": "web\\js\\livrees.js",
@@ -2314,8 +2324,8 @@
     },
     {
       "chemin": "web\\js\\maquette.js",
-      "sha256": "0db9195df7f3c6a3f2e0801107c7354048a0d9db45001facb2d36a88cbaac2cb",
-      "taille": 10620
+      "sha256": "c125e24fa511f9955c29bc4a95cde947c9e525c9b7d637a34f424ab04610f25b",
+      "taille": 10789
     },
     {
       "chemin": "web\\js\\matieres.js",
@@ -2348,6 +2358,11 @@
       "taille": 17968
     },
     {
+      "chemin": "web\\js\\neuf.js",
+      "sha256": "f68263a6a79eb416a4f514d289f34c8da77b684a24f320aa77dfe19bd7881d89",
+      "taille": 5994
+    },
+    {
       "chemin": "web\\js\\nouveautes-circuit.js",
       "sha256": "2ab821459998b2770414a6f2a16381b309222eef338b50d8adad24637d09bfc8",
       "taille": 25623
@@ -2364,8 +2379,8 @@
     },
     {
       "chemin": "web\\js\\ouverture.js",
-      "sha256": "7c5de99e8d2788972b763b8e156fdcff9ba78c580e763d83cd46033264ecca7a",
-      "taille": 9498
+      "sha256": "01b40a92aadb0eb055e4ac15151474f05e345043207bddea2c0da0070e12ba22",
+      "taille": 9427
     },
     {
       "chemin": "web\\js\\passages.js",
@@ -2389,8 +2404,8 @@
     },
     {
       "chemin": "web\\js\\plateau.js",
-      "sha256": "a75a1f48a8cc03fac9a7f64a9389dac25a5f3ffec414c21a4c59a15db46c9574",
-      "taille": 8670
+      "sha256": "e0ab80ad3d11651cda36ec2129bcdfd12be4731d22c7b8c5ab7cd1c66ac90c39",
+      "taille": 8748
     },
     {
       "chemin": "web\\js\\poste3d.js",
@@ -2434,18 +2449,18 @@
     },
     {
       "chemin": "web\\js\\seance.js",
-      "sha256": "6d1bf8b36670e00730107cc9fe39c0c1a61cffd76c1936a7843189a0672ac0db",
-      "taille": 16225
+      "sha256": "2cf0c26d2a3350458cb888d0a1bb675694c4bffa822bab319c46b38b3b6eb2c4",
+      "taille": 16139
     },
     {
       "chemin": "web\\js\\setups-calculs.js",
-      "sha256": "9b97ee8f2ffe8868fdefb0d5c6c2f86c84963fd8e5d7f7cfdaaef4130407acc9",
-      "taille": 13001
+      "sha256": "6b438074ceaed47cc728181cad2349d82475dedd940c6544876f28f5ab84a51b",
+      "taille": 13126
     },
     {
       "chemin": "web\\js\\setups.js",
-      "sha256": "a73045ecc2c987a36ffc9b58227d5124821e5a2d6deae734de1f26719bf7c186",
-      "taille": 29148
+      "sha256": "25538227133dfc65fe031e453bdd120327f0d5d830afa444802836b7f20230f0",
+      "taille": 27865
     },
     {
       "chemin": "web\\js\\souvenir.js",
@@ -2504,8 +2519,8 @@
     },
     {
       "chemin": "web\\js\\vues.js",
-      "sha256": "d590cf1ba0ec96146b78c826ffb900fda4c4aa5d93623c7259f2206d494c35b2",
-      "taille": 50092
+      "sha256": "06868ea54d2989f471c4a8e581b27555c4a8e3d81f22c96d9d264c9ef4e96983",
+      "taille": 50850
     },
     {
       "chemin": "web\\js\\three\\BufferGeometryUtils.js",
@@ -2803,6 +2818,156 @@
       "taille": 94070
     },
     {
+      "chemin": "web\\photos\\adess.webp",
+      "sha256": "2f73583b33b19968c8b799dde90db312b0cdac902e56d0b4c372db4a75730455",
+      "taille": 54162
+    },
+    {
+      "chemin": "web\\photos\\alpine.webp",
+      "sha256": "e906d0b17819439c5d75dbe0be95122aeeb4c9928cf8bd9d4ef63c569f219e19",
+      "taille": 67590
+    },
+    {
+      "chemin": "web\\photos\\aston.webp",
+      "sha256": "3bd950685f0b37b399208f37051790370ffc21ecaf7a0a607612846a33b18f62",
+      "taille": 76650
+    },
+    {
+      "chemin": "web\\photos\\bmw.webp",
+      "sha256": "9336c4244fdbdf96ec70d1f1468573f814a427293966b42012ee663066cc1c63",
+      "taille": 81196
+    },
+    {
+      "chemin": "web\\photos\\bmwh.webp",
+      "sha256": "f48fc08acd4dcfaf4ed527658c421a7b282212989ef5a1f1ecc46a718bf29f74",
+      "taille": 61470
+    },
+    {
+      "chemin": "web\\photos\\cadillac.webp",
+      "sha256": "5c82f7233376ea5009b95759f8828c31146dbf2e49dfcd35823777427fb37739",
+      "taille": 62616
+    },
+    {
+      "chemin": "web\\photos\\camaro.webp",
+      "sha256": "f24448c9eb806239ab8a715da4d48ed9465c044e6b5e34d4c17a4bca3873cf7f",
+      "taille": 59396
+    },
+    {
+      "chemin": "web\\photos\\corvette.webp",
+      "sha256": "b734192b16c5dde395c9955f2e3dc1ee270605741914bbf902fa96f64b3f85d9",
+      "taille": 77788
+    },
+    {
+      "chemin": "web\\photos\\duqueine.webp",
+      "sha256": "df9684976f50f160cc958322dc657a385d4c44a20ae59277400feefe78cd4dea",
+      "taille": 49638
+    },
+    {
+      "chemin": "web\\photos\\f499.webp",
+      "sha256": "165bf85b0afa5d74720fc2239a44195808730156e7fc7f2c87fce450aee66513",
+      "taille": 67136
+    },
+    {
+      "chemin": "web\\photos\\ferrari-evo.webp",
+      "sha256": "04ea29601920fca7a31c95060e1ac955455e51e635920ee9f8d17e2bf70a3696",
+      "taille": 77524
+    },
+    {
+      "chemin": "web\\photos\\ferrari.webp",
+      "sha256": "5e9aebb1701a62b0cda27dcb07c967427800ade16910b32ef6582bff275a5a1b",
+      "taille": 71624
+    },
+    {
+      "chemin": "web\\photos\\genesis.webp",
+      "sha256": "45498855d2846b2d79a8eaa161875f93b5e6aa956249921e2b83f8aad093fe2b",
+      "taille": 67136
+    },
+    {
+      "chemin": "web\\photos\\gr010.webp",
+      "sha256": "195ba329661ffd819b81fee831da2e4c1bd59ca76243860e864605767002d3f9",
+      "taille": 60438
+    },
+    {
+      "chemin": "web\\photos\\isotta.webp",
+      "sha256": "61fef3ead0fadb4a05d82ae5bcc533c79e08086a6e72fcd3eed19e3e1c3cbd2c",
+      "taille": 57242
+    },
+    {
+      "chemin": "web\\photos\\lamborghini.webp",
+      "sha256": "64f0aa3f05283537c9280bfb6989e5cb2887cc50af011464f23d9bfd456285ef",
+      "taille": 82084
+    },
+    {
+      "chemin": "web\\photos\\lexus.webp",
+      "sha256": "9278c0757fa105fa7d6625828af0bcd37fde086936b0df14e90b7b14491e9952",
+      "taille": 83770
+    },
+    {
+      "chemin": "web\\photos\\ligier.webp",
+      "sha256": "b7f02f4d4c2d31b497954fa26b987974ded8d5e85486fe67a00c58517133bb99",
+      "taille": 59268
+    },
+    {
+      "chemin": "web\\photos\\mclaren.webp",
+      "sha256": "62ac888da7c27f66fed988db3280a30c9f07913daa3eecf865565c7c390446a0",
+      "taille": 85242
+    },
+    {
+      "chemin": "web\\photos\\mercedes.webp",
+      "sha256": "0cb7c6d5c6a90e639f112ac628f67ba77e614fb5467bc3c41845e48ab7a0dfee",
+      "taille": 82774
+    },
+    {
+      "chemin": "web\\photos\\mustang.webp",
+      "sha256": "3fa48ad1627e0f6dafd39447485186df90af47bd80f31e1bc71f92733055a3da",
+      "taille": 84834
+    },
+    {
+      "chemin": "web\\photos\\oreca.webp",
+      "sha256": "91451bca13935db68d2d5a1c400273a865a2373d215aa930585950778662d4ac",
+      "taille": 57814
+    },
+    {
+      "chemin": "web\\photos\\orecaelms.webp",
+      "sha256": "80a04d49ab1bb258f3f784cae0c912b36255d36d4bdf94420442e26f0cd19282",
+      "taille": 60630
+    },
+    {
+      "chemin": "web\\photos\\p963.webp",
+      "sha256": "95e732ca4cec2d4c39d6f6b83ea7e8b30f8a289ae0534537eb0cc4cddfdb8c09",
+      "taille": 63978
+    },
+    {
+      "chemin": "web\\photos\\peugeot.webp",
+      "sha256": "7f5427135053ef102c1118b2d658e8772d6ac3d2764c53a1972c8d82c49e2b53",
+      "taille": 58240
+    },
+    {
+      "chemin": "web\\photos\\porsche.webp",
+      "sha256": "14ab121171edfa2a145e06a526ae421dd664d282bfd146a930722eefbf300f2c",
+      "taille": 79172
+    },
+    {
+      "chemin": "web\\photos\\sc63.webp",
+      "sha256": "dce5f1e40958db0987fb493042c5cc1a2ac20e0feb061a8e21e1a82f1f4a5b08",
+      "taille": 61102
+    },
+    {
+      "chemin": "web\\photos\\scg.webp",
+      "sha256": "b19376d0abcede899f88418cfbfcde4bd83586f1a00ac0a0af7a796f2cbae17c",
+      "taille": 72938
+    },
+    {
+      "chemin": "web\\photos\\valkyrie.webp",
+      "sha256": "e3dba8f8e5d205cf78b531ce26324590d2a9c38ae023f9decf389dbfc2b45398",
+      "taille": 60944
+    },
+    {
+      "chemin": "web\\photos\\vanwall.webp",
+      "sha256": "7df98a0aa7fd80562e6bde62eab41bfa4129ab976741a3c81e38c337a39d2640",
+      "taille": 54708
+    },
+    {
       "chemin": "web\\polices\\archivo-latin-wdth-italic.woff2",
       "sha256": "d63de74ee5ad92cd506c8dd0f795e84bd084aea8eef90173b5d2464096c5fa4a",
       "taille": 101676
@@ -2819,13 +2984,13 @@
     },
     {
       "chemin": "web\\voitures\\adess.webp",
-      "sha256": "2c838e2f61f22e368187282378061c3f5279fca2dbbf4d535468ab5bd85ac898",
-      "taille": 115796
+      "sha256": "f29691422668a27d49e0ae48110deeb034a56d6eae2e30b7b38a8b41ab7bc3b1",
+      "taille": 99982
     },
     {
       "chemin": "web\\voitures\\alpine.webp",
-      "sha256": "6dddc97d6e1bd4d5936bf5b7e36f185128df302ffade1a2880702035b23e957d",
-      "taille": 108556
+      "sha256": "221ca09784e7aa0ff9175766108cd635fd909329c6811f21bc4ee3b3a8a08e02",
+      "taille": 99376
     },
     {
       "chemin": "web\\voitures\\aston.webp",
@@ -2839,18 +3004,18 @@
     },
     {
       "chemin": "web\\voitures\\bmwh.webp",
-      "sha256": "8ba46442c0b96a62bcd7ef34fbdb479fc7b716b026305b7c01d795769ae365e5",
-      "taille": 107608
+      "sha256": "dae36a083dc127a7d0d39570cf1122c07e897df0b9c0e9bff021e9f11a212d39",
+      "taille": 86104
     },
     {
       "chemin": "web\\voitures\\cadillac.webp",
-      "sha256": "ec31f513abaf0d32904e22897acfaf106535e7982919bcc6324f25cb3dfac626",
-      "taille": 108990
+      "sha256": "67172e00d2e7a1fadd3e83be1002e508929edf6defa3a4fd04033f604597703e",
+      "taille": 100162
     },
     {
       "chemin": "web\\voitures\\camaro.webp",
-      "sha256": "ccc1bbf543364b9b32d147c510f01d55b528ea3f68513016e992f504754f93eb",
-      "taille": 104966
+      "sha256": "9a23841c39e7ca8d5b41ba0fe194dbb3fba347a9f3f139e616f783ec88651ffe",
+      "taille": 86122
     },
     {
       "chemin": "web\\voitures\\corvette.webp",
@@ -2859,13 +3024,13 @@
     },
     {
       "chemin": "web\\voitures\\duqueine.webp",
-      "sha256": "8ff7487c55de61d8725158aed9c92ce780820a203dc27214239a870b5390f602",
-      "taille": 102954
+      "sha256": "1a94711912d0afd0bbebb807fba8427df98d1897db7448860e90a1aad3396893",
+      "taille": 99874
     },
     {
       "chemin": "web\\voitures\\f499.webp",
-      "sha256": "07d504f4f804fea82bcd9fec170e07620573795ffebb75303d7ecbb7fedc873e",
-      "taille": 112152
+      "sha256": "f58c0f0243d337efa3b19d3c536d1cb14ee8bf2f7137a4f157c0b41e6dc3877a",
+      "taille": 107084
     },
     {
       "chemin": "web\\voitures\\ferrari-evo.webp",
@@ -2879,23 +3044,23 @@
     },
     {
       "chemin": "web\\voitures\\genesis.webp",
-      "sha256": "c823fec74ce0ae41a922e7f2da87228234c491dd60bbf120053cf936da453274",
-      "taille": 108964
+      "sha256": "9a5e3e900636823c1fdd0afc5abbdcf0c2300dd5298a2dd161c96bf111393564",
+      "taille": 99868
     },
     {
       "chemin": "web\\voitures\\ginetta.webp",
-      "sha256": "8a4590d59e1b272fbf1dac2c8fa2fd43b11c4db0e449ba8467b6c57eec2d0ef0",
-      "taille": 107550
+      "sha256": "60ed3db941ab5ed23b33581cffb3eb83bbf614c4083b74f2da7a895932e01335",
+      "taille": 98666
     },
     {
       "chemin": "web\\voitures\\gr010.webp",
-      "sha256": "1aaa999983937058304012abc76b2ac2d12c78ea3a6acfdd20eb5b9335eb8e87",
-      "taille": 108310
+      "sha256": "f5a9188b3be2350b0576d45813293060c1c5cdf3d131cf09ea80c2b54100fa67",
+      "taille": 99952
     },
     {
       "chemin": "web\\voitures\\isotta.webp",
-      "sha256": "f5362f0e1ec0a500c7fe77acfa1a143bc8b440d0ec34ff24aa65f63f91d9bc82",
-      "taille": 109986
+      "sha256": "013329e177a4c1d765759957f36c7f431cc33e8adfb11d0b74721f54de87ca3a",
+      "taille": 104918
     },
     {
       "chemin": "web\\voitures\\lamborghini.webp",
@@ -2909,8 +3074,8 @@
     },
     {
       "chemin": "web\\voitures\\ligier.webp",
-      "sha256": "3c0243255b00e3cd0503875e513dc263879ac3c39756a192a74ccdb19edf1cc7",
-      "taille": 102992
+      "sha256": "a3a5812f088efa83be7f7b57a8232388c625645aaec2cf11f78c9917a29708e6",
+      "taille": 99340
     },
     {
       "chemin": "web\\voitures\\mclaren.webp",
@@ -2929,28 +3094,28 @@
     },
     {
       "chemin": "web\\voitures\\oreca.webp",
-      "sha256": "db941e85656a0d93748a5c2642bd3267cfa2c50005bb7ac8f8d370a0212c1afa",
-      "taille": 103100
+      "sha256": "307b7c757bb6e28b4717a8abdb2ced1da4ef519b204441f4450ef003ccb7c5a3",
+      "taille": 97938
     },
     {
       "chemin": "web\\voitures\\orecaelms.webp",
-      "sha256": "db941e85656a0d93748a5c2642bd3267cfa2c50005bb7ac8f8d370a0212c1afa",
-      "taille": 103100
+      "sha256": "307b7c757bb6e28b4717a8abdb2ced1da4ef519b204441f4450ef003ccb7c5a3",
+      "taille": 97938
     },
     {
       "chemin": "web\\voitures\\p963.webp",
-      "sha256": "035597ebe505d0961d73dde1c5093503fb66ff3c0cbfda1ddb34e2fafa8ccd71",
-      "taille": 116222
+      "sha256": "c536845247e3cf934a618369a91000cecb98cfbbfa6e611daaa7684cef6d5786",
+      "taille": 104046
     },
     {
       "chemin": "web\\voitures\\peugeot.webp",
-      "sha256": "64218d7a947f6a3afaa0a3afb3c9de911fbee9e40fa79a1a369ea1e889887365",
-      "taille": 106640
+      "sha256": "e5755ae13fbf184aac7331faa85af84ee761a376b7fc63dc4cc415fad8ca63e6",
+      "taille": 100608
     },
     {
       "chemin": "web\\voitures\\peugeot23.webp",
-      "sha256": "1304f0fe0e3d40cb50a94286345f1b63fb0535317544209723e3f4ab399f93fe",
-      "taille": 105174
+      "sha256": "01f7992cb3dc9722f616eae00106bc22797ba6279669f8ea21795f3dd6dc391f",
+      "taille": 98732
     },
     {
       "chemin": "web\\voitures\\porsche.webp",
@@ -2959,33 +3124,33 @@
     },
     {
       "chemin": "web\\voitures\\sc63.webp",
-      "sha256": "4446727e6cee9fca0b501465f69896c820ec914a8b8e04b7e19671979fc66844",
-      "taille": 117508
+      "sha256": "4ded7af81938622309ec88380a49b11e314793ce083b2feef7d3b1ed4d19b12e",
+      "taille": 101882
     },
     {
       "chemin": "web\\voitures\\scg.webp",
-      "sha256": "ff495b951ea402bfb94b614f744e4beaf118782e35e77d6085f0c6f385487b7c",
-      "taille": 122270
+      "sha256": "ad00ddc60704fca75c7c210a1ecbfad1fdfe69891f6f2659dcea2089a2d9ef91",
+      "taille": 108640
     },
     {
       "chemin": "web\\voitures\\tr010.webp",
-      "sha256": "4eeca5a4c7c780c6e7546c3a9871b6905086253ab048d6d474c6efbbc56be287",
-      "taille": 111064
+      "sha256": "aedc330ec5d3b66823318c7a0840df30043286518e4a727c732d52755b0a17d9",
+      "taille": 101976
     },
     {
       "chemin": "web\\voitures\\valkyrie.webp",
-      "sha256": "4cdcc96ad8d79e11385bb81a41d732ba6b3fc38dcda4a6e71b3e2eb0f1f0181e",
-      "taille": 113152
+      "sha256": "847af8e255348f35b71cdb77ac332cc5fd255730080067f2109441d2e1c1279a",
+      "taille": 101062
     },
     {
       "chemin": "web\\voitures\\vanwall.webp",
-      "sha256": "014927aa501bf12b15fb39d2c8ae9af68d1558ed5ebf5f30013bd372ed1220d4",
-      "taille": 115518
+      "sha256": "10f86dcecb567089b98a0d0d0970d6ca86a71574d7e48b92b4c9d212bdca054e",
+      "taille": 100644
     },
     {
       "chemin": "web\\voitures\\fsr\\adess.webp",
-      "sha256": "8f5f0ac8469cb1ea6cc7c55ef1a5ff4535c3eef63e6322c9a34f8fd7bf9b6091",
-      "taille": 135764
+      "sha256": "1825827880df6bdcb1b252acd3bc073e4ad2a6a3699f59d8f4e5f9ec45b26119",
+      "taille": 117920
     },
     {
       "chemin": "web\\voitures\\fsr\\alpine.webp",
@@ -3014,8 +3179,8 @@
     },
     {
       "chemin": "web\\voitures\\fsr\\camaro.webp",
-      "sha256": "9d353d360d6ca03847af5a3900c49710fb1fd0e172beb3dcd70ff6a2b7b7f373",
-      "taille": 135344
+      "sha256": "d8c1601a092fc20032a6e43bdb76f529b6b195ab4b47b60761409952d08900da",
+      "taille": 113532
     },
     {
       "chemin": "web\\voitures\\fsr\\corvette.webp",
@@ -3024,8 +3189,8 @@
     },
     {
       "chemin": "web\\voitures\\fsr\\duqueine.webp",
-      "sha256": "ed9a1e98c3aa5b31f334fd420cf8fbf179b6f3fa013e01f5fab34a9da9528704",
-      "taille": 128532
+      "sha256": "dabfacbce2765924ba1c4c59953101465a60bc1a5ca672e3b0e8e0cf6f926d4f",
+      "taille": 120912
     },
     {
       "chemin": "web\\voitures\\fsr\\f499.webp",
@@ -3049,18 +3214,18 @@
     },
     {
       "chemin": "web\\voitures\\fsr\\ginetta.webp",
-      "sha256": "7fb6beeefaa8eb021f3e1b8eac638c276554617cb383996c50c45385293c330f",
-      "taille": 135112
+      "sha256": "9ee5c929b32d54a87065a02ab98e5340c385b0f283c4d0fc8a721821341bd7c3",
+      "taille": 117170
     },
     {
       "chemin": "web\\voitures\\fsr\\gr010.webp",
-      "sha256": "fd7fbf2d18694d679f69c033fb743c091d1910b74f330c0e2977536178318075",
-      "taille": 139488
+      "sha256": "882fea7b535d1567da003e738af19aa29de9d643a8d4482566783fd4db8d5d9f",
+      "taille": 126480
     },
     {
       "chemin": "web\\voitures\\fsr\\isotta.webp",
-      "sha256": "befa8401a8171d4d6839e627253f0ff6297091d38de1f487796b4893863953cd",
-      "taille": 135828
+      "sha256": "47f3d5cfeeaf19bf497f33fc02bb5c26414c36532b0f4fc791a9bc8591236d90",
+      "taille": 125434
     },
     {
       "chemin": "web\\voitures\\fsr\\lamborghini.webp",
@@ -3074,8 +3239,8 @@
     },
     {
       "chemin": "web\\voitures\\fsr\\ligier.webp",
-      "sha256": "076814279fcc951a0cc861bd9b0ceaa949be5ff2bae5ec2bf80ff7518c616926",
-      "taille": 128892
+      "sha256": "67c77cb918d7a24892bdf0277051c515064e9f51bdb71015e76600793f5b33a7",
+      "taille": 121020
     },
     {
       "chemin": "web\\voitures\\fsr\\mclaren.webp",
@@ -3114,8 +3279,8 @@
     },
     {
       "chemin": "web\\voitures\\fsr\\peugeot23.webp",
-      "sha256": "b03cb1d76d31d7dbe0461105c5821797b04b0d58c654fde79174239c1e57bac3",
-      "taille": 130968
+      "sha256": "efb3c066f0d7097316931f97ca196cd0baed20b2f9345a7569cb4fe661c043c2",
+      "taille": 121126
     },
     {
       "chemin": "web\\voitures\\fsr\\porsche.webp",
@@ -3124,18 +3289,18 @@
     },
     {
       "chemin": "web\\voitures\\fsr\\sc63.webp",
-      "sha256": "40156e3bd2de5cc3b78d003c073374cebcbb3864f536921fb4738e4cf550caf0",
-      "taille": 140554
+      "sha256": "fc7bb4b3d602c73d84ac50870fbd4b1f998277eafdeef5207996a34de6428d08",
+      "taille": 124092
     },
     {
       "chemin": "web\\voitures\\fsr\\scg.webp",
-      "sha256": "2227015df2f348059faceeeceafdaa97dd212309bf1f90d0eea50492f29db770",
-      "taille": 149558
+      "sha256": "506fbc966459a359402674efdeb9a6f88bdaa81335e76147be4fad25653d3eae",
+      "taille": 131278
     },
     {
       "chemin": "web\\voitures\\fsr\\tr010.webp",
-      "sha256": "b0dcc059b3b5ee58d7630269ec95d10b8065eb3116740bcae591ade1479f77fe",
-      "taille": 139852
+      "sha256": "eafed0c39f59021867510d60e6a8ca9b4abde50b99f6e9d2e11268a558e84947",
+      "taille": 126260
     },
     {
       "chemin": "web\\voitures\\fsr\\valkyrie.webp",
@@ -3144,8 +3309,8 @@
     },
     {
       "chemin": "web\\voitures\\fsr\\vanwall.webp",
-      "sha256": "93e56958f3e64370b94b11aa4e891b968d3f22478876c9dba675331ba5445d12",
-      "taille": 141000
+      "sha256": "9b987b027b5bf3f90efd51374d4af0b6afb8d33a7b6d0ddd303d0fc7273a1611",
+      "taille": 124358
     }
   ]
 }

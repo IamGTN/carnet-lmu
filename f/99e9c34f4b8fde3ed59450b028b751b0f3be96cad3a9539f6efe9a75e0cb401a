@@ -1,0 +1,29 @@
+import { $$ } from './ui.js';
+const APPUI = 300, BOUGE = 8;
+export function glisser(zone, quoi, fini) {
+  const tuiles = () => $$(quoi, zone), place = t => ({ x: t.offsetLeft, y: t.offsetTop });
+  const ranger = (t, avant, prise) => {
+    const l = tuiles(), P = new Map(l.map(x => [x, place(x)])); zone.insertBefore(t, avant); if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    for (const x of l) { if (x === prise) continue; const a = P.get(x), b = place(x); if (a.x !== b.x || a.y !== b.y) x.animate([{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], { duration: 170, easing: 'ease-out' }); }
+  };
+  const apres = t => { const l = tuiles(); return l[l.indexOf(t) + 1] ?? l.at(-1).nextSibling; };
+  zone.addEventListener('dragstart', e => e.preventDefault());
+  zone.addEventListener('keydown', e => { const t = e.target.closest?.(quoi), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!t || !d || !e.altKey) return; e.preventDefault(); const l = tuiles(), i = l.indexOf(t) + d; if (i < 0 || i >= l.length) return; ranger(t, d < 0 ? l[i] : apres(l[i])); t.focus(); fini(tuiles()); });
+  zone.addEventListener('pointerdown', e => {
+    const t = e.target.closest(quoi); if (!t || e.button || !zone.contains(t)) return; const x0 = e.clientX, y0 = e.clientY, avant = tuiles(); let pris = false, dx = 0, dy = 0, X = x0, Y = y0;
+    const suivre = () => { const o = place(t), r = t.offsetParent.getBoundingClientRect(); t.style.transform = `translate(${X - dx - r.left - o.x}px,${Y - dy - r.top - o.y}px) scale(1.04)`; };
+    const m = setTimeout(() => { pris = true; const r = t.getBoundingClientRect(); dx = x0 - r.left; dy = y0 - r.top; t.classList.add('prise'); zone.classList.add('range'); suivre(); }, APPUI);
+    const bouger = q => {
+      X = q.clientX; Y = q.clientY; if (!pris) { if (Math.hypot(X - x0, Y - y0) > BOUGE) lacher(); return; } q.preventDefault(); suivre();
+      const r = t.offsetParent.getBoundingClientRect(), sous = tuiles().find(o => { if (o === t) return false; const p = place(o); return X > r.left + p.x && X < r.left + p.x + o.offsetWidth && Y > r.top + p.y && Y < r.top + p.y + o.offsetHeight; }); if (!sous) return;
+      const l = tuiles(); ranger(t, l.indexOf(sous) < l.indexOf(t) ? sous : apres(sous), t); suivre();
+    };
+    const lacher = q => {
+      clearTimeout(m); removeEventListener('pointermove', bouger); removeEventListener('pointerup', lacher); removeEventListener('pointercancel', lacher); if (!pris) return; pris = false;
+      const de = t.style.transform; t.style.transform = ''; t.animate([{ transform: de }, { transform: 'none' }], { duration: 160, easing: 'ease-out' }).onfinish = () => { t.classList.remove('prise'); zone.classList.remove('range'); };
+      if (q?.type === 'pointerup') { const stop = c => { c.preventDefault(); c.stopPropagation(); }; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, { capture: true }), 50); }
+      const l = tuiles(); if (l.some((o, i) => o !== avant[i])) fini(l);
+    };
+    addEventListener('pointermove', bouger); addEventListener('pointerup', lacher); addEventListener('pointercancel', lacher);
+  });
+}

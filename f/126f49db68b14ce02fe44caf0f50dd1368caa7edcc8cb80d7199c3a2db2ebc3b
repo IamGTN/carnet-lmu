@@ -1,0 +1,177 @@
+import { ambiance } from './ambiances.js';
+import { corps } from './modeles.js';
+import { aujourdhui } from './calculs.js';
+import { FSR, NOM_PILOTE, ROBE, VIERGE } from './identite.js';
+export const secondaire = new URLSearchParams(location.search).has('stand');
+const canal = 'BroadcastChannel' in globalThis ? new BroadcastChannel('carnet') : null;
+export const etat = { carnet: null, dossier: '', avertissement: null, circuits: [], voitures: [], traces: {} };
+export const id = () => crypto.randomUUID ? crypto.randomUUID().slice(0, 13) : Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export async function api(methode, route, corps) {
+  const r = await fetch('/api/' + route, { method: methode, body: corps });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erreur ?? 'Le carnet ne répond pas.');
+  return j;
+}
+const lireJson = async u => { const r = await fetch(u); if (!r.ok) throw new Error('Fichier manquant : ' + u); return r.json(); };
+const GT3_EQUIPE = [['corvette', 'Corvette Z06', 'z06-gt3', 'corvette-z06'], ['lexus', 'Lexus RC F', 'rcf-gt3', 'lexus-rcf'], ['aston', 'Aston Martin Vantage', 'vantage-gt3', 'aston-vantage'], ['mustang', 'Ford Mustang', 'mustang-gt3', 'ford-mustang'], ['lamborghini', 'Lamborghini Huracán', 'huracan-gt3', 'lamborghini-huracan'], ['mclaren', 'McLaren 720S', '720s-gt3', 'mclaren-720s'], ['mercedes', 'Mercedes-AMG', 'amg-gt3', 'mercedes-amg']];
+const PROTOS_EQUIPE = [['alpine-a424', 'Alpine A424', 'alpine'], ['valkyrie', 'Aston Martin Valkyrie', 'valkyrie'], ['bmw-v8', 'BMW M Hybrid V8', 'bmwh'], ['cadillac', 'Cadillac V-Series.R', 'cadillac'], ['ferrari-499p', 'Ferrari 499P', 'f499'], ['genesis', 'Genesis GMR-001', 'genesis'], ['glickenhaus', 'Glickenhaus SCG 007', 'scg'], ['isotta', 'Isotta Fraschini Tipo 6', 'isotta'], ['sc63', 'Lamborghini SC63', 'sc63'], ['peugeot-9x8', 'Peugeot 9X8', 'peugeot'], ['9x8-2024', 'Peugeot 9X8 2024', 'peugeot'], ['9x8-2023', 'Peugeot 9X8 2023', 'peugeot23'], ['porsche-963', 'Porsche 963', 'p963'], ['gr010', 'Toyota GR010 Hybrid', 'gr010'], ['tr010', 'Toyota TR010 Hybrid', 'tr010'], ['vanwall', 'Vanwall Vandervell 680', 'vanwall'], ['oreca-wec', 'Oreca 07 WEC', 'oreca'], ['oreca-elms', 'Oreca 07 ELMS', 'orecaelms'], ['adess', 'ADESS AD25', 'adess'], ['duqueine', 'Duqueine D09', 'duqueine'], ['ginetta', 'Ginetta G61 Evo', 'ginetta'], ['ligier', 'Ligier JS P325', 'ligier'], ['camaro', 'Chevrolet Camaro ZL1', 'camaro']];
+export async function charger() {
+  const [rep, circuits, voitures, traces] = await Promise.all([api('GET', 'carnet'), lireJson('/data/circuits.json'), lireJson('/data/voitures.json'), lireJson('/data/traces.json')]);
+  Object.assign(etat, { dossier: rep.dossier, avertissement: rep.avertissement, version: rep.version, circuits, voitures, traces });
+  const premier = !rep.carnet;
+  etat.carnet = { prevues: [], strategies: [], modelesCoupes: [], modelesCircuits: {}, coupes: { 'depart-03': 'elms' }, saisons: [], equipiers: [], circuits: [], voitures: [], traces: {}, longueurs: {}, categories: {}, notesCircuits: {}, reglages: {}, ...(rep.carnet ?? await lireJson('/data/depart.json')) };
+  if (!etat.carnet.casques) {
+    const photo = etat.carnet.reglages.casquePhoto;
+    etat.carnet.casques = [{ id: 'casque', nom: 'Casque', debut: null, fin: null, histoire: '', modele: '/3d/casque.glb', photos: [...(photo ? [photo] : []), '/3d/casque-gauche.jpg', '/3d/casque-droite.jpg', '/3d/casque-arriere.jpg'], aVerifier: 'l\'arrière vu de face, le dessus et l\'arrière du côté gauche ne sont sur aucune photo. Les bandes y sont seulement prolongées.' }];
+    delete etat.carnet.reglages.casquePhoto;
+  }
+  if (!etat.carnet.garage) {
+    const evo = etat.carnet.voitures.find(v => /296.*evo/i.test(v.nom));
+    etat.carnet.garage = [{ id: 'ferrari', nom: 'Ferrari 296 Équipe', voiture: evo?.id ?? '296-gt3', image: '/voitures/ferrari-296.png' }];
+  }
+  let range = false;
+  if (!etat.carnet.reglages?.porscheRangee) {
+    const { garage } = etat.carnet;
+    if (!garage.some(g => g.voiture === '911-gt3')) garage.push({ id: 'porsche', nom: 'Porsche 911 Équipe', voiture: '911-gt3', image: '/voitures/porsche-911.png' });
+    (etat.carnet.reglages ??= {}).porscheRangee = true; range = true;
+  }
+  if (!etat.carnet.reglages?.bmwRangee && etat.carnet.sessions?.some(s => s.voiture === 'm4-gt3')) {
+    const { garage } = etat.carnet; if (!garage.some(g => g.voiture === 'm4-gt3')) garage.push({ id: 'bmw', nom: 'BMW M4 Équipe', voiture: 'm4-gt3', image: '/voitures/bmw-m4.png' }); (etat.carnet.reglages ??= {}).bmwRangee = true; range = true;
+  }
+  if (!etat.carnet.reglages?.gt3Rangees) {
+    const { garage } = etat.carnet; for (const [i, nom, voiture, image] of GT3_EQUIPE) if (!garage.some(g => g.voiture === voiture)) garage.push({ id: i + '', nom: nom + ' Équipe', voiture, image: `/voitures/${image}.png` });
+    (etat.carnet.reglages ??= {}).gt3Rangees = true; range = true;
+  }
+  if (!etat.carnet.reglages?.ferrariSeparees) {
+    const { garage } = etat.carnet, evo = etat.carnet.voitures.find(v => /296.*evo/i.test(v.nom))?.id, f = garage.find(g => g.id === 'ferrari' && g.image === '/voitures/ferrari-296.png');
+    if (evo && f) {
+      if (!garage.some(g => g.voiture === evo)) f.voiture = evo;
+      if (f.voiture === evo && /^Ferrari 296 Équipe( Racing)?$/.test(f.nom)) f.nom = 'Ferrari 296 Evo Équipe';
+      if (!garage.some(g => g.voiture === '296-gt3')) garage.splice(garage.indexOf(f) + 1, 0, { id: 'ferrari-296', nom: 'Ferrari 296 Équipe', voiture: '296-gt3', image: '/voitures/ferrari-296-gt3.png' });
+    }
+    (etat.carnet.reglages ??= {}).ferrariSeparees = true; range = true;
+  }
+  if (!etat.carnet.reglages?.protosRanges) {
+    const { garage } = etat.carnet; for (const [voiture, nom, image] of PROTOS_EQUIPE) if (!garage.some(g => g.voiture === voiture)) garage.push({ id: 'proto-' + voiture, nom: nom + (VIERGE ? '' : ' Équipe'), voiture, image: '/voitures/' + image + '.webp' });
+    (etat.carnet.reglages ??= {}).protosRanges = true; range = true;
+  }
+  if (!VIERGE && !etat.carnet.rangs?.some(r => Number.isInteger(r.drPoints) || Number.isInteger(r.srPoints))) { etat.carnet.rangs = [{ date: '2026-12-23', le: '2026-12-23T19:00:00.000Z', dr: 'S1', drPoints: 0, sr: 'S3', srPoints: 7 }]; range = true; }
+  if ((premier || range) && !secondaire) await enregistrer();
+}
+let enCours = null, encore = false, echec = null;
+const ecouteurs = new Set();
+export const surEtat = f => ecouteurs.add(f);
+const prevenir = e => ecouteurs.forEach(f => f(e));
+export const occupe = () => !!enCours;
+export function enregistrer() {
+  if (enCours) { encore = true; return enCours; }
+  enCours = (async () => {
+    try {
+      do {
+        encore = false;
+        prevenir({ type: 'cours' });
+        await api('PUT', 'carnet', JSON.stringify(etat.carnet, null, 1));
+      } while (encore);
+      echec = null; canal?.postMessage({ type: 'strategies', strategies: etat.carnet.strategies, equipiers: etat.carnet.equipiers });
+      prevenir({ type: 'ok', heure: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) });
+    } catch (e) { echec = e; prevenir({ type: 'echec', message: e.message }); }
+    finally { enCours = null; }
+    return !echec;
+  })();
+  return enCours;
+}
+export const sessions = () => etat.carnet.sessions;
+export const session = i => sessions().find(s => s.id === i);
+export const circuits = () => [...etat.circuits, ...etat.carnet.circuits]
+  .map(c => ({ ...c, traces: [...c.traces, ...(etat.carnet.traces[c.id] ?? [])] }))
+  .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+export const circuit = i => circuits().find(c => c.id === i) ?? { id: i, nom: i ?? '-', complet: '', pays: null, traces: [] };
+export const trace = (c, t) => circuit(c).traces.find(x => x.id === t) ?? null;
+export const nomTrace = (c, t) => trace(c, t)?.nom ?? 'Tracé à préciser';
+export const longueur = (c, t) => etat.carnet.longueurs[`${c}/${t}`] ?? trace(c, t)?.km ?? null;
+export const voitures = () => [...etat.voitures, ...etat.carnet.voitures].map(v => ({ ...v, cat: catNette(etat.carnet.categories[v.id] ?? v.cat, v.nom) }));
+export const voiture = i => voitures().find(v => v.id === i) ?? null;
+export const nomVoiture = i => voiture(i)?.nom ?? '-';
+export const voitureDuGarage = s => s.voiture ? etat.carnet.garage.find(g => g.voiture === s.voiture) ?? null : null;
+export const equipier = i => etat.carnet.equipiers.find(e => e.id === i) ?? null;
+export const nomPilote = i => i === 'moi' ? NOM_PILOTE : equipier(i)?.nom ?? '-';
+export const CATEGORIES = ['Hypercar', 'LMP2 WEC', 'LMP2 ELMS', 'LMP3', 'LMGT3', 'GTE', 'NASCAR', 'Autre'];
+const catNette = (k, nom) => k === 'LMP2' ? /elms/i.test(nom ?? '') ? 'LMP2 ELMS' : 'LMP2 WEC' : k;
+const CLASSES = [[/hyper|lmh|lmdh/i, 'Hypercar'], [/lmp2.*elms|elms.*lmp2/i, 'LMP2 ELMS'], [/lmp2/i, 'LMP2 WEC'], [/lmp3/i, 'LMP3'], [/gt3/i, 'LMGT3'], [/gte/i, 'GTE'], [/nascar|stock|cup car|innovative/i, 'NASCAR']];
+export const catDuJeu = classe => CLASSES.find(([r]) => r.test(classe ?? ''))?.[1] ?? null;
+export const catDe = s => voiture(s.voiture)?.cat ?? catNette(s.categorie, '') ?? 'Autre';
+export const nomCat = k => k === 'LMGT3' ? 'GT3' : k;
+export const catsDe = l => { const vues = new Set(l.map(catDe)); return CATEGORIES.filter(k => vues.has(k)); };
+export function forme(c, t) {
+  const f = etat.traces[`${c}/${t}`];
+  if (f) return f;
+  const defaut = circuit(c).traces.find(x => etat.traces[`${c}/${x.id}`]);
+  return defaut ? { ...etat.traces[`${c}/${defaut.id}`], approche: defaut.nom } : null;
+}
+export function poserSession(s) {
+  const l = sessions(), i = l.findIndex(x => x.id === s.id), maintenant = new Date().toISOString();
+  s.modifieLe = maintenant;
+  if (i >= 0) l[i] = s; else { s.creeLe = maintenant; l.push(s); }
+  etat.carnet.prevues = etat.carnet.prevues.filter(p => p.id !== s.id);
+  return enregistrer();
+}
+export function supprimerSession(i) { etat.carnet.sessions = sessions().filter(s => s.id !== i); return enregistrer(); }
+export function dupliquer(s) {
+  const c = structuredClone(s);
+  c.id = id(); c.date = aujourdhui(); c.images = []; for (const k of ['aConfirmer', 'creeLe', 'setupJeu', 'dr', 'drSens', 'drFleches', 'sr', 'srSens', 'srFleches']) delete c[k];
+  return c;
+}
+export const equipe = (garder = []) => etat.carnet.equipiers.filter(e => (!e.parti && !e.supprime) || garder.includes(e.id));
+export function ajouterEquipier(nom) {
+  const connu = etat.carnet.equipiers.find(e => e.nom.trim().toLowerCase() === nom.trim().toLowerCase()); if (connu) { delete connu.parti; delete connu.supprime; enregistrer(); return connu; }
+  const e = { id: id(), nom }; etat.carnet.equipiers.push(e); enregistrer(); return e;
+}
+export function supprimerEquipier(i) {
+  const k = etat.carnet, sert = [...k.sessions, ...k.prevues].some(s => (s.equipiers ?? []).some(p => (p.id ?? p) === i)) || k.sessions.some(s => s.qualif?.pilote === i) || k.strategies.some(s => (s.pilotes ?? []).some(p => p.id === i));
+  if (sert) equipier(i).supprime = true; else k.equipiers = k.equipiers.filter(e => e.id !== i); enregistrer();
+}
+export function ajouterVoiture(nom, cat) { const v = { id: id(), nom, cat }; etat.carnet.voitures.push(v); enregistrer(); return v; }
+export function ajouterCircuit(nom, pays, km) { const c = { id: id(), nom, complet: nom, pays, traces: [{ id: 'principal', nom: 'Principal', km }], perso: true }; etat.carnet.circuits.push(c); enregistrer(); return c; }
+export async function envoyerImage(fichier) { return (await api('POST', 'images', await fichier.arrayBuffer())).nom; }
+export async function envoyerModele(fichier) { return (await api('POST', 'modeles', await fichier.arrayBuffer())).nom; }
+export const urlPhoto = p => p.startsWith('/') ? p : '/images/' + p;
+export const corpsDe = g => g?.voiture && g.image !== '/voitures/ferrari-296-gt3.png' ?   corps(nomVoiture(g.voiture)) : null;
+export const robeDe = c => { const r = etat.carnet?.reglages?.robes?.[c]?.robe; return /^#[0-9a-f]{6}$/i.test(r ?? '') ? r : ROBE; };
+export const onglet = i => !etat.carnet?.reglages?.sansOnglets?.includes(i);
+export const teintes = c => ({ ...ambiance(c), ...etat.carnet?.reglages?.couleurs });
+export const robeDuModele = nom => robeDe(corps(nom));
+export function poserRobe(c, robe) { ((etat.carnet.reglages.robes ??= {})[c] = robe === ROBE ? null : { robe, image: null }) ?? delete etat.carnet.reglages.robes[c]; enregistrer(); }
+export function poserImageRobe(c, robe, image) { const r = etat.carnet.reglages.robes?.[c]; if (r?.robe === robe) { r.image = image; enregistrer(); } }
+export const auto = () => VIERGE ? !etat.carnet.reglages?.sansAuto : etat.carnet.reglages?.sansAuto === false;
+export const imageDe = g => { const r = g.image?.startsWith('/voitures/') ? etat.carnet.reglages.robes?.[corpsDe(g)] : null; return urlPhoto(r?.image ?? (VIERGE && FSR ? g.image?.replace(/^\/voitures\/(?=[^/]+$)/, '/voitures/fsr/') : g.image)); };
+const PHOTOS = new Set('adess alpine aston bmw bmwh cadillac camaro corvette duqueine f499 ferrari ferrari-evo genesis gr010 isotta lamborghini lexus ligier mclaren mercedes mustang oreca orecaelms p963 peugeot porsche sc63 scg valkyrie vanwall'.split(' '));
+export const photoDe = g => { if (!FSR || !g.image?.startsWith('/voitures/')) return imageDe(g); const n = nomVoiture(g.voiture), c = /296/.test(n) ? /evo/i.test(n) ? 'ferrari-evo' : 'ferrari' : corps(n); return PHOTOS.has(c) ? `/photos/${c}.webp` : imageDe(g); };
+export const urlModele = m => !m ? null : m.startsWith('/') ? m : '/modeles/' + m;
+export const prevues = () => etat.carnet.prevues;
+export const seuils = () => ({ jours: 14, sessions: 5, ...etat.carnet.reglages.alertes });
+const poser = (liste, x) => { const i = liste.findIndex(y => y.id === x.id); if (i >= 0) liste[i] = x; else liste.push(x); return enregistrer(); };
+export const poserPrevue = p => poser(etat.carnet.prevues, p);
+export const supprimerPrevue = i => { etat.carnet.prevues = prevues().filter(p => p.id !== i); return enregistrer(); };
+export const poserSaison = s => poser(etat.carnet.saisons, s);
+export const supprimerSaison = i => { etat.carnet.saisons = etat.carnet.saisons.filter(s => s.id !== i); return enregistrer(); };
+export const strategies = () => etat.carnet.strategies;
+export const strategie = i => strategies().find(s => s.id === i) ?? null;
+export const poserStrategie = s => poser(etat.carnet.strategies, s);
+export const supprimerStrategie = i => { etat.carnet.strategies = strategies().filter(s => s.id !== i); return enregistrer(); };
+const fenetres = new Set(), reponses = new Map(); let vivante = null;
+export const surAutreFenetre = f => { fenetres.clear(); fenetres.add(f); };
+const changer = (i, stand) => { const s = strategie(i); if (!s) return; if (stand) s.stand = stand; else delete s.stand; };
+if (canal) canal.onmessage = ({ data: m }) => {
+  if (!etat.carnet) return;
+  if (m.type === 'stand' && !secondaire) { changer(m.id, m.stand); canal.postMessage({ type: 'recu', n: m.n }); enregistrer(); fenetres.forEach(f => f()); }
+  if (m.type === "recu") reponses.get(m.n)?.();
+  if (m.type === "strategies" && secondaire) { etat.carnet.strategies = m.strategies; etat.carnet.equipiers = m.equipiers; fenetres.forEach(f => f()); }
+};
+export async function poserStand(i, stand) {
+  changer(i, stand); if (!secondaire) return enregistrer();
+  const n = id(), recu = new Promise(r => { reponses.set(n, () => r(true)); setTimeout(() => r(false), 700); }); canal.postMessage({ type: 'stand', id: i, stand, n });
+  const ok = await recu; reponses.delete(n); if (ok) return true;
+  const { carnet } = await api("GET", "carnet"); if (carnet) { etat.carnet = { ...etat.carnet, ...carnet }; etat.carnet.strategies ??= []; } changer(i, stand); return enregistrer();
+}
+export const coupeDe = i => etat.carnet.coupes[i] ?? null;
+export const poserCoupe = (i, m) => { if (m) etat.carnet.coupes[i] = m; else delete etat.carnet.coupes[i]; return enregistrer(); };
