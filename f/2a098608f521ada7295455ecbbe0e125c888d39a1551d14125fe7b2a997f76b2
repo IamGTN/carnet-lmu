@@ -1,0 +1,33 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as F from './film.js';
+import { h, drapeau } from './ui.js';
+const s_ = n => n > 1 ? 's' : '', nom = s => s.nom || D.circuit(s.circuit).nom;
+export function lire(s) {
+  const f = s.mesures?.film, tour = f?.tours ?? s.mesures?.toursVoiture ?? s.tours ?? null, sur = f?.classement?.length ? Math.max(tour ?? 0, ...f.classement.map(x => x.tours)) : null;
+  const l = f?.suivi && tour ? f.evts.filter(e => e.k === 'contact' && e.n >= tour - 1) : [], choc = l.findLast(e => e.fort) ?? null, leger = !choc && l.at(-1) || null, cause = F.cause(f?.cause);
+  const genre = f?.statut === 'DQ' ? 'dq' : f?.cause === 'Fuel' ? 'essence' : choc || f?.cause === 'Accident' ? 'choc' : cause ? 'panne' : 'inconnu';
+  return { s, tour, sur, choc, leger, cause, genre, suivi: !!f?.suivi };
+}
+export function resumer(sessions) {
+  const T = C.trier(sessions.filter(s => C.estCourse(s) && (s.abandon || s.arrivee != null))), l = T.filter(s => s.abandon).map(lire);
+  const par = cle => { const m = new Map(); for (const s of T) { const k = cle(s); if (!k) continue; const x = m.get(k) ?? { s, courses: 0, n: 0 }; x.courses++; if (s.abandon) x.n++; m.set(k, x); } return [...m.values()].filter(x => x.n).sort((a, b) => b.n - a.n || a.courses - b.courses); };
+  return { courses: T.length, l, chocs: l.filter(x => x.genre === 'choc').length, tot: l.filter(x => x.tour != null && x.tour <= 2).length, circuits: par(s => s.circuit), voitures: par(s => s.voiture) };
+}
+const dire = x => {
+  if (x.genre === 'dq') return 'Disqualification'; const avec = x.choc?.avec?.length ? ` avec ${x.choc.avec[0].replace(/#\d+$/, '')}` : '', fin = x.cause && x.cause !== 'accident' ? `, ${x.cause}` : '';
+  if (x.genre === 'choc') return x.choc ? `Choc au tour ${x.choc.n}${avec}${fin}` : 'Accident';
+  if (x.cause) return x.cause[0].toUpperCase() + x.cause.slice(1); return x.leger ? `Contact léger au tour ${x.leger.n}` : x.suivi ? 'Aucun contact juste avant' : 'Cause inconnue';
+};
+export async function abandons(zone) {
+  const r = resumer(D.sessions()), n = r.l.length; if (!n) { zone.innerHTML = h`<p class="vide">Aucun abandon dans le carnet.</p>`; return; }
+  const gros = (t, v, note, c = '') => h`<div><span>${t}</span><b class="${c}">${v}</b>${note ? h`<small>${note}</small>` : ''}</div>`;
+  const barres = (l, f) => { const max = Math.max(...l.map(x => x.n)); return h`<div class="x-barres x-ab">${l.map(x => h`<div>${f(x.s)}<i class="moins" style="--p:${(x.n / max * 100).toFixed(1)}%"></i><b>${x.n}</b><small>sur ${x.courses} course${s_(x.courses)}</small></div>`)}</div>`; };
+  zone.innerHTML = h`<div class="x-gros">${gros('Abandons', n, `sur ${C.nombre(r.courses)} courses, ${C.nombre(n / r.courses * 100)} %`)}${gros('Juste après un choc', r.chocs, `sur ${n}`, r.chocs ? 'moins' : '')}${gros('Dans les deux premiers tours', r.tot, `sur ${n}`, r.tot ? 'moins' : '')}</div>
+    <div class="x-duo"><section><h2>Par circuit</h2>${barres(r.circuits, s => h`<span>${drapeau(D.circuit(s.circuit).pays)}<b>${D.circuit(s.circuit).nom}</b></span>`)}</section><section><h2>Par voiture</h2>${barres(r.voitures, s => h`<span><b>${D.nomVoiture(s.voiture)}</b></span>`)}</section></div>
+    <h2>Course par course</h2><div class="x-barres x-arret">${r.l.map(x => h`<a href="#/sessions/${x.s.id}">${drapeau(D.circuit(x.s.circuit).pays)}<span><b>${nom(x.s)}</b><small>${C.dateCourte(x.s.date)}${x.s.voiture ? ` · ${D.nomVoiture(x.s.voiture)}` : ''}</small></span><span class="x-chemin"><i class="${x.genre === 'choc' ? 'moins' : 'neutre'}" style="--p:${x.sur ? (x.tour / x.sur * 100).toFixed(1) : 0}%"></i></span><b>${x.tour ? h`Tour ${x.tour}${x.sur ? h`<small> sur ${x.sur}</small>` : ''}` : '-'}</b><small>${dire(x)}</small></a>`)}</div>`;
+}
+export function constat() {
+  const r = resumer(D.sessions()), n = r.l.length; if (n < 3) return null;
+  return { outil: 'abandons', val: C.nombre(n), u: `sur ${C.nombre(r.courses)}`, cl: 'moins', titre: 'Courses abandonnées', texte: r.chocs ? `Dont ${r.chocs} juste après un choc.` : 'Aucune juste après un choc.' };
+}

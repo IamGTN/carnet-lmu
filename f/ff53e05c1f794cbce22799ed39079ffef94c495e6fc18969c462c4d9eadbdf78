@@ -1,0 +1,72 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { h, $ } from './ui.js';
+import { EQUIPE, NOM_PILOTE, SIGLE } from './identite.js';
+import { circuitDuMoment } from './couleurs.js';
+const FONCE = 2.15, TRAVERSE = 3.5, doux = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+let decor = null, demande = false, dire; const decorPret = new Promise(r => dire = r);
+export const confierDecor = (d, attendre) => { decor = d; dire(); if (demande || !attendre) d.lever(true); };
+export const enCours = () => document.body.classList.contains('ouvre');
+const lever = seul => { if (demande) return; demande = true; decor?.lever(seul); };
+export const montrerDecor = () => { lever(true); decor?.arriver?.(); };
+export function preparerOuverture() {
+  let vu = true; try { vu = sessionStorage.getItem('ouverture'); sessionStorage.setItem('ouverture', '1'); } catch {   }
+  if (vu || D.etat.carnet.reglages?.sansFilm || !['', '#/', '#'].includes(location.hash)) { document.body.classList.remove('ouvre'); return false; }
+  document.body.classList.add('ouvre'); return true;
+}
+export async function jouerOuverture() {
+  const casque = C.casqueActuel(D.etat.carnet.casques), url = casque && D.urlModele(casque.modele), o = document.createElement('div'); o.className = 'ouverture';
+  o.innerHTML = h`<b class="numero">${SIGLE}</b><div class="scene-casque"></div><button type="button">Passer</button>`; document.body.append(o);
+  let fini = false, range = false, arreter = () => {}, liberer = () => {}, sortie; const attente = new Promise(r => sortie = r);
+  const ranger = t => { if (range) return; range = true; const n = $('.numero', o), a = n.getBoundingClientRect(), z = $('.marque b').getBoundingClientRect(); if (a.width) n.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${z.left - a.left}px,${z.top - a.top}px) scale(${z.width / a.width},${z.height / a.height})`, opacity: 1 }], { duration: t, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' }); };
+  const terminer = (vite, t = vite ? 260 : 750) => {
+    if (fini) return; fini = true; lever(vite); decor?.arriver?.(); removeEventListener('keydown', touche, true); document.body.classList.remove('ouvre'); if (!vite) ranger(t);
+    $('.scene-casque', o).animate({ opacity: 0 }, { duration: t, easing: 'ease-in-out', fill: 'forwards' }); if (vite) o.animate({ opacity: 0 }, { duration: t, fill: 'forwards' });
+    setTimeout(() => { arreter(); o.remove(); sortie(); setTimeout(() => liberer(), 2500); }, t + 30);
+  };
+  const touche = e => { if (e.key === 'Tab') return; e.preventDefault(); e.stopPropagation(); terminer(true); }; addEventListener('keydown', touche, true); o.onclick = () => terminer(true);
+  try {
+    if (!url) { await filmCircuit(o); if (!fini) terminer(false); return attente; }
+    const pret = scene3d($('.scene-casque', o), url, circuitDuMoment() ?? 'le-mans'), s = await Promise.race([pret, new Promise(r => setTimeout(r, 6000))]);
+    if (fini || !s) { pret.then(x => { x?.arreter(); x?.liberer(); }); terminer(true); return attente; }
+    arreter = s.arreter; liberer = s.liberer; await Promise.race([decorPret, new Promise(r => setTimeout(r, 3500))]); if (fini) return attente;
+    $('.numero', o).classList.add('vient'); let leve = false;
+    s.jouer(t => { if (t > FONCE - .15) ranger(700); if (t > TRAVERSE - .55 && !leve) { leve = true; lever(); } if (t >= TRAVERSE) terminer(false, 620); }); setTimeout(() => terminer(true), TRAVERSE * 1000 + 2500);
+  } catch (e) { console.warn('Ouverture sans casque :', e.message); $('.numero', o).classList.add('vient'); lever(); setTimeout(() => terminer(false), 1800); }
+  return attente;
+}
+async function filmCircuit(o) {
+  const c = circuitDuMoment() ?? 'le-mans', p = D.forme(c, D.circuit(c)?.traces[0]?.id)?.pts ?? [], X = p.filter((_, i) => i % 2 === 0), Y = p.filter((_, i) => i % 2), x = Math.min(...X), y = Math.min(...Y), l = Math.max(...X) - x, H = Math.max(...Y) - y;
+  const d = p.length ? 'M' + X.map((v, i) => `${v} ${Y[i]}`).join('L') + 'Z' : '';
+  $('.scene-casque', o).outerHTML = h`<div class="scene-casque film">${d ? h`<svg viewBox="${x - 40} ${y - 40} ${l + 80} ${H + 80}" aria-hidden="true"><path class="trait" pathLength="1" d="${d}"/><path class="phare" pathLength="1" d="${d}"/></svg>` : ''}<p><b>${NOM_PILOTE}</b><span>${EQUIPE}</span></p></div>`;
+  $('.numero', o).classList.add('vient', 'tard'); await new Promise(r => setTimeout(r, 2300)); lever(); await new Promise(r => setTimeout(r, 1100));
+}
+async function scene3d(zone, url, circuit) {
+  const [THREE, { studio, chargerModele }] = await Promise.all([import('/js/three/three.module.js'), import('./scene3d.js')]);
+  const modele = (await chargerModele(url)).clone(); if (!zone.isConnected) return null;
+  const rendu = new THREE.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .02, 50), pivot = new THREE.Group(); rendu.toneMapping = THREE.NeutralToneMapping; scene.environment = studio(rendu); scene.add(pivot); pivot.add(modele);
+  const boite = new THREE.Box3().setFromObject(modele), t3 = boite.getSize(new THREE.Vector3()), c = boite.getCenter(new THREE.Vector3()), k = 2 / Math.max(t3.x, t3.y, t3.z); modele.scale.multiplyScalar(k); modele.position.sub(c.multiplyScalar(k)); pivot.updateMatrixWorld(true);
+  const visiere = modele.getObjectByName('visiere'), but = new THREE.Vector3(0, .1, 1); let reflet = null;
+  if (visiere?.isMesh) {
+    const b = new THREE.Box3().setFromObject(visiere), m = b.getCenter(new THREE.Vector3()), coup = new THREE.Raycaster(new THREE.Vector3(m.x, m.y, 9), new THREE.Vector3(0, 0, -1)).intersectObject(visiere, false)[0]; but.copy(coup?.point ?? m.setZ(b.max.z));
+    const im = new Image(); im.src = `/maquettes/${circuit}.webp`; try { await im.decode(); const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+      reflet = new THREE.Mesh(visiere.geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { map: { value: t }, force: { value: 0 }, plein: { value: 0 }, ecran: { value: new THREE.Vector2(1, 1) }, forme: { value: im.width / im.height } },
+        vertexShader: 'varying vec3 n, p; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); p = m.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * m; }',
+        fragmentShader: 'uniform sampler2D map; uniform float force, plein, forme; uniform vec2 ecran; varying vec3 n, p; void main(){ vec3 N = normalize(n), V = normalize(p); if (dot(N, V) > 0.) N = -N; vec3 r = reflect(V, N); vec2 a = r.xy / (1. + max(r.z, -.6)) * vec2(.62, -.62 * forme); a = vec2(a.x, -a.y) * .85 + .5; vec2 e = gl_FragCoord.xy / ecran - .5; float q = ecran.x / ecran.y; e = q > forme ? vec2(e.x, e.y * forme / q) : vec2(e.x * q / forme, e.y); vec2 u = mix(a, e + .5, plein); vec2 d = smoothstep(vec2(0.), vec2(.09), u) * smoothstep(vec2(0.), vec2(.09), 1. - u); float bord = mix(d.x * d.y, 1., plein); vec4 q4 = texture2D(map, clamp(u, 0., 1.)); vec3 c = mix(vec3(.004, .008, .02), q4.rgb, q4.a); gl_FragColor = vec4(c, force * bord);\n#include <colorspace_fragment>\n}' })); reflet.renderOrder = 3; visiere.add(reflet); } catch (e) { console.warn('Reflet absent :', e.message); }
+  }
+  const contre = new THREE.DirectionalLight('#dfe8ff', 0), face = new THREE.DirectionalLight('#ffffff', 0); contre.position.set(3, 2.5, -5); scene.add(contre, face); zone.append(rendu.domElement); let loin = 9;
+  const taille = () => { const l = zone.clientWidth, H = zone.clientHeight; if (!l || !H) return; rendu.setPixelRatio(Math.min(devicePixelRatio, 2)); rendu.setSize(l, H, false); cam.aspect = l / H; loin = 7.6 / Math.min(1, cam.aspect); reflet?.material.uniforms.ecran.value.set(rendu.domElement.width, rendu.domElement.height); }; taille(); addEventListener('resize', taille);
+  const dessin = t => {
+    const u = 1 - (1 - Math.min(1, t / 2.3)) ** 3, f = doux(FONCE - .5, TRAVERSE - .45, t), g = Math.max(0, Math.min(1, (t - FONCE) / (TRAVERSE - FONCE))) ** 1.7, reste = (loin - but.z) * (.05 / (loin - but.z)) ** g, v = 1 - reste / (loin - but.z);
+    pivot.rotation.set(.1 * (1 - f), (-.62 - 4.4 * (1 - u)) * (1 - f), 0);
+    scene.environmentIntensity = .02 + .98 * doux(.35, 1.7, t); contre.intensity = 9 * doux(0, .5, t) * (1 - .75 * doux(1, 2.2, t)); face.position.set(-7 + 9 * u, 3, 4); face.intensity = 2.4 * doux(.4, 1.1, t) * (1 - .6 * doux(1.5, 2.6, t));
+    cam.position.set(but.x * v, but.y * v, but.z + reste); cam.lookAt(but.x * v, but.y * v, 0); cam.fov = 24 + 26 * g; cam.updateProjectionMatrix(); if (reflet) { reflet.material.uniforms.force.value = .78 * doux(1.1, 2.2, t) + .22 * doux(.5, .9, g); reflet.material.uniforms.plein.value = doux(.35, .85, g); } rendu.render(scene, cam);
+  };
+  let id = 0; dessin(0); await new Promise(r => setTimeout(r, 30));
+  return {
+    dessin,
+    jouer: f => { let t = 0, avant = null; const boucle = n => { id = requestAnimationFrame(boucle); const dt = avant == null ? 0 : Math.min(.05, (n - avant) / 1000); avant = n; t += dt; dessin(t); f(t); }; id = requestAnimationFrame(boucle); },
+    arreter: () => { cancelAnimationFrame(id); removeEventListener('resize', taille); },
+    liberer: () => { scene.environment.dispose(); if (reflet) { reflet.material.uniforms.map.value.dispose(); reflet.material.dispose(); visiere.remove(reflet); } rendu.dispose(); rendu.forceContextLoss(); },
+  };
+}

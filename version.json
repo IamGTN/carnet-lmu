@@ -1,6 +1,6 @@
 {
-  "version": "1.4.3",
-  "nouveau": "Hypercars, LMP2, LMP3 et NASCAR redessinées, garage avec les logos des marques, coéquipiers à ranger dans l'ordre voulu, setups plus lisibles, les nouveautés signalées par un « new » rouge.",
+  "version": "1.5.0",
+  "nouveau": "Les abandons, ce que coûte chaque voiture qui te double ou que tu doubles, et un voyant pour la télémétrie.",
   "fichiers": [
     {
       "chemin": "Accessibility.dll",
@@ -9,17 +9,17 @@
     },
     {
       "chemin": "Carnet LMU.deps.json",
-      "sha256": "41030ccb341900501b2360ff085e10e0408dc5e03d5bd1b189550d51ccc9ed55",
+      "sha256": "8467c712ffc1110c057c2993b3a116a7fe6f52512311db11a54737ee6f4b322d",
       "taille": 37812
     },
     {
       "chemin": "Carnet LMU.dll",
-      "sha256": "de7b6656e3b6a1f607754a78e6c8ccb9a7ff9e2616f7211fe3cdf56086aaecc9",
+      "sha256": "cd6ea314e2d4479d7afeb349b54b99aa59b1941076bca9114ac229d8f71095e0",
       "taille": 32256
     },
     {
       "chemin": "Carnet LMU.exe",
-      "sha256": "43a712b38681e6ab4d1ae52ba62f315efe1d326551853d123dc22087ceabfa1c",
+      "sha256": "6c8854efede75e24691f70f3d3b326a80504b50a05a189067c7883d9e9e8a229",
       "taille": 161280
     },
     {
@@ -29,8 +29,8 @@
     },
     {
       "chemin": "Carnet.Core.dll",
-      "sha256": "6ac08f431fe360cc5f645d63c4783c6ec4b3aa29453d6a7c3c28494e381b932a",
-      "taille": 324096
+      "sha256": "215578639b76347e31b664cc77f2344ee3f625f707f2d6bd04e552544d92b6c9",
+      "taille": 325632
     },
     {
       "chemin": "clretwrc.dll",
@@ -1353,9 +1353,14 @@
       "taille": 1734
     },
     {
+      "chemin": "web\\3d\\casque-13.glb",
+      "sha256": "c064b86ff7cc3950e7f8660fe8091316429045e76ec5e840b5c8b1551d0a1fcc",
+      "taille": 12342176
+    },
+    {
       "chemin": "web\\css\\style.css",
-      "sha256": "aa187c50ce792246faac9d11d81065a7191d0cffc27387a677adced5446ce884",
-      "taille": 195469
+      "sha256": "b67d1f7ad6db04b319a771c31400d71f78d23285bccc215f00369bbbc140cf70",
+      "taille": 197732
     },
     {
       "chemin": "web\\data\\circuits.json",
@@ -2003,6 +2008,11 @@
       "taille": 860
     },
     {
+      "chemin": "web\\js\\abandons.js",
+      "sha256": "2a098608f521ada7295455ecbbe0e125c888d39a1551d14125fe7b2a997f76b2",
+      "taille": 4112
+    },
+    {
       "chemin": "web\\js\\affichage.js",
       "sha256": "2e8ba27be7d08066d9dc6d39cac930682c97d3ccff3ec71e5c7154aff3d7cc85",
       "taille": 8287
@@ -2024,8 +2034,8 @@
     },
     {
       "chemin": "web\\js\\app.js",
-      "sha256": "b9c9e5741347a47344bc2eda33c411b4e488b500903d5c180ffe6ad59201c0b6",
-      "taille": 8815
+      "sha256": "b01579d11236a78bb7d2bc7d0a79666d711566f7dc794df3bc2b576dd4ed4274",
+      "taille": 9157
     },
     {
       "chemin": "web\\js\\atelier.js",
@@ -2094,8 +2104,8 @@
     },
     {
       "chemin": "web\\js\\casques.js",
-      "sha256": "a84f8814364ba69e341100249a41efdae8210eab96312e423ce730a96c243724",
-      "taille": 6424
+      "sha256": "05bbee6dc7e4a77b037eaa8f5b6e863eb4a5d82a65e61aaf392b0959628e40ba",
+      "taille": 6642
     },
     {
       "chemin": "web\\js\\chaleur3d.js",
@@ -2109,8 +2119,8 @@
     },
     {
       "chemin": "web\\js\\charger.js",
-      "sha256": "f5858400616beeeeb76454ab74cc5ca3dc436599efe6c6efc754c1e8915a3607",
-      "taille": 6772
+      "sha256": "7de6777db27ea84a085e97ad81476cfd69f4ff86eaf6baf9c51ce4b22e1432f9",
+      "taille": 6905
     },
     {
       "chemin": "web\\js\\chiffres-calculs.js",
@@ -2179,13 +2189,18 @@
     },
     {
       "chemin": "web\\js\\course-calculs.js",
-      "sha256": "42aa9c12769158f6ca58294242029edaed3ea880756f687e19e11521bc002792",
-      "taille": 12858
+      "sha256": "e4a2f73ba8b7ee0e07a022e58945f57553ca4e3b9bc474b7b65e500fde55ef95",
+      "taille": 13524
     },
     {
       "chemin": "web\\js\\decor.js",
       "sha256": "c63f6f6ec9444fa12c630ffba24a51e652e57d00a28c609f325105eef3a40409",
       "taille": 10897
+    },
+    {
+      "chemin": "web\\js\\decouverte.js",
+      "sha256": "f48c15f83ff4ee5efaa0680bc5094f3d0546b33b2219a42507b85f2454bd50d8",
+      "taille": 17002
     },
     {
       "chemin": "web\\js\\devers.js",
@@ -2289,8 +2304,8 @@
     },
     {
       "chemin": "web\\js\\jeu.js",
-      "sha256": "c01153323cac7598a1c78cedf344d0910068961ee4b926fe4fb678fb91be4b0e",
-      "taille": 12475
+      "sha256": "d9fe482f4a568dee41ace1896c7fc29985ef2bc96daac11a62b2a9e8e412b103",
+      "taille": 12601
     },
     {
       "chemin": "web\\js\\journal.js",
@@ -2359,8 +2374,8 @@
     },
     {
       "chemin": "web\\js\\neuf.js",
-      "sha256": "f68263a6a79eb416a4f514d289f34c8da77b684a24f320aa77dfe19bd7881d89",
-      "taille": 5994
+      "sha256": "351b205c478022a44fb7c99bbd2fbe807edcda136a1bc2823ef60ea6d8f17e20",
+      "taille": 6641
     },
     {
       "chemin": "web\\js\\nouveautes-circuit.js",
@@ -2369,18 +2384,18 @@
     },
     {
       "chemin": "web\\js\\nouveautes-courses.js",
-      "sha256": "dfdc65fce9b0761cda7595f3debaecbee1da5b1825d5184ef4aefde378bb82ed",
-      "taille": 28229
+      "sha256": "a663165e5eadfe1b6be34e933a25db899e437590dd0b79d6a7efd46e0e470c40",
+      "taille": 29177
     },
     {
       "chemin": "web\\js\\nouveautes.js",
-      "sha256": "c8ef52557078ecb5eb7b1fda81dbde477ed058bd9253ac2a5a04ae28a5ac5136",
-      "taille": 26239
+      "sha256": "05695a59c45ab84c7e6417bb543efd9a90bc656d8db9573435bf3a69b1a5bb79",
+      "taille": 27501
     },
     {
       "chemin": "web\\js\\ouverture.js",
-      "sha256": "01b40a92aadb0eb055e4ac15151474f05e345043207bddea2c0da0070e12ba22",
-      "taille": 9427
+      "sha256": "ff53e05c1f794cbce22799ed39079ffef94c495e6fc18969c462c4d9eadbdf78",
+      "taille": 9499
     },
     {
       "chemin": "web\\js\\passages.js",
@@ -2444,8 +2459,8 @@
     },
     {
       "chemin": "web\\js\\scene3d.js",
-      "sha256": "1b36cf8e8888323b025cf899a43e4a97561d64c6845fe3a9da8faedb22b3a932",
-      "taille": 5532
+      "sha256": "158add0e78a70a85f092360230a05ed1a0b6dae79eb8f3b2fb9ee81915c788a3",
+      "taille": 5599
     },
     {
       "chemin": "web\\js\\seance.js",
@@ -2481,6 +2496,11 @@
       "chemin": "web\\js\\strategie.js",
       "sha256": "5a177d437ffa820e208cb1f87424c2fe8f433953069a79c22f682711a5adca51",
       "taille": 29930
+    },
+    {
+      "chemin": "web\\js\\telemetrie.js",
+      "sha256": "637f12dfa7a8bd22017c0bf03523c4cf64f3d00578f013450a23f9fcf73935e7",
+      "taille": 1187
     },
     {
       "chemin": "web\\js\\toutes-les-voitures.js",
@@ -2519,8 +2539,8 @@
     },
     {
       "chemin": "web\\js\\vues.js",
-      "sha256": "06868ea54d2989f471c4a8e581b27555c4a8e3d81f22c96d9d264c9ef4e96983",
-      "taille": 50850
+      "sha256": "3d241c3a52040cd2cba3dcfa734d273ecf664e2d570a1ff5b663e2157434279c",
+      "taille": 51665
     },
     {
       "chemin": "web\\js\\three\\BufferGeometryUtils.js",
@@ -2859,8 +2879,8 @@
     },
     {
       "chemin": "web\\photos\\duqueine.webp",
-      "sha256": "df9684976f50f160cc958322dc657a385d4c44a20ae59277400feefe78cd4dea",
-      "taille": 49638
+      "sha256": "1d0cfd52fdfe4a8afc982f43b9331cf2e96cfe7649390aa1714d57c35ddd007b",
+      "taille": 51606
     },
     {
       "chemin": "web\\photos\\f499.webp",

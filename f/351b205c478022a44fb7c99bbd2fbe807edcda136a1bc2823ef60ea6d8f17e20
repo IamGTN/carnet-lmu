@@ -1,0 +1,54 @@
+import * as D from './donnees.js';
+import { h, $, $$ } from './ui.js';
+export const NEUF = [
+  { id: 'film-categorie', v: 140, page: 'circuits', ou: '.classes-temps', titre: 'La cinématique suit la catégorie', texte: 'Choisis une catégorie ici, puis ouvre un circuit : tous les chiffres du film sont ceux de cette catégorie.' },
+  { id: 'lmp2-separees', v: 140, page: 'circuits', ou: '.classes-temps [data-cat="LMP2 ELMS"]', titre: 'LMP2 : ELMS et WEC séparées', texte: 'Ce sont deux voitures différentes dans le jeu. Chacune a maintenant ses records et ses chiffres.' },
+  { id: 'ordre-equipe', v: 140, page: 'equipiers', ou: '.e-equipe:has(.carte-pilote)', titre: 'Range ton équipe', texte: 'Garde le clic appuyé sur un nom, puis glisse-le où tu veux. L\'ordre est gardé.' },
+  { id: 'vraies-photos', v: 140, page: 'garage', ou: '.parc', titre: 'Les vraies photos', texte: 'Chaque voiture a sa photo, le logo et le nom de sa marque. Clique sur l\'une d\'elles pour la voir en 3D.' },
+  { id: 'formes-scannees', v: 140, page: 'garage', ou: '.piste', titre: 'Des formes relevées sur tes photos', texte: 'Hypercars, LMP2, LMP3 et NASCAR : la 3D est redessinée d\'après les mesures prises sur leur photo. La vue démontée aussi.' },
+  { id: 'choix-setup', v: 140, page: 'setups', ou: '.y-barre:has(.y-case)', titre: 'Un choix plus simple', texte: 'La voiture, le circuit et le setup affichés sont écrits ici en grand. Clique sur une case pour changer.' },
+  { id: 'donnees-voiture', v: 140, page: 'donnees', ou: '.y-barre:has(.y-case)', titre: 'Chaque voiture a ses chiffres', texte: 'Réservoir, usure, vitesse, arrêts : plus rien n\'est mélangé. Choisis la voiture, puis un de ses circuits.' },
+  { id: 'abandons', v: 150, page: 'nouveautes', ou: '[href="#/nouveautes/abandons"]', titre: 'Les abandons', texte: 'À quel tour chaque course s\'est arrêtée, où, et s\'il y a eu un choc juste avant.' },
+  { id: 'entre-categories', v: 150, page: 'nouveautes', ou: '[href="#/nouveautes/passer"]', titre: 'Entre catégories', texte: 'Ce que coûte chaque voiture qui te double, et maintenant aussi chaque voiture plus lente que tu doubles.' },
+  { id: 'telemetrie', v: 150, page: 'reglages', ou: '.t-reglage', titre: 'La télémétrie', texte: 'Un voyant dit si le jeu l\'enregistre. Sans elle, le coach et l\'usure des pneus restent vides.' },
+];
+export const VERSION = Math.max(...NEUF.map(n => n.v));
+const R = () => D.etat.carnet.reglages ??= {}, vus = () => new Set(R().vus ?? []), lus = () => new Set(R().lus ?? []);
+export const commencer = () => { R().depuis = VERSION; };
+export const restants = page => { const v = vus(), d = R().depuis ?? 0; return NEUF.filter(n => n.v > d && !v.has(n.id) && (!page || n.page === page) && D.onglet(n.page)); };
+const noter = (cle, ids) => { R()[cle] = [...new Set([...(R()[cle] ?? []), ...ids])]; D.enregistrer(); };
+let bulle = null, suivi = 0;
+const fermer = () => { bulle?.remove(); bulle = null; $$('.vise-neuf').forEach(e => e.classList.remove('vise-neuf')); };
+function onglets() { const p = new Set(restants().map(n => n.page)); $$('#barre [data-nav]').forEach(a => a.classList.toggle('a-neuf', p.has(a.dataset.nav))); }
+const vu = n => { if (!vus().has(n.id)) { noter('vus', [n.id]); onglets(); } };
+function placer(cible) {
+  const r = cible.getBoundingClientRect(), l = bulle.offsetWidth, H = bulle.offsetHeight, bas = r.bottom + H + 26 < innerHeight, x = Math.max(14, Math.min(innerWidth - l - 14, r.left + Math.min(r.width, 420) / 2 - l / 2)), y = bas ? r.bottom + 16 : Math.max(80, r.top - H - 16);
+  bulle.style.left = `${x}px`; bulle.style.top = `${y}px`; bulle.classList.toggle('haut', !bas); bulle.style.setProperty('--x', `${Math.max(22, Math.min(l - 22, r.left + Math.min(r.width, 420) / 2 - x))}px`);
+}
+function expliquer(n, cible, suite = []) {
+  fermer(); bulle = document.createElement('aside'); bulle.className = 'bulle-neuf'; bulle.setAttribute('role', 'status');
+  bulle.innerHTML = h`<i>new</i><b>${n.titre}</b><p>${n.texte}</p><footer><button type="button" class="principal">${suite.length ? 'Suivant' : 'Compris'}</button></footer>`; document.body.append(bulle); cible.classList.add('vise-neuf'); placer(cible);
+  $('button', bulle).onclick = () => { vu(n); poserMarques(n.page); if (suite.length) montrer(suite); else fermer(); };
+}
+function montrer(l) {
+  const [n, ...suite] = l, cible = $(n.ou, $('#page')); if (!cible) return suite.length ? montrer(suite) : fermer();
+  const r = cible.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) cible.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center', behavior: 'instant' }); expliquer(n, cible, suite);
+}
+const marques = new Map();
+function poserMarques(page) {
+  const l = restants(page); for (const [id, m] of marques) if (!m.isConnected || !l.some(n => n.id === id)) { m.remove(); marques.delete(id); }
+  for (const n of l) { if (marques.has(n.id)) continue; const c = $(n.ou, $('#page')); if (!c) continue; const m = document.createElement('i'); m.className = 'marque-neuf'; m.textContent = 'new'; m.dataset.neuf = n.id; if (getComputedStyle(c).position === 'static') c.style.position = 'relative'; c.append(m); marques.set(n.id, m);
+    let t = 0; c.addEventListener('pointerenter', () => { t = setTimeout(() => { if (!m.isConnected || vus().has(n.id)) return; if (!bulle) expliquer(n, c); vu(n); }, 250); }); c.addEventListener('pointerleave', () => { clearTimeout(t); if (vus().has(n.id)) { m.remove(); marques.delete(n.id); if (bulle && !bulle.matches(':hover')) setTimeout(() => { if (bulle && !bulle.matches(':hover')) fermer(); }, 900); } }); }
+  return l.every(n => marques.has(n.id));
+}
+export function annoncerNeuf(page) {
+  fermer(); marques.clear(); onglets(); const moi = ++suivi, debut = performance.now(), l = restants(page); if (!l.length || D.secondaire) return;
+  let guide = false; const passer = () => {
+    if (moi !== suivi) return; const fini = poserMarques(page), prets = l.filter(n => marques.has(n.id) && !lus().has(n.id));
+    if (!guide && prets.length && (fini || performance.now() - debut > 2500) && !document.body.matches('.ouvre,.accueille') && !$('dialog[open]')) { guide = true; noter('lus', prets.map(n => n.id)); montrer(prets); }
+    if (performance.now() - debut < 20000) setTimeout(passer, 400);
+  }; setTimeout(passer, 500);
+}
+addEventListener('scroll', () => { const c = $('.vise-neuf'); if (bulle && c) placer(c); }, { passive: true });
+addEventListener('resize', () => { const c = $('.vise-neuf'); if (bulle && c) placer(c); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && bulle) fermer(); });

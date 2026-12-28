@@ -1,0 +1,95 @@
+import * as D from './donnees.js';
+import { h, $ } from './ui.js';
+import { montrerDecor } from './ouverture.js';
+import { EQUIPE, FSR, NUMERO, VIERGE } from './identite.js';
+const CADEAU = { id: 'casque-13', nom: 'Casque 13', debut: null, fin: null, histoire: '', modele: '/3d/casque-13.glb', photos: [] };
+const pour = () => VIERGE && FSR && NUMERO.trim() === '13';
+export const aDecouvrir = () => pour() && !D.secondaire && !D.etat.carnet.reglages?.casqueDecouvert;
+export const estCadeau = k => pour() && k?.id === CADEAU.id && k.modele === CADEAU.modele;
+function ranger() { const c = D.etat.carnet; (c.reglages ??= {}).casqueDecouvert = true; c.casques ??= []; if (!c.casques.some(k => k.id === CADEAU.id)) c.casques.push({ ...CADEAU, photos: [] }); D.enregistrer(); }
+const borne = x => Math.max(0, Math.min(1, x)), doux = (a, b, x) => { const t = borne((x - a) / (b - a)); return t * t * (3 - 2 * t); }, entre = (a, b, k) => a + (b - a) * k, sort = k => 1 - (1 - borne(k)) ** 4;
+export const REVELE = 13.1, FIN = 17.2;
+const PLANS = [
+  { t: 0, a: [118, 78], e: [4, 2], d: [7.2, 6.3], c: [[0, -.2, 0], [0, -.2, 0]], s: 'nuit', r: [-2.4, -.2], i: .5, contre: ['#ff2742', '#ff8f52'], f: ['#1c0309', '#020104'] },
+  { t: 3.5, a: [150, 20], e: [64, 40], d: [2.5, 2.7], c: [[0, .72, -.1], [0, .55, .45]], s: 'braise', r: [-1.6, 1.2], i: 1.1, contre: ['#ff3b30', '#ffd27a'], f: ['#3a0713', '#050105'] },
+  { t: 5.9, a: [62, 100], e: [-2, 3], d: [2.0, 2.35], c: [[.62, -.22, .32], [.72, -.18, -.08]], s: 'or', r: [1.8, -1.0], i: 1.15, contre: ['#ffb27a', '#ff2d55'], f: ['#4a2a05', '#070302'] },
+  { t: 8.2, a: [-46, 40], e: [5, 1], d: [2.1, 2.5], c: [[-.2, -.05, .8], [.12, -.06, .8]], s: 'spectre', r: [-2.2, 2.0], i: 1.35, contre: ['#7a5cff', '#ff2d8a'], f: ['#14063a', '#030109'], visiere: true },
+  { t: 10.9, a: [108, 101], e: [5, 4], d: [2.6, 2.35], c: [[.7, .02, -.22], [.7, .02, -.22]], s: 'jour', r: [.2, .7], i: 1.1, contre: ['#fff', '#fff'], f: ['#d3143a', '#5c0216'] },
+  { t: 11.38, a: [6, -4], e: [3, 5], d: [2.5, 2.25], c: [[0, .08, .9], [0, .08, .9]], s: 'jour', r: [-.4, .3], i: 1.1, contre: ['#fff', '#fff'], f: ['#ffb52e', '#a34b00'] },
+  { t: 11.86, a: [-150, -170], e: [14, 11], d: [2.7, 2.5], c: [[0, .15, -.9], [0, .15, -.9]], s: 'jour', r: [2.8, 3.4], i: 1.1, contre: ['#fff', '#fff'], f: ['#3b46ff', '#0a0b4a'] },
+  { t: 12.34, a: [24, 30], e: [-9, -7], d: [2.6, 2.3], c: [[.2, -.62, .7], [.2, -.62, .7]], s: 'jour', r: [0, .5], i: 1.1, contre: ['#fff', '#fff'], f: ['#f6f1ea', '#c9b9ac'] },
+];
+const STUDIOS = {
+  nuit: ['#020208', [[.5, 7, -5, .5, 3, 5, '#ff2b45'], [.35, 7, 5, .5, 2, 6, '#ffe4cf'], [5, .3, 0, 6, 0, 4, '#ff6a5a']]],
+  braise: ['#12030a', [[5, 3, 0, 7, 0, 3.6, '#fff2e6'], [.7, 6, -4, 1, 4, 7, '#ff3a3a'], [.5, 6, 3.5, 1, 5, 6, '#ffb45a'], [3, 4, 7, 1, -2, 1.6, '#ff2350']]],
+  or: ['#150a02', [[6, 3, 0, 7, 1, 3.4, '#fff4dc'], [1, 6, 5, .5, 3, 6, '#ffb878'], [.4, 6, 3, .5, 6, 8, '#ffffff'], [3, 5, -6, 1, 0, 2, '#ff3355']]],
+  spectre: ['#05020f', [[.8, 6, -5, .5, 4, 8, '#ff2d6f'], [.5, 6, -2, .5, 6, 9, '#ffffff'], [.8, 6, 1.4, .5, 6, 8, '#ffb02e'], [.7, 6, 4.5, .5, 4.5, 8, '#35d0ff'], [4, 3, 0, 7, 1, 3, '#cdbbff'], [3, 4, 0, 1, -7, 3, '#7a3cff']]],
+  jour: ['#23262f', [[7, 5, 0, 7, 1, 5.5, '#ffffff'], [.9, 6, -3.4, .6, 5.6, 7, '#ffffff'], [1, 6, 4.2, .8, 4.8, 6, '#ffffff'], [4, 5, -7, 1, -2, 2, '#ffe3d6'], [4, 5, 7, 1, -2, 2, '#ffe3d6'], [6, 4, 0, 2, -7, 2.4, '#ffffff'], [9, 9, 0, -6, 0, .7, '#ffd9c9']]],
+};
+const FONDS = [['#e0163c', '#4c0214'], ['#ff8a1f', '#7a1206'], ['#c2185b', '#2b0638'], ['#2e3bd8', '#070a3a'], ['#e0163c', '#4c0214']];
+const TEINTES = ['#ff1420', '#ff2a9a', '#8a3cff', '#1f7bff', '#17d6c0', '#ffc531', '#ff1420'];
+export async function jouerDecouverte({ revoir = false } = {}) {
+  const o = document.createElement('div'); o.className = 'decouverte'; o.innerHTML = h`<div class="d-scene"></div><i class="d-bande"></i><i class="d-bande bas"></i><p class="d-mot">Il te manquait quelque chose.</p><div class="d-fin"><h2>Ton casque</h2><p>N° ${NUMERO}${EQUIPE ? ' · ' + EQUIPE.toUpperCase() : ''}</p><button type="button" class="principal">Le voir de près</button></div><button type="button" class="d-passer">Passer</button>`;
+  document.body.append(o); let s = null, fini = false, sortie; const attente = new Promise(r => sortie = r), mot = $('.d-mot', o), fin = $('.d-fin', o), bandes = o.querySelectorAll('.d-bande'), passer = $('.d-passer', o);
+  const quitter = voir => { if (fini) return; fini = true; removeEventListener('keydown', touche, true); if (!revoir) { ranger(); montrerDecor(); } document.body.classList.remove('ouvre'); if (voir && location.hash !== '#/casques') location.hash = '#/casques'; o.animate({ opacity: [1, 0] }, { duration: 600, easing: 'ease-in-out', fill: 'forwards' }); setTimeout(() => { s?.arreter(); o.remove(); sortie(true); setTimeout(() => s?.liberer(), 400); }, 630); };
+  const sauter = () => { if (s && s.temps() < REVELE) s.aller(REVELE); else if (s && s.temps() > FIN - 1.5) quitter(false); };
+  const touche = e => { if (e.key === 'Tab') return; if ((e.key === 'Enter' || e.key === ' ') && o.contains(document.activeElement)) { e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') sauter(); }; addEventListener('keydown', touche, true);
+  passer.onclick = sauter; $('.principal', fin).onclick = () => quitter(true); fin.inert = true;
+  try { s = await Promise.race([scene($('.d-scene', o), CADEAU.modele), new Promise(r => setTimeout(r, 12000))]); } catch (e) { console.warn('Découverte impossible :', e.message); }
+  if (!s) { removeEventListener('keydown', touche, true); o.remove(); return false; }
+  s.jouer(t => {
+    const m = doux(.7, 1.5, t) * (1 - doux(2.7, 3.3, t)); mot.style.opacity = m; mot.style.letterSpacing = `${.02 + .012 * t}em`;
+    const b = 1 - sort((t - REVELE) / .7); for (const x of bandes) x.style.transform = `scaleY(${b})`; passer.style.opacity = t < REVELE ? .55 * doux(1.5, 2.5, t) : 0; passer.inert = t >= REVELE;
+    const f = sort((t - REVELE - 2.3) / 1.1); fin.style.opacity = f; fin.style.transform = `translateX(${(1 - f) * -60}px)`; if (fin.inert && f > .5) { fin.inert = false; $('button', fin).focus({ preventScroll: true }); }
+  });
+  return attente;
+}
+export async function scene(zone, url) {
+  const [THREE, { chargerModele, texturesDe }] = await Promise.all([import('/js/three/three.module.js'), import('./scene3d.js'), document.fonts.load('italic 900 200px Archivo')]);
+  const modele = (await chargerModele(url)).clone(), rendu = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, .05, 60), pivot = new THREE.Group(), C3 = c => new THREE.Color(c);
+  rendu.toneMapping = THREE.NeutralToneMapping; rendu.autoClear = false; pivot.add(modele); sc.add(pivot);
+  const lumieres = {}, pm = new THREE.PMREMGenerator(rendu);
+  for (const [nom, [fond, lampes]] of Object.entries(STUDIOS)) { const s = new THREE.Scene(); s.background = C3(fond); for (const [l, H, x, y, z, f, c] of lampes) { const m = new THREE.Mesh(new THREE.PlaneGeometry(l, H), new THREE.MeshBasicMaterial({ color: C3(c).multiplyScalar(f), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); } lumieres[nom] = pm.fromScene(s, .012); }
+  pm.dispose(); const L1 = new THREE.DirectionalLight('#fff', 0), L2 = new THREE.DirectionalLight('#fff', 0); sc.add(L1, L2);
+  const visiere = modele.getObjectByName('visiere'), origine = visiere?.material, magie = origine?.clone(); if (magie) { magie.map = null; magie.color.set(TEINTES[0]); magie.roughness = .1; magie.iridescence = 1; magie.iridescenceIOR = 1.8; }
+  const n = document.createElement('canvas'); n.width = 2048; n.height = 1024; { const g = n.getContext('2d'); g.font = 'italic 900 900px Archivo'; g.fontStretch = 'expanded'; g.textAlign = 'center'; g.textBaseline = 'middle'; const m = g.measureText(NUMERO || '13'), k = Math.min(1, 1900 / m.width); g.translate(1024, 540); g.scale(k, k); g.fillStyle = '#fff'; g.fillText(NUMERO || '13', 0, 0); } const chiffre = new THREE.CanvasTexture(n);
+  const U = { t: { value: 0 }, onde: { value: 0 }, motif: { value: 0 }, num: { value: 0 }, forme: { value: 1 }, noir: { value: 1 }, A: { value: C3('#000') }, B: { value: C3('#000') }, or: { value: C3('#ffc766').convertLinearToSRGB() }, chiffre: { value: chiffre }, glisse: { value: new THREE.Vector2() } };
+  const fond = new THREE.Scene(), plat = new THREE.Camera(); fond.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: U, vertexShader: 'varying vec2 p; void main(){ p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `
+    uniform float t, onde, motif, num, forme, noir; uniform vec3 A, B, or; uniform sampler2D chiffre; uniform vec2 glisse; varying vec2 p;
+    vec2 ecaille(vec2 q){ float r = floor(q.y * 2.); for (int i = 1; i > -2; i--) { float k = r - float(i), x = mod(k, 2.), cx = 2. * floor((q.x - x) / 2. + .5) + x; float d = length(q - vec2(cx, k * .5)); if (d < 1.) return vec2(d, cx * .37 + k * .91); } return vec2(1., 0.); }
+    void main(){ vec2 q = vec2(p.x * forme, p.y) - glisse; float d = length(q); vec3 c = mix(A, B, smoothstep(.1, 1.75, d));
+      vec2 e = ecaille(q * 3.4 + vec2(0., t * .16)); float w = fwidth(q.x) * 3.4, l = 0.; for (int i = 0; i < 3; i++) { float r = .92 - .28 * float(i); l = max(l, 1. - smoothstep(.035, .035 + 1.5 * w, abs(e.x - r))); }
+      float dans = 1. - smoothstep(onde - .25, onde, d), bord = exp(-pow((d - onde) * 5., 2.)) * step(.001, onde); float eclat = .5 + .5 * sin(e.y * 2.3 + t * 1.3 - d * 3.);
+      c = mix(c, mix(B, or, .25 + .75 * eclat), l * motif * dans * (.16 + .30 * eclat)); c += or * bord * .55 * motif;
+      vec2 u = vec2(p.x * forme, p.y - .02) / vec2(3.3, 1.65) + .5; u.x += glisse.x * .25; float a = texture2D(chiffre, clamp(u, 0., 1.)).r * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.); c = mix(c, mix(or, vec3(1.), .55), a * num * (.78 + .22 * smoothstep(-.6, .6, p.y)));
+      c += A * .5 * exp(-d * d * 3.); float g = fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) / 255.; gl_FragColor = vec4(c * noir + g, 1.); }` })));
+  const N = 420, G = new THREE.BufferGeometry(), P = new Float32Array(N * 3), Q = new Float32Array(N * 4); let graine = 7; const al = () => (graine = graine * 16807 % 2147483647) / 2147483647; for (let i = 0; i < N; i++) { const a = al() * 6.283, b = Math.acos(2 * al() - 1); P.set([Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)], i * 3); Q.set([al(), al(), al(), al()], i * 4); } G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('q', new THREE.BufferAttribute(Q, 4)); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
+  const E = { t: { value: 0 }, px: { value: 1 } }, eclats = new THREE.Points(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: E, vertexShader: 'attribute vec4 q; uniform float t, px; varying vec4 v; varying float a; void main(){ float f = 1. - exp(-t * (1.1 + q.x)); vec3 p = position * (.7 + (2.2 + 2.6 * q.y) * f); p.y -= t * (.10 + .16 * q.z); p.y = mod(p.y + 3.2, 6.4) - 3.2; p.x += sin(t * (.6 + q.x) + q.w * 6.3) * .22; vec4 m = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * m; v = q; a = t * (2. + 3. * q.x) + q.w * 6.28; float z = -m.z; gl_PointSize = px * (4. + 9. * q.z * q.z) / max(.6, z) * smoothstep(0., .25, t) * smoothstep(3.2, 5., z + q.y); }', fragmentShader: 'varying vec4 v; varying float a; void main(){ vec2 u = gl_PointCoord * 2. - 1.; float c = cos(a * .5), s = sin(a * .5); u = vec2(c * u.x - s * u.y, s * u.x + c * u.y); u.x *= 2.1; u.y /= max(.18, abs(cos(a))); float d = max(abs(u.x), abs(u.y)); float k = 1. - smoothstep(.72, .86, d); if (k < .02) discard; vec3 x = v.x > .38 ? mix(vec3(1., .70, .22), vec3(1., .93, .68), abs(cos(a))) : mix(vec3(.62, .03, .12), vec3(1., .16, .28), abs(cos(a))); gl_FragColor = vec4(x, k); }' })); eclats.visible = false; sc.add(eclats);
+  zone.append(rendu.domElement); let large = 1;
+  const taille = () => { const l = zone.clientWidth, H = zone.clientHeight; if (!l || !H) return; const r = Math.min(devicePixelRatio, 2, Math.sqrt(3.8e6 / (l * H))); rendu.setPixelRatio(r); rendu.setSize(l, H, false); cam.aspect = l / H; U.forme.value = l / H; E.px.value = H * r / 26; large = Math.max(1, 1.45 / cam.aspect); }; taille(); addEventListener('resize', taille);
+  const vise = new THREE.Vector3(), teinte = new THREE.Color(), tA = C3('#000'), tB = C3('#000'), melange = (T, k, but, fin) => { const x = borne(k) * (T.length - 1), i = Math.min(T.length - 2, Math.floor(x)); return but.set(T[i]).lerp(fin.set(T[i + 1]), x - i); }, reserve = C3('#000');
+  const eclairer = (nom, rot, i) => { sc.environment = lumieres[nom].texture; sc.environmentRotation.set(0, rot, 0); sc.environmentIntensity = i; }, poser = (c, but) => { but.value.copy(c).convertLinearToSRGB(); };
+  const placer = (a, e, d, c, decale = 0) => { const x = a * Math.PI / 180, y = e * Math.PI / 180; vise.set(...c); cam.position.set(Math.sin(x) * Math.cos(y), Math.sin(y), Math.cos(x) * Math.cos(y)).multiplyScalar(d * large).add(vise); cam.lookAt(vise); if (decale) cam.setViewOffset(zone.clientWidth, zone.clientHeight, -decale * zone.clientWidth, 0, zone.clientWidth, zone.clientHeight); else if (cam.view) cam.clearViewOffset(); };
+  const dessin = t => {
+    U.t.value = t; const revele = t >= REVELE; let i = PLANS.length - 1; while (PLANS[i].t > t) i--; const p = PLANS[i], suite = PLANS[i + 1]?.t ?? REVELE - .28;
+    if (visiere && magie) visiere.material = !revele && p.visiere ? magie : origine;
+    if (!revele) {
+      const k = borne((t - p.t) / (suite - p.t)), vite = i > 3, q = vite ? .72 * sort(k) + .28 * k : k * .55 + .45 * doux(0, 1, k), voile = t > suite ? 0 : i ? vite ? 1 : doux(0, .28, t - p.t) * (1 - doux(suite - .22, suite, t)) : doux(.2, 2.2, t) * (1 - doux(suite - .3, suite, t));
+      eclairer(p.s, entre(...p.r, q), p.i * voile); placer(entre(...p.a, q), entre(...p.e, q), entre(...p.d, q), [0, 1, 2].map(j => entre(p.c[0][j], p.c[1][j], q))); cam.fov = 26; pivot.rotation.set(0, 0, 0); pivot.scale.setScalar(1);
+      L1.color.set(p.contre[0]); L2.color.set(p.contre[1]); const x = cam.position; L1.position.set(-x.x - x.z * .8, 1.6, -x.z + x.x * .8); L2.position.set(-x.x + x.z * .8, 2.2, -x.z - x.x * .8); L1.intensity = (i === 0 ? 7 * doux(.3, 1.6, t) : vite ? 1 : 3) * voile; L2.intensity = (i === 0 ? 6 * doux(1.4, 3, t) : vite ? 1 : 2.4) * voile;
+      poser(teinte.set(p.f[0]), U.A); poser(teinte.set(p.f[1]), U.B); U.noir.value = voile; U.motif.value = vite ? .8 : 0; U.onde.value = vite ? 9 : 0; U.num.value = 0; U.glisse.value.set(0, 0); if (p.visiere && magie) melange(TEINTES, k * 1.02, magie.color, teinte); eclats.visible = false;
+    } else {
+      const u = t - REVELE, arrive = sort(u / 1.5), tour = 1 - (1 - borne(u / 3.4)) ** 3, reste = Math.max(0, u - 3), cote = .17 * doux(1.9, 3.3, u) * borne(cam.aspect - .8);
+      eclairer('jour', .5 + u * .22, 1.05); placer(0, entre(-6, 6, arrive), entre(3.1, 6.7, arrive), [0, -.03, 0], cote); cam.fov = entre(46, 26, arrive); pivot.rotation.set(.02 * Math.sin(u * .9), -34 * Math.PI / 180 - (1 - tour) * 9.6 - .32 * Math.sin(reste * .42), 0); pivot.position.y = .025 * Math.sin(u * 1.1);
+      L1.color.set('#ffb36b'); L2.color.set('#ff3b5c'); L1.position.set(4, 2, -4); L2.position.set(-4, 1, -4); L1.intensity = L2.intensity = 3 + 5 * Math.exp(-u * 2);
+      melange(FONDS.map(f => f[0]), (u % 26) / 26, tA, reserve); melange(FONDS.map(f => f[1]), (u % 26) / 26, tB, reserve); poser(tA, U.A); poser(tB, U.B); U.noir.value = 1; U.motif.value = 1; U.onde.value = .15 + 3.4 * sort(u / 2.2); U.num.value = .5 * sort((u - .35) / 1.2) * (1 - doux(1.9, 2.9, u)); U.glisse.value.set(cote * cam.aspect * 2, 0); eclats.visible = true; E.t.value = u;
+    }
+    cam.updateProjectionMatrix(); rendu.clear(); rendu.render(fond, plat); rendu.render(sc, cam);
+  };
+  zone.style.visibility = 'hidden'; for (const x of new Set([...texturesDe(modele)])) rendu.initTexture(x); for (const t of [1, 4, 7, 9, 11, REVELE + 1]) { dessin(t); await new Promise(r => setTimeout(r, 0)); } dessin(0); zone.style.visibility = '';
+  let id = 0, t = 0, avant = null;
+  return { dessin, temps: () => t, aller: x => { t = x; },
+    jouer: f => { const boucle = m => { id = requestAnimationFrame(boucle); t += avant == null ? 0 : Math.min(.05, (m - avant) / 1000); avant = m; if (document.hidden) return; dessin(t); f(t); }; id = requestAnimationFrame(boucle); },
+    arreter: () => { cancelAnimationFrame(id); removeEventListener('resize', taille); },
+    liberer: () => { if (visiere) visiere.material = origine; magie?.dispose(); chiffre.dispose(); G.dispose(); for (const l of Object.values(lumieres)) l.dispose(); rendu.dispose(); rendu.forceContextLoss(); } };
+}

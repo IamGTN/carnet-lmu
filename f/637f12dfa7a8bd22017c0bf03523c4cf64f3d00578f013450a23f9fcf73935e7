@@ -1,0 +1,13 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { h } from './ui.js';
+export function lireEtat(e) {
+  if (!e?.dossier) return { ok: null, titre: 'Jeu introuvable', texte: 'Le Mans Ultimate est introuvable sur ce PC.' };
+  const d = e.derniere, le = d && C.dateLongue(d.date);
+  if (e.telemetrie === false) return { ok: false, titre: 'Télémétrie éteinte dans le jeu', texte: 'Le réglage « Automatically Record Telemetry » de Le Mans Ultimate est sur non.' };
+  if (d?.avec) return { ok: true, titre: 'La télémétrie s\'enregistre', texte: `La dernière séance, ${le}, a sa télémétrie.` };
+  if (!d) return { ok: null, titre: 'Pas encore de séance', texte: 'Le jeu n\'a gardé aucune séance.' };
+  return { ok: false, titre: 'Télémétrie absente', texte: `${e.telemetrie ? 'Le réglage est allumé dans le jeu, mais la' : 'La'} dernière séance, ${le}, n'a pas de télémétrie.` };
+}
+export const etat = async () => lireEtat(await D.api('GET', 'jeu/etat').catch(() => null));
+export const carte = x => h`<div class="t-etat ${x.ok ? 'oui' : x.ok === false ? 'non' : ''}"><i></i><span><b>${x.titre}</b><small>${x.texte}</small></span></div>`;

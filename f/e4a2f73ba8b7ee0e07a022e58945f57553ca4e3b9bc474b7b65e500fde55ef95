@@ -1,0 +1,90 @@
+import { DE_PILOTE } from './identite.js';
+import * as M from './mesures.js';
+import * as P from './plateau.js';
+import { mediane } from './calculs-course.js';
+const { N, T0, MS, VALIDE } = M, fin = t => t[T0] + t[MS] / 1000;
+export function rythmeEtPlace(r) {
+  const l = P.equipes(r.voitures), moi = l.find(x => x.moi); if (r.nature !== 'R' || !moi?.moyenne || moi.court || !moi.v.fini || !moi.place) return null;
+  const c = P.classer(l.filter(x => !x.court || x.moi), 'moyenne'), k = c.findIndex(x => x.e.moi); return { rythme: k + 1, sur: c.length, place: moi.place, grille: moi.grille, retard: (c[k].valeur - c[0].valeur) / 1000 };
+}
+export function trafic(r) {
+  const moi = r.voitures.find(v => v.moi); if (r.nature !== 'R' || !moi || r.voitures.some(v => v.inconnue)) return null;
+  const bouts = t => t[5] && t[6] && t[7] ? [t[T0], t[T0] + t[5] / 1000, t[T0] + (t[5] + t[6]) / 1000, fin(t)] : null, L = [[], [], []];
+  for (const v of [...r.voitures, ...(r.autres ?? [])]) if (v !== moi) for (const t of v.tours) { if (!(t[MS] > 0)) continue; L[0].push(fin(t)); const b = bouts(t); if (b) { L[1].push(b[1]); L[2].push(b[2]); } }
+  L.forEach(l => l.sort((a, b) => a - b)); const devant = (k, x) => { const l = L[k]; let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; if (l[m] < x) a = m + 1; else b = m; } return a ? x - l[a - 1] : Infinity; };
+  const miens = M.toursPropres(moi, M.mesTours(moi)).filter(t => t[N] > 2 && bouts(t)), sorte = [[], [], []], colle = [], seul = [];
+  for (const t of miens) { const b = bouts(t), g = b.map((x, k) => devant(k % 3, x)); for (let k = 0; k < 3; k++) sorte[k].push({ s: (b[k + 1] - b[k]), q: g[k] < 1.5 && g[k + 1] < 1.5 ? colle : g[k] > 4 && g[k + 1] > 4 ? seul : null }); }
+  for (const l of sorte) { if (!l.length) continue; const m = mediane(l.map(x => x.s)); for (const x of l) x.q?.push(x.s - m); }
+  const moy = l => l.reduce((a, b) => a + b, 0) / l.length, err = l => l.reduce((a, x) => a + (x - moy(l)) ** 2, 0) / (l.length - 1) / l.length, assez = colle.length >= 8 && seul.length >= 8, d = assez ? moy(colle) - moy(seul) : 0;
+  return { secteurs: miens.length * 3, colle: colle.length, seul: seul.length, perdu: assez ? 3 * d : null, net: assez && Math.abs(d) > 2 * Math.sqrt(err(colle) + err(seul)), ecarts: { colle, seul } };
+}
+export function qualif(r) {
+  const moi = r.voitures.find(v => v.moi); if (r.nature !== 'Q' || !moi) return null; const l = M.mesTours(moi), v = l.filter(t => t[VALIDE] && t[MS] > 0); if (!v.length) return null;
+  const mieux = v.reduce((a, t) => t[MS] < a[MS] ? t : a), S = [5, 6, 7].map(k => Math.min(...v.map(t => t[k]).filter(Boolean))), ideal = S.every(Number.isFinite) ? Math.min(mieux[MS], S.reduce((a, b) => a + b, 0)) : null;
+  const autres = r.voitures.filter(x => x !== moi).map(x => Math.min(...x.tours.filter(t => t[VALIDE] && t[MS] > 0).map(t => t[MS]))).filter(Number.isFinite), place = ms => 1 + autres.filter(a => a < ms).length;
+  return { essai: v.indexOf(mieux) + 1, essais: v.length, rang: l.indexOf(mieux) + 1, meilleur: mieux[MS], ideal, laisse: ideal == null ? null : (mieux[MS] - ideal) / 1000, place: place(mieux[MS]), placeIdeale: ideal == null ? null : place(ideal), sur: autres.length + 1, pole: autres.length ? Math.min(...autres, mieux[MS]) : null };
+}
+export function progression(S) {
+  let n = 0, record = Infinity; const l = []; for (const s of S) { const v = s.tours.filter(t => t.valide).map(t => t.ms), depuis = n; n += s.tours.length; if (v.length) record = Math.min(record, ...v); if (s.tours.length >= 3 && Number.isFinite(record)) l.push({ date: s.date, de: depuis, a: n, rythme: mediane(s.tours.map(t => t.ms)), record }); }
+  return l.length >= 2 ? l : null;
+}
+export function secteurs(r) {
+  const moi = r.voitures.find(v => v.moi); if (r.nature !== 'R' || !moi || r.voitures.some(v => v.inconnue)) return null;
+  const lire = (v, T) => { const l = M.toursPropres(v, T).filter(t => t[N] > 1 && t[5] && t[6] && t[7]); return l.length < 5 ? null : { s: [5, 6, 7].map(k => mediane(l.map(t => t[k]))), v: mediane(l.map(t => t[8]).filter(Boolean)) }; };
+  const a = lire(moi, M.mesTours(moi)), L = r.voitures.filter(v => v !== moi).map(v => lire(v, v.tours)).filter(Boolean); if (!a || L.length < 5) return null;
+  const tous = [a, ...L], rang = (f, x) => 1 + tous.filter(q => f(q) != null && f(q) < x).length; return { sur: tous.length, secteurs: [0, 1, 2].map(k => ({ temps: a.s[k], rang: rang(q => q.s[k], a.s[k]), ecart: (a.s[k] - mediane(L.map(q => q.s[k]))) / 1000, premier: (a.s[k] - Math.min(...tous.map(q => q.s[k]))) / 1000 })), pointe: a.v ? { v: a.v, rang: rang(q => q.v && -q.v, -a.v), ecart: a.v - mediane(L.map(q => q.v).filter(Boolean)) } : null };
+}
+export const irregularite = (v, T) => { const l = M.toursPropres(v, T).filter(t => t[N] > 1); if (l.length < 8) return null; return mediane(l.map((t, i) => Math.abs(t[MS] - mediane(l.slice(Math.max(0, i - 2), i + 3).map(x => x[MS]))))) / 1000; };
+export function regularite(r) {
+  const moi = r.voitures.find(v => v.moi); if (r.nature !== 'R' || !moi) return null; const a = irregularite(moi, M.mesTours(moi)), L = r.voitures.filter(v => v !== moi && !v.inconnue).map(v => irregularite(v, v.tours)).filter(x => x != null); if (a == null || L.length < 5) return null;
+  return { valeur: a, rang: 1 + L.filter(x => x < a).length, sur: L.length + 1, milieu: mediane(L), mieux: Math.min(...L) };
+}
+export function controle(s, r, telemetrie, connu = () => true) {
+  const l = [], moi = r.voitures.find(v => v.moi), ajouter = (grave, texte) => l.push({ grave, texte }); if (!moi) return [{ grave: true, texte: `La voiture ${DE_PILOTE} n'est pas dans le fichier du jeu.` }];
+  const coupe = P.coupee(r), T = M.mesTours(moi), bons = T.filter(t => t[VALIDE] && t[MS] > 0), meilleur = bons.length ? Math.min(...bons.map(t => t[MS])) : null, n = r.voitures.filter(v => v.inconnue).length;
+  if (coupe) ajouter(false, `Les données du jeu s'arrêtent après ${P.apres(coupe)}, avant l'arrivée.`); if (n) ajouter(false, `Les arrêts de ${n} voitures n'ont pas été gardés par le jeu.`);
+  if (!coupe && moi.fini && moi.place && s.arrivee != null && s.arrivee !== moi.place) ajouter(true, `Arrivée P${s.arrivee} dans le carnet, P${moi.place} dans le jeu.`);
+  if (s.tours != null && s.tours !== T.length && s.tours !== T.filter(t => t[MS] > 0).length) ajouter(true, `${s.tours} tours dans le carnet, ${T.length} dans le jeu.`);
+  if (s.meilleur != null && meilleur != null && Math.abs(s.meilleur - meilleur) > 1) ajouter(true, 'Le meilleur tour n\'est pas le même dans le carnet et dans le jeu.'); if (s.pilotes != null && s.pilotes !== r.voitures.length) ajouter(true, `${s.pilotes} voitures dans le carnet, ${r.voitures.length} dans le jeu.`);
+  for (const nom of new Set(moi.relais.filter(q => !q.moi && q.nom !== 'A Driver' && moi.tours.filter(t => t[N] >= q.de && t[N] <= q.a).length > 1).map(q => q.nom))) if (!connu(nom)) ajouter(true, `${P.beau(nom)} a roulé, mais n'est pas dans les coéquipiers.`);
+  if (!s.circuit || !s.trace) ajouter(true, 'Le tracé n\'est pas choisi.'); if (!s.voiture) ajouter(true, 'La voiture n\'est pas choisie.'); if (!telemetrie) ajouter(false, 'Pas de télémétrie : ni pédales, ni ABS, ni départ pour cette course.'); return l;
+}
+export function coutArrets(v) {
+  const p = M.toursPropres(v, v.tours); if (p.length < 4) return []; const m = mediane(p.map(t => t[MS])), l = [];
+  v.tours.forEach((t, i) => { const s = v.tours[i + 1]; if (!t[M.STAND] || !(t[MS] > 0) || !s || !(s[MS] > 0) || s[M.STAND] || t[N] < 2) return; const c = (t[MS] + s[MS] - 2 * m) / 1000; if (c > 5 && c < 300) l.push({ tour: t[N], cout: c }); }); return l;
+}
+export function arrets(r) {
+  const moi = r.voitures.find(v => v.moi); if (r.nature !== 'R' || !moi || r.voitures.some(v => v.inconnue)) return null; const brut = r.voitures.filter(v => v !== moi).flatMap(coutArrets).map(x => x.cout), mini = brut.length ? mediane(brut) / 2 : 0;
+  const a = coutArrets(moi).filter(x => x.cout >= mini), autres = brut.filter(c => c >= mini).sort((x, y) => x - y); if (!a.length || autres.length < 20) return null;
+  const milieu = mediane(autres), normal = autres.reduce((q, c) => q + c, 0) / autres.length; return {   arrets: a.map(x => ({ ...x, rang: autres.filter(y => y < x.cout).length / autres.length })), autres, milieu, equipe: mediane(a.map(x => x.cout)), rapide: autres[Math.floor(autres.length * .1)], ecart: a.reduce((q, x) => q + x.cout - normal, 0) };
+}
+export function vitesse(r) {
+  if (r.nature !== 'R' || r.voitures.some(v => v.inconnue)) return null; const P = [];
+  for (const v of r.voitures) { const G = new Map(), propres = M.toursPropres(v, v.tours); for (const t of propres) { const q = M.pilote(v, t[N]), k = q?.moi ? 'moi' : q?.nom ?? '?'; if (!G.has(k)) G.set(k, []); G.get(k).push(t[MS]); }
+    for (const [k, l] of G) { if (l.length < 10) continue; const o = [...l].sort((a, b) => a - b), n = Math.max(3, Math.round(o.length / 5)); P.push({ moi: k === 'moi', pure: o.slice(0, n).reduce((a, b) => a + b, 0) / n, tenu: mediane(o), n: l.length }); } }
+  const a = P.find(p => p.moi); if (!a || P.length < 6) return null; const rang = f => 1 + P.filter(p => p !== a && p[f] < a[f]).length, autres = P.filter(p => p !== a), chute = p => (p.tenu - p.pure) / 1000;
+  return { sur: P.length, tours: a.n, pure: a.pure, tenu: a.tenu, rangPure: rang('pure'), rangTenu: rang('tenu'), chute: chute(a), milieu: mediane(autres.map(chute)), premier: (a.pure - Math.min(...autres.map(p => p.pure))) / 1000, premierTenu: (a.tenu - Math.min(...autres.map(p => p.tenu))) / 1000 };
+}
+export function laisserPasser(r, doubler = false) {
+  const moi = r.voitures.find(v => v.moi); if (r.nature !== 'R' || !moi || !r.autres?.length) return null;
+  const mieux = l => mediane(l.map(v => Math.min(...v.tours.filter(t => t[VALIDE] && t[MS] > 0).map(t => t[MS]))).filter(Number.isFinite)), base0 = mieux(r.voitures), classes = [...new Set(r.autres.map(v => v.classe))].filter(k => { const m = mieux(r.autres.filter(v => v.classe === k)); return m && base0 && (doubler ? m > base0 : m < base0); }), cibles = new Set(classes); if (!classes.length) return null;
+  const bouts = t => t[MS] > 0 && t[5] > 0 && t[6] > 0 && t[7] > 0 ? [t[T0], t[T0] + t[5] / 1000, t[T0] + (t[5] + t[6]) / 1000, fin(t)] : null, A = r.autres.map(v => { const S = new Set(v.tours.filter(t => t[M.STAND]).map(t => t[N])); return Object.assign(v.tours.map(t => { const b = bouts(t); if (b) b.stand = [S.has(t[N] - 1), false, S.has(t[N])]; return b; }).filter(Boolean).sort((a, b) => a[0] - b[0]), { cible: cibles.has(v.classe) }); }).filter(l => l.length);
+  const lire = (v, tours) => {
+    const T = M.toursPropres(v, tours).filter(t => t[N] > 2).map(t => ({ t, b: bouts(t) })).filter(x => x.b); if (T.length < 6) return null; const ref = [0, 1, 2].map(k => mediane(T.map(x => x.t[5 + k]))), S = [0, 1, 2].map(() => ({ seul: [], pris: 0, e: [] }));
+    for (const { t, b } of T) for (let k = 0; k < 3; k++) {
+      let pris = 0, autour = false; for (const l of A) { let a = 0, z = l.length; while (a < z) { const m = (a + z) >> 1; if (l[m][k] < b[k] - 30) a = m + 1; else z = m; } for (; a < l.length && l[a][k] < b[k] + 30; a++) { const d = l[a][k] - b[k], f = l[a][k + 1] - b[k + 1]; if (l.cible && (doubler ? d < 0 && f > 0 && !l[a].stand[k] : d > 0 && f < 0)) pris++; else if (Math.abs(d) < 4 || Math.abs(f) < 4) autour = true; } }
+      const e = (t[5 + k] - ref[k]) / 1000; if (Math.abs(e) > 4) continue; if (pris) { S[k].pris += pris; S[k].e.push(e); } else if (!autour) S[k].seul.push(e);
+    }
+    const seul = S.flatMap(s => s.seul), n = S.reduce((a, s) => a + s.pris, 0); if (seul.length < 5 || n < 5) return null; const base = moy(seul), perdu = S.map(s => s.e.reduce((a, x) => a + x - base, 0));
+    const E = S.flatMap(s => s.e), va = l => { const m = moy(l); return l.length > 1 ? l.reduce((a, x) => a + (x - m) ** 2, 0) / (l.length - 1) : 1; };
+    return { n, erreur: Math.sqrt(va(E) * E.length + va(seul) / seul.length * E.length ** 2), perdu: perdu.reduce((a, b) => a + b, 0), secteurs: S.map((s, k) => ({ n: s.pris, perdu: perdu[k] })) };
+  }, moy = l => l.reduce((a, b) => a + b, 0) / l.length;
+  const a = lire(moi, M.mesTours(moi)), L = a && r.voitures.filter(v => v !== moi).map(v => lire(v, v.tours)).filter(Boolean); if (!a || L.length < 4) return null;
+  return { ...a, par: a.perdu / a.n, autres: L.reduce((q, x) => q + x.perdu, 0) / L.reduce((q, x) => q + x.n, 0), pilotes: L.length, milieu: mediane(L.map(x => x.perdu / x.n)), categories: classes, secteursAutres: [0, 1, 2].map(k => ({ n: L.reduce((q, x) => q + x.secteurs[k].n, 0), perdu: L.reduce((q, x) => q + x.secteurs[k].perdu, 0) })) };
+}
+export function unDixieme(r) {
+  const l = P.equipes(r.voitures), moi = l.find(x => x.moi); if (r.nature !== 'R' || !moi?.place || !moi.v.fini) return null;
+  const bon = v => v.tours.filter(t => t[MS] > 0), T = bon(moi.v), der = T.at(-1), n = M.mesTours(moi.v).filter(t => t[MS] > 0 && !t[M.STAND]).length; if (!der || n < 5) return null; const devant = l.filter(x => !x.moi && x.place && x.place < moi.place);
+  const pas = devant.map(x => { const t = bon(x.v).find(q => q[N] === der[N]); return t ? { place: x.place, gain: Math.max(0, fin(der) - fin(t)) / n } : null; }).filter(Boolean).sort((a, b) => a.gain - b.gain); if (pas.length < devant.length * .8) return null;
+  return { place: moi.place, sur: l.length, n, pas: pas.map(x => x.gain), avec: g => moi.place - pas.filter(x => x.gain < g).length };
+}
