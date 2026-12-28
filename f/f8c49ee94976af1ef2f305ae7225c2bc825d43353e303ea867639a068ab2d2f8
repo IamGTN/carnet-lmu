@@ -1,0 +1,79 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { ARGENT, FSR, ROBE, SIGLE, VIERGE } from './identite.js';
+import { h, $, $$, drapeau, confirmer, annoncer, ligne } from './ui.js';
+export const bolide = v => h`<div class="bolide" style="--v:url(${D.imageDe(v)})"><i class="ombre"></i><img src="${D.imageDe(v)}" alt="${v.nom}"><i class="eclat"></i></div>`;
+const COULEURS = [['#8b9099', 'Gris'], ['#15171c', 'Noir'], ['#eef1f6', 'Blanc'], ['#c8141f', 'Rouge'], ['#ef6a12', 'Orange'], ['#f2c200', 'Jaune'], ['#0d6b3c', 'Vert'], ['#1536a8', 'Bleu']];
+if (VIERGE) COULEURS.unshift([ARGENT, 'Argent']);
+const livrees = robe => { const libre = robe !== 'fsr' && !COULEURS.some(c => c[0] === robe); return h`<div class="livrees" role="group" aria-label="Livrée"><span>Livrée</span>${FSR ? h`<button type="button" data-robe="fsr" aria-pressed="${robe === 'fsr'}">Full Stint Racing</button>` : ''}${COULEURS.map(([k, n]) => h`<button type="button" class="teinte" data-robe="${k}" style="--k:${k}" aria-pressed="${robe === k}" aria-label="${n}" title="${n}"></button>`)}<label class="teinte autre ${libre ? 'choisie' : ''}" style="--k:${libre ? robe : 'transparent'}" title="Une autre couleur"><input type="color" name="teinte" value="${libre ? robe : '#7a2fd0'}" aria-label="Une autre couleur"></label></div>`; };
+let minuteur = 0;
+async function monter3D(page, v, c) {
+  const zone = $('.bolide', page), piste = $('.piste', page), barre = $('.livrees', page), { vitrine } = await import('./vitrine.js'); if (!zone.isConnected) return; const vue = await vitrine(zone, D.nomVoiture(v.voiture), D.robeDe(c)); if (!vue) return;
+  const choisir = async robe => {
+    if (robe !== D.robeDe(c)) D.poserRobe(c, robe); piste.classList.toggle('unie', robe !== ROBE); const l = $('.autre', barre), connue = robe === 'fsr' || COULEURS.some(k => k[0] === robe); $$('[data-robe]', barre).forEach(b => b.setAttribute('aria-pressed', b.dataset.robe === robe)); l.classList.toggle('choisie', !connue); if (!connue) l.style.setProperty('--k', robe);
+    clearTimeout(minuteur); if (!await vue.habiller(robe)) return; const petite = () => $$(`:is(.podium,.parc) a[href="#/garage/${v.id}"] img`, page).forEach(o => { o.src = D.imageDe(v); }); petite();
+    if (robe !== ROBE) minuteur = setTimeout(async () => { if (!zone.isConnected || D.robeDe(c) !== robe) return; try { D.poserImageRobe(c, robe, await D.envoyerImage(await vue.photo())); petite(); } catch {   } }, 900);
+  };
+  barre.onclick = e => { const b = e.target.closest('[data-robe]'); if (b) choisir(b.dataset.robe); }; $('input', barre).oninput = e => { e.stopPropagation(); choisir(e.target.value); };
+}
+function choisirSessions(v, fini) {
+  const d = $('#confirme'), deja = s => s.voiture === v.voiture;
+  d.innerHTML = h`<form method="dialog" class="choix"><h2>Les sessions avec elle</h2><div class="liste">${C.trier(D.sessions()).map(s => { const c = D.circuit(s.circuit); return h`<label class="rangee ${s.type}">${drapeau(c.pays)}
+      <input type="checkbox" value="${s.id}" ${deja(s) ? h`checked` : ''}><span class="titre"><b>${s.nom || c.nom}</b><small>${[C.TYPES[s.type], s.nom && c.nom, s.date && C.dateCourte(s.date), s.abandon ? 'Abandon' : s.arrivee && C.position(s.arrivee), s.meilleur && C.chrono(s.meilleur)].filter(Boolean).join(' · ')}</small></span><small class="auto">${deja(s) ? '' : s.voiture ? D.nomVoiture(s.voiture) : 'Sans voiture'}</small></label>`; })}</div>
+    <footer><button value="non">Annuler</button><button value="oui" class="principal">Enregistrer</button></footer></form>`;
+  d.onclick = d.onclose = null;
+  $('form', d).onsubmit = e => {
+    if (e.submitter?.value !== 'oui') return;
+    let change = false;
+    for (const x of $$('input', d)) {
+      const s = D.session(x.value); if (!s || x.checked === deja(s)) continue;
+      s.voiture = x.checked ? v.voiture : null; s.categorie = D.voiture(s.voiture)?.cat ?? null; s.modifieLe = new Date().toISOString(); change = true;
+    }
+    if (change) { D.enregistrer(); fini(); }
+  };
+  d.showModal();
+}
+export function garage(page, id) {
+  const tous = D.etat.carnet.garage, n = Math.max(0, tous.findIndex(x => x.id === id)), v = tous[n], refaire = () => garage(page, id);
+  const corps = D.corpsDe(v), S = v?.voiture ? D.sessions().filter(s => s.voiture === v.voiture) : [], b = C.bilan(S, D.longueur), sans = D.sessions().filter(s => !s.voiture).length;
+  const records = C.grouper(S, s => `${s.circuit}/${s.trace ?? ''}`).map(g => ({ s: g.sessions[0], r: C.records(g.sessions).absolu })).filter(x => x.r).sort((a, b) => D.circuit(a.s.circuit).nom.localeCompare(D.circuit(b.s.circuit).nom, 'fr'));
+  const courses = C.trier(S.filter(C.estCourse)), essais = C.trier(S.filter(s => !C.estCourse(s))), stat = (t, x, c = '') => h`<div class="tuile ${c}"><span>${t}</span><b>${x}</b></div>`, chiffre = x => S.length ? x : C.VIDE, voisin = d => '#/garage/' + tous[(n + d + tous.length) % tous.length].id;
+  const rangV = C.classementVoitures(D.sessions(), D.longueur), carteV = D.etat.carnet.garage, dans = x => carteV.find(g => g.voiture === x.voiture), notees = rangV.filter(x => x.moyenne != null).sort((a, b) => a.moyenne - b.moyenne);
+  const marche = (x, i) => { if (!x) return h`<div class="marche m${i + 1} libre"><div class="dessus"><span>?</span></div><div class="bloc"><i>${i + 1}</i><small>Place à prendre</small></div></div>`; const o = dans(x), nom = D.nomVoiture(x.voiture), dedans = h`<div class="dessus">${o ? h`<img src="${D.imageDe(o)}" alt="">` : h`<span>Ajouter sa photo</span>`}</div><div class="bloc"><i>${i + 1}</i><b>${nom}</b><strong>${C.nombre(x.tours)} tours</strong><small>${x.sessions} session${x.sessions > 1 ? 's' : ''}${x.km ? ` · ${C.nombre(x.km)} km` : ''}</small></div>`; return o ? h`<a class="marche m${i + 1}" href="#/garage/${o.id}" aria-label="${nom}, numéro ${i + 1}">${dedans}</a>` : h`<button class="marche m${i + 1}" data-g="photo" data-v="${x.voiture}" aria-label="Ajouter la photo : ${nom}">${dedans}</button>`; };
+  const podium = !rangV.length ? '' : h`<h2>Les plus roulées</h2><div class="podium">${[1, 0, 2].map(i => marche(rangV[i], i))}</div>${notees.length > 1 ? h`<div class="reussite"><div><span>Me réussit le mieux</span><b>${D.nomVoiture(notees[0].voiture)}</b><small>arrivée moyenne ${C.position(Math.round(notees[0].moyenne))} en ${notees[0].finies} course${notees[0].finies > 1 ? 's' : ''}</small></div><div><span>Me réussit le moins</span><b>${D.nomVoiture(notees.at(-1).voiture)}</b><small>arrivée moyenne ${C.position(Math.round(notees.at(-1).moyenne))} en ${notees.at(-1).finies} course${notees.at(-1).finies > 1 ? 's' : ''}</small></div></div>` : ''}`;
+  const catG = g => D.voiture(g.voiture)?.cat ?? 'Autre', classes = D.CATEGORIES.filter(k => tous.some(g => catG(g) === k)), ici = v && catG(v);
+  const parc = h`${classes.length > 1 ? h`<nav class="onglets classes" aria-label="Catégorie">${classes.map(k => { const l = tous.filter(g => catG(g) === k), f = l.toSorted((a, b) => (rangV.find(x => x.voiture === b.voiture)?.tours ?? 0) - (rangV.find(x => x.voiture === a.voiture)?.tours ?? 0))[0]; return h`<a href="#/garage/${f.id}" class="${k === ici ? 'actif' : ''}" ${k === ici ? h`aria-current="true"` : ''}>${D.nomCat(k)} <small>${l.length}</small></a>`; })}</nav>` : ''}<nav class="parc" aria-label="Voitures du garage">${tous.filter(g => catG(g) === ici).map(g => h`<a href="#/garage/${g.id}" ${g === v ? h`aria-current="true"` : ''} title="${g.nom}"><img src="${D.imageDe(g)}" alt="${g.nom}" decoding="async"></a>`)}</nav>`;
+  page.innerHTML = h`<section class="contenu garage"><header class="tete ligne-tete"><h1>Garage</h1><button data-g="ajouter">Ajouter une voiture</button></header>${podium}
+    ${tous.length > 3 ? parc : ''}
+    ${v ? h`<div class="piste ${corps && D.robeDe(corps) !== ROBE ? 'unie' : ''}"><b class="numero" aria-hidden="true">${SIGLE}</b>${bolide(v)}
+      ${tous.length > 1 ? h`<a class="bouton fleche g" href="${voisin(-1)}" aria-label="Voiture précédente">‹</a><a class="bouton fleche d" href="${voisin(1)}" aria-label="Voiture suivante">›</a>` : ''}</div>${corps ? livrees(D.robeDe(corps)) : ''}
+    <div class="identite"><input class="nom-voiture" name="nom" value="${v.nom}" maxlength="50" aria-label="Nom de la voiture">
+      <label class="champ"><span>Modèle dans les sessions</span><select name="voiture"><option value="">À choisir</option>${D.CATEGORIES.map(k => { const l = D.voitures().filter(x => (x.cat ?? 'Autre') === k); return l.length ? h`<optgroup label="${k}">${l.map(x => h`<option value="${x.id}" ${x.id === v.voiture ? h`selected` : ''}>${x.nom}</option>`)}</optgroup>` : ''; })}</select></label>
+      <button data-g="image">Changer l'image</button>${tous.length > 1 ? h`<button class="danger" data-g="retirer">Retirer</button>` : ''}</div>
+    <div class="tuiles">${stat('Courses', chiffre(b.courses))}${stat('Victoires', chiffre(b.victoires), 'or')}${stat('Podiums', chiffre(b.podiums))}${stat('Tours', C.nombre(b.tours.total))}${stat('Kilomètres', C.nombre(b.km.total))}</div>
+    <div class="avec-elle"><button class="${S.length ? '' : 'principal'}" data-g="sessions">Choisir les sessions</button><span>${S.length ? `${S.length} session${S.length > 1 ? 's' : ''} avec elle` : 'Aucune session avec elle'}${sans ? ` · ${sans} sans voiture` : ''}</span></div>
+    ${records.length ? h`<h2>Les records avec elle</h2><div class="lieux">${records.map(({ s, r }) => h`<a href="#/circuits/${s.circuit}${s.trace ? '?trace=' + s.trace : ''}">${drapeau(D.circuit(s.circuit).pays)}<small>${D.circuit(s.circuit).nom} · ${D.nomTrace(s.circuit, s.trace)}</small><b class="chrono">${C.chrono(r.ms)}</b></a>`)}</div>` : ''}
+    ${courses.length ? h`<h2>Courses avec elle</h2>${courses.map(s => ligne(s))}` : ''}
+    ${essais.length ? h`<h2>Entraînements avec elle</h2>${essais.map(s => ligne(s))}` : ''}` : h`<p class="vide">Ajoute ta première voiture.</p>`}
+    <input type="file" id="imageVoiture" accept="image/png,image/webp" hidden></section>`;
+  if (corps) monter3D(page, v, corps);
+  let nouvelle = false, modele = null;
+  page.onclick = async e => {
+    const g = e.target.closest('[data-g]')?.dataset.g; if (!g) return;
+    if (g === 'ajouter' || g === 'image' || g === 'photo') { nouvelle = g !== 'image'; modele = g === 'photo' ? e.target.closest('[data-v]').dataset.v : null; $('#imageVoiture').click(); }
+    else if (g === 'sessions') { if (!v.voiture) annoncer('Choisis d\'abord le modèle de la voiture.', true); else choisirSessions(v, refaire); }
+    else if (await confirmer(`Retirer « ${v.nom} » ?`, 'Elle quittera le garage. Les sessions ne changent pas.', 'Retirer')) { D.etat.carnet.garage = tous.filter(x => x !== v); D.enregistrer(); if (location.hash === '#/garage') refaire(); else location.hash = '#/garage'; }
+  };
+  page.onchange = async e => {
+    const x = e.target;
+    try {
+      if (x.id === 'imageVoiture') {
+        if (!x.files[0]) return; const image = await D.envoyerImage(x.files[0]);
+        if (nouvelle) { const o = { id: D.id(), nom: modele ? D.nomVoiture(modele) : 'Nouvelle voiture', voiture: modele, image }; tous.push(o); D.enregistrer(); location.hash = '#/garage/' + o.id; }
+        else { v.image = image; D.enregistrer(); refaire(); }
+      }
+      else if (x.name === 'nom') { if (x.value.trim()) { v.nom = x.value.trim(); D.enregistrer(); } else x.value = v.nom; }
+      else if (x.name === 'voiture') { v.voiture = x.value || null; D.enregistrer(); refaire(); }
+    } catch (err) { annoncer(err.message, true); }
+  };
+}

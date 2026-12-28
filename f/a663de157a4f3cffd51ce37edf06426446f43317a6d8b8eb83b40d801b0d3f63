@@ -1,0 +1,10 @@
+import E from './edition.js';
+const lu = E.vierge ? (await fetch('/api/carnet').then(r => r.json()).catch(() => null))?.carnet?.reglages?.identite ?? null : null;
+export const VIERGE = E.vierge, INSCRIT = !E.vierge || !!lu;
+export const PILOTE = lu?.prenom || E.prenom, NOM_PILOTE = lu?.nom || lu?.prenom || E.nom, NUMERO = lu ? lu.numero ?? '' : E.numero, EQUIPE = lu ? lu.equipe ?? '' : E.equipe;
+export const DE_PILOTE = (/^[aeiouàâäéèêëîïôöùûüœæ]/i.test(PILOTE) ? 'd\'' : 'de ') + PILOTE;
+export const SIGLE = NUMERO || NOM_PILOTE.split(/[\s.-]+/).filter(Boolean).slice(0, 3).map(m => m[0].toUpperCase()).join('');
+export const FSR = !E.vierge || /^(fsr|full\s*-?\s*stint(\s*-?\s*racing)?)$/i.test(EQUIPE.trim());
+export const ARGENT = '#c9d0dc', ROBE = FSR ? 'fsr' : E.robe;
+const cle = n => (n ?? '').normalize('NFD').replace(/[^\p{L}]/gu, '').toLowerCase(), noms = lu ? (lu.jeu ?? []).map(cle) : E.jeu;
+export const cestMoi = n => noms.includes(cle(n));

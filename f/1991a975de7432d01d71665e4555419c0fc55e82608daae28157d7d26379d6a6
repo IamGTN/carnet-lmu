@@ -1,0 +1,80 @@
+import { PILOTE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as M from './mesures.js';
+import * as F from './freinages.js';
+import * as P from './plateau.js';
+import * as X from './contacts-calculs.js';
+import { FORT } from './film.js';
+import { court, ouvrirDonnees } from './duel-donnees.js';
+import { etat, MOTS, morceaux, COULEURS } from './duel-frise.js';
+import { lieuDe } from './pedales.js';
+import { h, $ } from './ui.js';
+const ALLURES = [[0, 'Ralenti au choc'], [.25, 'Ralenti ¼'], [1, 'Vitesse réelle']], TEINTES = { freine: '#ff4152', libre: '#ffd83d', fond: '#7f8bb0', dose: '#2fd889' };
+export function ranger(c, nommer) {
+  const [moi, ...reste] = c.autos, avec = []; for (const x of c.chocs) { const a = x.avec && reste.find(y => y.touche && (y.nom === x.avec || y.noms.includes(x.avec))); if (a && !avec.some(y => y.a === a)) avec.push({ a, t: x.t, nom: nommer(x.avec) }); }
+  const l = avec.slice(0, 3), autos = [moi, ...l.map(x => x.a), ...reste.filter(a => !l.some(x => x.a === a)).map(a => ({ ...a, touche: false }))]; return { ...c, autos, noms: [c.moi ? PILOTE : nommer(c.qui), ...l.map(x => x.nom)], force: Math.max(...c.chocs.map(x => x.force)) };
+}
+export const avecQui = (c, nommer) => { const l = [...new Set(c.chocs.map(x => x.avec).filter(Boolean))].map(nommer); return l.length ? l.length > 2 ? `${l.slice(0, 2).join(', ')} et ${l.length - 2} autre${l.length > 3 ? 's' : ''}` : l.join(' et ') : 'Le décor'; };
+export async function contacts(zone, s, fichier, params, ici) {
+  const r = await J.course(fichier); if (!ici()) return; zone.innerHTML = h`<p class="vide">Lecture des contacts dans le replay…</p><p class="vide">La première fois, une longue course prend jusqu'à une minute.</p>`;
+  const [l, { d }] = await Promise.all([J.chocs(r), ouvrirDonnees(r)]); if (!ici()) return; if (!l.length) { zone.innerHTML = h`<p class="vide">Aucun contact dans cette course.</p>`; return; }
+  const prenom = P.prenoms(D.etat.carnet.equipiers ?? []), connus = new Set((D.etat.carnet.equipiers ?? []).map(e => prenom(e.nom))), nommer = n => { const x = prenom(n); return x === PILOTE || connus.has(x) ? x : court(n); }, T = r.voitures.find(v => v.moi).tours, tourA = t => (T.findLast(x => x[M.T0] <= t) ?? T[0])?.[M.N];
+  const B = d.piste?.bandes?.length ? d.piste.bandes : null, lieu = await lieuDe(s), part = B && lieu.noms?.length ? F.caler(B.map(b => [0, 0, 0, 0, 0, 0, b[3] / 111320, b[5] / 111320]), lieu.trace) : null, heures = await J.heure(fichier).catch(() => null); if (!ici()) return;
+  const virage = c => { if (!part) return null; const a = c.autos[0], p = a.points[Math.round((c.t - c.debut) / c.pas)]; let k = 0, m = Infinity; B.forEach((b, i) => { const e = (b[3] - p[0]) ** 2 + (b[5] - p[1]) ** 2; if (e < m) { m = e; k = i; } }); return F.nommer([{ passages: [{ compte: true, creux: k * 5 }] }], lieu.noms, part, B.length * 5)[0]; };
+  const liste = l.map(c => ({ ...ranger(c, nommer), tour: tourA(c.t), titre: avecQui(c, nommer), virage: virage(c), heure: heures?.depart == null ? null : heures.depart + c.t - (T[0]?.[M.T0] ?? 0) }));
+  const equipe = new Set(liste.map(c => c.noms[0])).size > 1 || liste.some(c => !c.moi), poids = c => c.force + (c.noms.length > 1 ? 1e6 : 0) + (c.moi ? 1e7 : 0);
+  const voulu = +params.get('tour') || null, premier = liste.filter(c => voulu == null || c.tour === voulu).reduce((a, b) => !a || poids(b) > poids(a) ? b : a, null) ?? liste[0]; let ici3 = liste.indexOf(premier), cadre = null, ouvre = null;
+  zone.innerHTML = h`<div class="k-page"><nav class="k-liste" aria-label="Les contacts">${liste.map((c, i) => h`<button type="button" data-c="${i}"><b>${c.titre}</b><span>${[`Tour ${c.tour}`, c.virage].filter(Boolean).join(' · ')}</span>${equipe ? h`<span>${c.noms[0]} au volant</span>` : ''}${c.force >= FORT ? h`<em>Gros contact</em>` : ''}</button>`)}</nav><div class="k-droite">${B ? h`<div class="f-duel k-duel"></div>` : ''}<div class="k-dit" aria-live="polite"></div></div></div>`;
+  const dit = $('.k-dit', zone), nav = $('.k-liste', zone);
+  function raconter(c, voitures) {
+    const L = []; if (voitures) { const vus = new Set(); for (const x of c.chocs) { const k = x.avec ? voitures.findIndex((v, i) => i && v.auto.noms.includes(x.avec)) : 0, cle = k > 0 ? k : x.avec ?? 'decor'; if (vus.has(cle)) continue; vus.add(cle); if (x.avec && (k < 1 || !c.noms[k])) { L.push({ titre: `${c.noms[0]} touche ${nommer(x.avec)}`, faits: [] }); continue; } L.push({ k, ...X.expliquer(voitures[0], k ? voitures[k] : null, x.t - c.debut, [c.noms[0], c.noms[k]]) }); } }
+    dit.innerHTML = h`${L.map(e => h`<article><h2>${e.titre}</h2>${e.faits.length ? h`<ul>${e.faits.map(f => h`<li>${f}</li>`)}</ul>` : ''}</article>`)}`; return L;
+  }
+  const marquer = () => { nav.querySelectorAll('[data-c]').forEach(b => { const a = +b.dataset.c === ici3; b.classList.toggle('actif', a); b.setAttribute('aria-pressed', a); if (a) b.scrollIntoView({ block: 'nearest' }); }); };
+  async function montrer(i) { ici3 = i; marquer(); const c = liste[i]; if (!cadre) return; const v = await cadre.charger(c); if (v && ici() && ici3 === i) raconter(c, v); }
+  nav.onclick = e => { const b = e.target.closest('[data-c]'); if (b) montrer(+b.dataset.c).catch(console.warn); }; marquer();
+  const zone3 = $('.k-duel', zone); if (zone3) ouvre = ouvrir(zone3, { d, s }).catch(e => { console.warn(e); return null; }); cadre = await ouvre; if (!ici()) return;
+  if (!cadre) { zone3?.remove(); dit.innerHTML = h`<p class="vide">La 3D n'est pas possible pour cette course.</p>`; return; } await montrer(ici3);
+}
+async function ouvrir(zone, { d, s }) {
+  zone.innerHTML = h`<div class="d-scene"><p class="d-attente" aria-live="polite">Construction du circuit…</p></div><div class="d-ecart" hidden><b></b><span></span></div>
+    ${[[0], [1, 2, 3]].map((c, j) => h`<div class="d-col c${j}">${c.map(k => h`<div class="d-pilote p${k}" hidden><div class="d-nom"><strong></strong></div><div class="d-vite"><b></b><span>km/h</span><i></i></div><p class="d-etat"></p><div class="d-pedale d-frein"><em>Frein</em><u><s></s></u></div><div class="d-pedale d-gaz"><em>Gaz</em><u><s></s></u></div><div class="d-pedale d-volant"><em>Volant</em><u><s></s></u></div></div>`)}</div>`)}
+    <div class="d-bas" hidden><div class="d-frise k-frise" role="slider" tabindex="0" aria-label="Avancement" aria-valuemin="0" aria-valuemax="100"><div class="d-noms">${[0, 1, 2, 3].map(k => h`<p class="p${k}" hidden><b></b><span></span></p>`)}</div><div class="d-toile"><canvas></canvas><i></i></div></div>
+      <div class="d-rang"><button type="button" class="d-jouer" aria-label="Pause"></button><span></span><button type="button" class="d-allure"></button><div class="d-vues"></div><button type="button" class="d-plein">Plein écran</button></div></div>`;
+  const attente = $('.d-attente', zone), bas = $('.d-bas', zone), frise = $('.d-frise', zone), large = $('.d-toile', frise), toile = $('canvas', frise), curseur = $('i', large), bT = $('.d-ecart b', zone), sT = $('.d-ecart span', zone), rangs = [...frise.querySelectorAll('.d-noms p')], Pi = [0, 1, 2, 3].map(k => $(`.d-pilote.p${k}`, zone)).map(e => ({ e, n: $('strong', e), v: $('.d-vite b', e), r: $('.d-vite i', e), m: $('.d-etat', e), f: $('.d-frein s', e), g: $('.d-gaz s', e), o: $('.d-volant s', e) }));
+  const { scene } = await import('./contacts3d.js'); let c = null, vu = {}; const ecrire = (cle, x, f) => { if (vu[cle] !== x) { vu[cle] = x; f(x); } };
+  const surInstant = q => {
+    q.autos.forEach((a, k) => { const p = Pi[k]; ecrire('v' + k, Math.round(a.v), x => { p.v.textContent = x; $('span', rangs[k]).textContent = x; }); ecrire('r' + k, a.rapport, x => { p.r.textContent = x < 0 ? 'AR' : x ? `${x}e`.replace(/^1e$/, '1re') : 'N'; }); ecrire('f' + k, Math.round(a.frein), x => { p.f.style.transform = `scaleX(${x / 100})`; }); ecrire('g' + k, Math.round(a.gaz), x => { p.g.style.transform = `scaleX(${x / 100})`; }); ecrire('o' + k, Math.round(a.volant), x => { p.o.style.transform = `translateX(${Math.max(-50, Math.min(50, x))}%)`; }); ecrire('F' + k, etat({ ...a, v: 99 }), x => { p.m.textContent = MOTS[x]; p.e.dataset.etat = x; }); });
+    const e = q.t - ctl.chocs.reduce((m, x) => Math.abs(x - q.t) < Math.abs(m - q.t) ? x : m, 1e9), a = Math.abs(e) < .12 ? 'Choc' : `${C.nombre(Math.abs(e), 1)} s`; ecrire('e', a, x => { bT.textContent = x; bT.className = x === 'Choc' ? 'f-perdu' : ''; }); ecrire('E', a === 'Choc' ? '' : e < 0 ? 'avant le choc' : 'après le choc', x => { sT.textContent = x; sT.hidden = !x; });
+    curseur.style.transform = `translateX(${Math.min(1, Math.max(0, q.part)) * large.clientWidth}px)`; ecrire('p', Math.round(q.part * 100), x => frise.setAttribute('aria-valuenow', x)); ecrire('j', q.joue, x => { const b = $('.d-jouer', zone); b.classList.toggle('pause', x); b.setAttribute('aria-label', x ? 'Pause' : 'Lecture'); });
+  };
+  const ctl = await scene($('.d-scene', zone), { d, s, surInstant, dire: t => { attente.textContent = t; } }); if (!ctl) return null;
+  const RANG = 40;
+  function dessiner() {
+    if (!c) return; const V = ctl.voitures.slice(0, c.noms.length), H = 18 + V.length * RANG; frise.style.setProperty('--h', `${H}px`); const l = large.clientWidth; if (!l) return; const r = Math.min(2, devicePixelRatio), x = toile.getContext('2d'); toile.width = Math.round(l * r); toile.height = Math.round(H * r); x.scale(r, r); x.textBaseline = 'middle'; x.textAlign = 'center'; x.font = '750 13px Archivo, sans-serif';
+    const [a, b] = ctl.bornes, X2 = t => (t - a) / (b - a) * l, pas = c.pas, tous = V.flatMap(v => v.points.map(p => p[6])), m = Math.min(...tous), E = Math.max(30, Math.max(...tous) - m);
+    V.forEach((v, k) => { const y0 = 18 + k * RANG, bas2 = y0 + RANG - 5, Y = u => bas2 - 3 - (u - m) / E * (RANG - 13), pts = v.points.map(p => [0, p[6], p[7], p[8]]), i0 = Math.max(v.de, Math.floor(a / pas)), i1 = Math.min(v.fin, Math.ceil(b / pas)); x.fillStyle = '#ffffff0d'; x.beginPath(); x.roundRect(0, y0, l, RANG - 5, 5); x.fill();
+      const gestes = morceaux(v.points.map(p => [0, 99, p[7], p[8]]), i0, i1); for (const s of gestes) { const trace = () => { for (let i = s.a; i <= s.b; i++) x.lineTo(X2(i * pas), Y(pts[i][1])); }; x.beginPath(); x.moveTo(X2(s.a * pas), bas2); trace(); x.lineTo(X2(s.b * pas), bas2); x.fillStyle = TEINTES[s.e] + (s.e === 'fond' ? '1c' : '66'); x.fill(); x.beginPath(); trace(); x.strokeStyle = TEINTES[s.e]; x.lineWidth = 3; x.lineJoin = 'round'; x.stroke(); }
+      for (const s of gestes) { const w = X2(s.b * pas) - X2(s.a * pas), mot = MOTS[s.e]; if (x.measureText(mot).width < w - 12) { const cx = (X2(s.a * pas) + X2(s.b * pas)) / 2; x.lineWidth = 4; x.strokeStyle = 'rgba(9,13,27,.85)'; x.strokeText(mot, cx, bas2 - 9); x.fillStyle = '#fff'; x.fillText(mot, cx, bas2 - 9); } }
+    });
+    let droite = -1e9; ctl.chocs.forEach((t, i) => { const u = X2(t); if (i && t - ctl.chocs[i - 1] < .15) return; x.fillStyle = '#ff2f45'; x.fillRect(u - 1.5, 14, 3, H - 14); if (u - droite > 44) { x.fillStyle = '#ff8a95'; x.fillText('Choc', Math.max(18, Math.min(l - 18, u)), 7); droite = u; } });
+    rangs.forEach((e, k) => { e.hidden = k >= V.length; if (k < V.length) { e.style.top = `${18 + k * RANG + (RANG - 5) / 2}px`; $('b', e).textContent = c.noms[k]; } });
+  }
+  const boutons = () => { zone.querySelectorAll('[data-vue]').forEach(b => { const x = b.dataset.vue === ctl.vue && +b.dataset.qui === ctl.qui; b.classList.toggle('actif', x); b.setAttribute('aria-pressed', x); }); $('.d-allure', zone).textContent = ALLURES.find(a => a[0] === ctl.vitesse)[1]; };
+  const vues = () => { $('.d-vues', zone).innerHTML = h`${[['dessus', 0, 'Au-dessus'], ['suivre', 0, 'Derrière'], ...c.noms.slice(0, 3).map((n, k) => ['bord', k, `Cockpit ${n}`])].map(([v, k, n]) => h`<button type="button" data-vue="${v}" data-qui="${k}">${n}</button>`)}`; };
+  const viser = e => { const o = large.getBoundingClientRect(), [a, b] = ctl.bornes; ctl.aller(a + Math.max(0, Math.min(1, (e.clientX - o.left) / o.width)) * (b - a)); }; frise.onpointerdown = e => { frise.setPointerCapture(e.pointerId); viser(e); }; frise.onpointermove = e => { if (frise.hasPointerCapture(e.pointerId)) viser(e); };
+  let bascule = -1e4; const plein = v => {
+    if (v === zone.classList.contains('plein')) return; zone.classList.toggle('plein', v); Object.assign(document.documentElement.style, { overflow: v ? 'hidden' : '', scrollbarGutter: v ? 'auto' : '' }); if (v) { zone.popover = 'manual'; zone.showPopover(); } else { if (zone.isConnected) zone.hidePopover(); zone.popover = null; }
+    if (window.chrome?.webview) window.chrome.webview.postMessage(v ? 'plein' : 'normal'); else if (v) document.documentElement.requestFullscreen().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen(); $('.d-plein', zone).textContent = v ? 'Quitter' : 'Plein écran'; $('.toile3d', zone)?.focus({ preventScroll: true });
+  };
+  { const sorti = () => { if (!document.fullscreenElement && !window.chrome?.webview) plein(false); }; document.addEventListener('fullscreenchange', sorti); addEventListener('hashchange', () => { plein(false); document.removeEventListener('fullscreenchange', sorti); }, { once: true }); }
+  zone.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.matches('.d-jouer')) ctl.jouer(); else if (b.matches('.d-allure')) ctl.allure(ALLURES[(ALLURES.findIndex(a => a[0] === ctl.vitesse) + 1) % 3][0]); else if (b.dataset.vue) ctl.regarder(b.dataset.vue, +b.dataset.qui); else if (b.matches('.d-plein') && e.timeStamp - bascule > 600) { bascule = e.timeStamp; plein(!zone.classList.contains('plein')); } boutons(); };
+  zone.onkeydown = e => { if (e.key === 'Escape' && zone.classList.contains('plein')) plein(false); else if (e.key === ' ' && !e.target.closest('button')) ctl.jouer(); else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') ctl.avancer((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : .1)); else return; e.preventDefault(); };
+  new ResizeObserver(() => requestAnimationFrame(() => { if (!zone.isConnected) return; dessiner(); ctl.marge(bas.offsetHeight + 16); })).observe(bas); let pret = false;
+  return { ctl, async charger(x) {
+    if (!await ctl.charger(x, x.noms, x.heure) || !zone.isConnected) return null; c = x; if (!pret) { pret = true; await ctl.pret(); attente.remove(); $('.d-ecart', zone).hidden = bas.hidden = false; }
+    zone.dataset.n = Math.max(2, x.noms.length); vu = {}; Pi.forEach((p, k) => { p.e.hidden = k >= x.noms.length; p.n.textContent = x.noms[k] ?? ''; p.e.style.setProperty('--k', COULEURS[k]); }); rangs.forEach((e, k) => e.style.setProperty('--k', COULEURS[k])); vues(); boutons(); dessiner(); ctl.redessiner(); return ctl.voitures;
+  } };
+}
