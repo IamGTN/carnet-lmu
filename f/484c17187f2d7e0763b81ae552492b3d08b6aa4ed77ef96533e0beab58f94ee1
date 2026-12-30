@@ -1,0 +1,31 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { perso } from './perso.js';
+import { carteRangs } from './rangs.js';
+import { h, drapeau } from './ui.js';
+const finies = S => S.filter(s => C.estCourse(s) && !s.abandon && s.arrivee != null), part = (a, b) => b ? `${C.nombre(a / b * 100)} %` : C.VIDE, distinct = (S, k) => new Set(S.map(s => s[k]).filter(Boolean)).size;
+export const CHIFFRES = {
+  courses: ['Courses', (S, b) => b.courses], victoires: ['Victoires', (S, b) => b.victoires, true], podiums: ['Podiums', (S, b) => b.podiums], tours: ['Tours', (S, b) => C.nombre(b.tours.total)], km: ['Kilomètres', (S, b) => C.nombre(b.km.total)],
+  sessions: ['Sessions', (S, b) => b.sessions], poles: ['Pole positions', S => S.filter(s => C.estCourse(s) && s.qualif?.place === 1).length, true], topcinq: ['Arrivées dans les cinq premiers', S => finies(S).filter(s => s.arrivee <= 5).length], topdix: ['Arrivées dans les dix premiers', S => finies(S).filter(s => s.arrivee <= 10).length],
+  tauxvictoires: ['Courses gagnées', (S, b) => part(b.victoires, b.courses)], tauxpodiums: ['Courses sur le podium', (S, b) => part(b.podiums, b.courses)], placemoyenne: ['Place moyenne à l\'arrivée', S => { const l = finies(S); return l.length ? `P${C.nombre(l.reduce((a, s) => a + s.arrivee, 0) / l.length, 1)}` : C.VIDE; }],
+  gagnees: ['Places gagnées du départ à l\'arrivée', (S, b) => { const n = b.places.total; return n == null ? C.VIDE : `${n > 0 ? '+' : n < 0 ? '−' : ''}${C.nombre(Math.abs(n))}`; }], endurance: ['Courses d\'endurance', S => S.filter(s => s.type === 'endurance').length], finies: ['Courses terminées', S => finies(S).length], abandons: ['Abandons', S => S.filter(s => C.estCourse(s) && s.abandon).length],
+  circuits: ['Circuits roulés', S => distinct(S, 'circuit')], voitures: ['Voitures conduites', S => distinct(S, 'voiture')],
+};
+export const CHIFFRES_DORIGINE = ['courses', 'victoires', 'podiums', 'tours', 'km'];
+const choisis = (l, tout, d) => { const x = (l ?? d).filter(k => k in tout); return x.length ? x : d; };
+export const chiffresChoisis = () => choisis(perso().chiffres, CHIFFRES, CHIFFRES_DORIGINE);
+export const chiffresAccueil = (S, b) => h`<dl>${chiffresChoisis().map(k => { const [n, f, or] = CHIFFRES[k]; return h`<div class="${or ? 'or' : ''}"><dt>${n}</dt><dd>${f(S, b)}</dd></div>`; })}</dl>`;
+const vide = n => h`<div class="carte"><span>${n}</span><b>-</b></div>`, enCat = s => D.catsDe(D.sessions()).length > 1 ? ` en ${D.nomCat(D.catDe(s))}` : '';
+export const CARTES = {
+  prochaine: ['Prochaine course', () => { const p = C.aVenir(D.prevues())[0], j = p && C.joursAvant(p.date); return p ? h`<a class="carte prochaine ${p.type}" href="#/calendrier?mois=${p.date.slice(0, 7)}">${drapeau(D.circuit(p.circuit).pays)}<span>Prochaine course</span><b>${j === 0 ? 'Aujourd\'hui' : j === 1 ? 'Demain' : `J-${j}`}</b><small>${p.nom || D.circuit(p.circuit).nom} · ${C.dateCourte(p.date)}</small></a>` : h`<a class="carte" href="#/calendrier"><span>Prochaine course</span><b>-</b><small>Ajoute-la au calendrier</small></a>`; }],
+  record: ['Dernier record', T => { const r = C.dernierRecord(D.sessions(), D.catDe); return r ? h`<a class="carte" href="#/sessions/${r.session.id}"><span>Dernier record</span><b>${C.chrono(r.ms)}</b><small>${D.circuit(r.session.circuit).nom}${enCat(r.session)} · ${C.dateCourte(r.session.date)}</small></a>` : vide('Dernier record'); }],
+  trophee: ['Dernier trophée', T => { const t = T.find(C.estPodium); return t ? h`<a class="carte or" href="#/trophees/${t.id}"><span>Dernier trophée</span><b>${C.position(t.arrivee)}</b><small>${t.nom || D.circuit(t.circuit).nom} · ${C.dateCourte(t.date)}</small></a>` : vide('Dernier trophée'); }],
+  rangs: ['Tes rangs DR et SR', () => carteRangs()],
+  derniere: ['Dernière course', T => { const s = T.find(C.estCourse); return s ? h`<a class="carte" href="#/sessions/${s.id}"><span>Dernière course</span><b>${s.abandon ? 'Abandon' : C.position(s.arrivee)}</b><small>${s.nom || D.circuit(s.circuit).nom} · ${C.dateCourte(s.date)}</small></a>` : vide('Dernière course'); }],
+  circuit: ['Circuit favori', T => { const f = C.favori(T, 'circuit'); return f ? h`<a class="carte" href="#/circuits/${f.id}"><span>Circuit favori</span><b>${D.circuit(f.id).nom}</b><small>${f.n} session${f.n > 1 ? 's' : ''}, ${C.nombre(f.tours)} tours</small></a>` : vide('Circuit favori'); }],
+  voiture: ['Voiture favorite', T => { const f = C.favori(T, 'voiture'); return f ? h`<a class="carte nom-long" href="#/garage"><span>Voiture favorite</span><b>${D.nomVoiture(f.id)}</b><small>${f.n} session${f.n > 1 ? 's' : ''}, ${C.nombre(f.tours)} tours</small></a>` : vide('Voiture favorite'); }],
+  serie: ['Courses finies d\'affilée', T => { const l = T.filter(s => C.estCourse(s) && (s.abandon || s.arrivee != null)), i = l.findIndex(s => s.abandon), n = i < 0 ? l.length : i; return h`<div class="carte"><span>Courses finies d'affilée</span><b>${n}</b><small>${i < 0 ? 'aucun abandon' : `dernier abandon le ${C.dateCourte(l[i].date)}`}</small></div>`; }],
+};
+export const CARTES_DORIGINE = ['prochaine', 'record', 'trophee', 'rangs'];
+export const cartesChoisies = () => choisis(perso().cartes, CARTES, CARTES_DORIGINE);
+export const cartesAccueil = T => { const l = cartesChoisies(); return h`<div class="bandeau" style="${l.length === 4 ? '' : `--cartes:${l.length}`}">${l.map(k => CARTES[k][1](T))}</div>`; };

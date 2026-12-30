@@ -1,0 +1,70 @@
+import * as D from './donnees.js';
+import { h, $, $$ } from './ui.js';
+export const NEUF = [
+  { id: 'film-categorie', v: 140, page: 'circuits', ou: '.classes-temps', titre: 'La cinématique suit la catégorie', texte: 'Choisis une catégorie ici, puis ouvre un circuit : tous les chiffres du film sont ceux de cette catégorie.' },
+  { id: 'lmp2-separees', v: 140, page: 'circuits', ou: '.classes-temps [data-cat="LMP2 ELMS"]', titre: 'LMP2 : ELMS et WEC séparées', texte: 'Ce sont deux voitures différentes dans le jeu. Chacune a maintenant ses records et ses chiffres.' },
+  { id: 'ordre-equipe', v: 140, page: 'equipiers', ou: '.e-equipe:has(.carte-pilote)', titre: 'Range ton équipe', texte: 'Garde le clic appuyé sur un nom, puis glisse-le où tu veux. L\'ordre est gardé.' },
+  { id: 'vraies-photos', v: 140, page: 'garage', ou: '.parc', titre: 'Les vraies photos', texte: 'Chaque voiture a sa photo, le logo et le nom de sa marque. Clique sur l\'une d\'elles pour la voir en 3D.' },
+  { id: 'formes-scannees', v: 140, page: 'garage', ou: '.piste', titre: 'Des formes relevées sur tes photos', texte: 'Hypercars, LMP2, LMP3 et NASCAR : la 3D est redessinée d\'après les mesures prises sur leur photo. La vue démontée aussi.' },
+  { id: 'choix-setup', v: 140, page: 'setups', ou: '.y-barre:has(.y-case)', titre: 'Un choix plus simple', texte: 'La voiture, le circuit et le setup affichés sont écrits ici en grand. Clique sur une case pour changer.' },
+  { id: 'donnees-voiture', v: 140, page: 'donnees', ou: '.y-barre:has(.y-case)', titre: 'Chaque voiture a ses chiffres', texte: 'Réservoir, usure, vitesse, arrêts : plus rien n\'est mélangé. Choisis la voiture, puis un de ses circuits.' },
+  { id: 'telemetrie', v: 150, page: 'reglages', ou: '.t-reglage', titre: 'La télémétrie', texte: 'Un voyant dit si le jeu l\'enregistre. Sans elle, le coach et l\'usure des pneus restent vides.' },
+  { id: 'coach-onglet', v: 160, page: 'coach', ou: '.co-page .y-barre', titre: 'Le coach a son onglet', texte: 'Choisis un circuit et une voiture. Chaque conseil vient de tes tours, virage par virage, avec sa preuve.' },
+  { id: 'coach-seance', v: 170, page: 'coach', ou: '.co-derniere', titre: 'Ta dernière séance', texte: 'Le coach regarde si tu as suivi ses conseils, et si ces passages étaient plus rapides.' },
+  { id: 'coach-essais', v: 170, page: 'coach', ou: '.co-lancer', titre: 'Essaie en piste', texte: 'Quand tes tours ne prouvent rien, lance un essai. Roule, ajoute ta séance : le coach dit si c\'était plus rapide.' },
+  { id: 'coach-repere', v: 170, page: 'coach', ou: '.co-repere', titre: 'Ton repère', texte: 'Note ce que tu vois là où tu freines d\'habitude. Les conseils de freinage partiront de là.' },
+  { id: 'coach-plus', v: 180, page: 'coach', ou: '.co-plus', titre: 'Le détail du geste', texte: 'Où le temps se gagne, ce qui change en même temps, et ton point idéal quand tes tours le montrent.' },
+  { id: 'coach-relais', v: 180, page: 'coach', ou: '.co-relais', titre: 'Sur un relais', texte: 'Ce que tu changes quand les pneus s\'usent, et les virages qui les chauffent le plus.' },
+  { id: 'coach-circuits', v: 180, page: 'coach', ou: '.co-circuits', titre: 'Sur tous tes circuits', texte: 'Les gestes qui paient presque partout chez toi. À garder en tête là où tu as peu roulé.' },
+  { id: 'strategie-marge', v: 181, page: 'strategie', ou: '.strat-plan .tuiles', titre: 'Un plan plus juste', texte: 'Le nombre de tours a une marge, et le temps des arrêts vient de tes vraies courses quand il manque.' },
+  { id: 'coach-ligne', v: 183, page: 'coach', ou: '.co-ligne', titre: 'Ta ligne dans le virage', texte: 'Où passent tes passages rapides et tes passages lents dans la largeur de la piste.' },
+  { id: 'strategie-exemple', v: 190, page: 'strategie', ou: '#exemple', titre: 'Un exemple complet', texte: 'Une course de 4 heures déjà remplie, du plan à l\'après-course, avec chaque partie expliquée. Tu peux tout y changer, rien n\'est gardé.' },
+  { id: 'strategie-explique', v: 190, page: 'strategie', ou: '#expliquer', titre: 'Les explications', texte: 'Dans chacune de tes stratégies, ce bouton explique chaque partie avec tes propres chiffres. Un second clic les cache.' },
+  { id: 'coach-t-seance', v: 190, page: 'coach', ou: '.co-onglets [data-vue=seance]', titre: 'La séance', texte: 'D\'où vient l\'écart avec avant : le rythme ou les passages ratés, tour par tour. Et ce que tu as fait autrement dans chaque virage.' },
+  { id: 'coach-t-freins', v: 190, page: 'coach', ou: '.co-onglets [data-vue=freins]', titre: 'Points de freinage', texte: 'Chaque freinage est posé sur la route, en mètres. La page dit s\'il vaut mieux freiner plus tôt ou plus tard, quand tes tours le prouvent.' },
+  { id: 'coach-t-rates', v: 190, page: 'coach', ou: '.co-onglets [data-vue=rates]', titre: 'Passages ratés', texte: 'À quel moment tu te rates, ce qu\'il y avait de différent ces fois-là, et la liste des plus chers.' },
+  { id: 'coach-t-pneus', v: 190, page: 'coach', ou: '.co-onglets [data-vue=pneus]', titre: 'Pneus froids', texte: 'Les quatre pneus tour après tour, et ce que tu perds au freinage et en virage tant qu\'ils sont froids.' },
+  { id: 'coach-t-progres', v: 190, page: 'coach', ou: '.co-onglets [data-vue=progres]', titre: 'La progression', texte: 'Où tu as gagné du temps depuis tes débuts ici, virage par virage, et ce que valent tes meilleurs virages mis bout à bout.' },
+  { id: 'strategie-pneus', v: 191, page: 'strategie', ou: '.strat-plan .onglets [href*="vue=pneus"], #exemple', titre: 'Les pneus, un par un', texte: 'Dans chaque stratégie, une page « Les pneus » : la gomme et les tours de chacun, ceux à changer, et combien il en reste. À chaque arrêt, tu choisis de 0 à 4 pneus.' },
+  { id: 'course-onglet', v: 191, page: 'course', ou: '.x-retenir', titre: 'Tes courses ont leur onglet', texte: 'Tout ce qui réunit tes courses est ici, dans l\'ordre d\'une course : la qualif, le départ, la piste, puis le résultat.' },
+  { id: 'course-claires', v: 191, page: 'course', ou: '.x-cartes [href="#/course/secteurs"]', titre: 'Des pages réécrites', texte: 'Secteurs, régularité, qualif, arrêts, place méritée et vérification : une phrase dit d\'abord ce qu\'il faut comprendre, le détail vient après.' },
+  { id: 'course-abandons', v: 191, page: 'course', ou: '.x-cartes [href="#/course/abandons"]', titre: 'La vraie cause des abandons', texte: 'Plus d\'essence, choc, arrêt aux stands : la cause est mieux trouvée. Si elle est fausse, tu la corriges d\'un clic.' },
+  { id: 'perso-mode', v: 200, page: 'reglages', ou: '.pz-entree', titre: 'L\'outil devient le tien', texte: 'Un seul bouton : « Personnaliser l\'outil ». Ensuite, tu passes la souris sur un bloc ou un onglet pour le déplacer, l\'agrandir, le renommer ou le cacher. Couleurs, écriture, chiffres affichés : tout se choisit au même endroit. « Annuler » revient en arrière, et rien n\'est jamais supprimé.' },
+];
+export const VERSION = Math.max(...NEUF.map(n => n.v));
+const R = () => D.etat.carnet.reglages ??= {}, vus = () => new Set(R().vus ?? []);
+export const commencer = () => { R().depuis = VERSION; };
+export const restants = page => { const v = vus(), d = R().depuis ?? 0; return NEUF.filter(n => n.v > d && !v.has(n.id) && (!page || n.page === page) && D.onglet(n.page)); };
+const noter = (cle, ids) => { R()[cle] = [...new Set([...(R()[cle] ?? []), ...ids])]; D.enregistrer(); };
+let bulle = null, suivi = 0, visite = null;
+const fermer = () => { bulle?.remove(); bulle = null; $$('.vise-neuf').forEach(e => e.classList.remove('vise-neuf')); };
+function onglets() { const p = new Set(restants().map(n => n.page)); $$('#barre [data-nav]').forEach(a => a.classList.toggle('a-neuf', p.has(a.dataset.nav))); }
+const vu = l => { const v = vus(), q = l.filter(n => !v.has(n.id)); if (q.length) { noter('vus', q.map(n => n.id)); onglets(); } };
+const cibleDe = n => { const c = $(n.ou, $('#page')); return c?.getClientRects().length ? c : null; };
+function placer(cible) {
+  const l = bulle.offsetWidth, H = bulle.offsetHeight; bulle.classList.toggle('bulle-seule', !cible); if (!cible) { bulle.classList.remove('bulle-haute'); bulle.style.left = `${(innerWidth - l) / 2}px`; bulle.style.top = '120px'; return; }
+  const r = cible.getBoundingClientRect(), bas = r.bottom + H + 26 < innerHeight, x = Math.max(14, Math.min(innerWidth - l - 14, r.left + Math.min(r.width, 420) / 2 - l / 2)), y = bas ? r.bottom + 16 : Math.max(80, r.top - H - 16);
+  bulle.style.left = `${x}px`; bulle.style.top = `${y}px`; bulle.classList.toggle('bulle-haute', !bas); bulle.style.setProperty('--x', `${Math.max(22, Math.min(l - 22, r.left + Math.min(r.width, 420) / 2 - x))}px`);
+}
+function montrer(i) {
+  const n = visite?.[i]; if (!n) return finir(); fermer(); vu([n]); const cible = cibleDe(n), reste = visite.length - 1 - i;
+  if (cible) { const r = cible.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) cible.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center', behavior: 'instant' }); }
+  bulle = document.createElement('aside'); bulle.className = 'bulle-neuf'; bulle.setAttribute('role', 'status');
+  bulle.innerHTML = h`<i>new</i>${visite.length > 1 ? h`<small>${i + 1} sur ${visite.length}</small>` : ''}<b>${n.titre}</b><p>${n.texte}</p><footer>${reste ? h`<button type="button" data-passer>Tout passer</button>` : ''}<button type="button" class="principal">${reste ? 'Suivant' : 'Compris'}</button></footer>`; document.body.append(bulle); cible?.classList.add('vise-neuf'); placer(cible); poserMarques();
+  $('.principal', bulle).onclick = () => montrer(i + 1); const p = $('[data-passer]', bulle); if (p) p.onclick = finir;
+}
+function finir() { if (visite) vu(visite); visite = null; fermer(); poserMarques(); }
+function poserMarques() {
+  $$('.marque-neuf').forEach(m => m.remove()); const v = vus();
+  for (const n of visite ?? []) { if (v.has(n.id)) continue; const c = cibleDe(n); if (!c) continue; const m = document.createElement('i'); m.className = 'marque-neuf'; m.textContent = 'new'; m.dataset.neuf = n.id; if (getComputedStyle(c).position === 'static') c.style.position = 'relative'; c.append(m); }
+}
+export function annoncerNeuf(page) {
+  fermer(); visite = null; onglets(); const moi = ++suivi, debut = performance.now(), l = restants(page); if (!l.length || D.secondaire) return;
+  const passer = () => {
+    if (moi !== suivi) return; const t = performance.now() - debut, occupe = document.body.matches('.ouvre,.accueille') || $('dialog[open]'); if (occupe || (t < 4000 && !l.every(cibleDe))) return void setTimeout(passer, 300);
+    visite = l.toSorted((a, b) => !cibleDe(a) - !cibleDe(b)); montrer(0);
+  }; setTimeout(passer, 500);
+}
+const suivre = () => { if (bulle) placer($('.vise-neuf')); };
+addEventListener('scroll', suivre, { passive: true }); addEventListener('resize', suivre);
+addEventListener('keydown', e => { if (e.key === 'Escape' && bulle) finir(); });

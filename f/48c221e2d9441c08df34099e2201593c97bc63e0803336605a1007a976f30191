@@ -1,0 +1,167 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as P from './perso.js';
+import { CARTES, CHIFFRES, cartesChoisies, chiffresChoisis } from './accueil-choix.js';
+import { COULEURS, ONGLETS, TAILLES, appliquer } from './affichage.js';
+import { h, $, $$, brut, annoncer, confirmer } from './ui.js';
+const R = () => D.etat.carnet.reglages ??= {}, CLES = ['perso', 'couleurs', 'taille', 'sansOnglets'], copie = x => x === undefined ? undefined : structuredClone(x), photoDe = () => JSON.stringify(Object.fromEntries(CLES.map(k => [k, R()[k]])));
+const remettre = p => { for (const k of CLES) if (p[k] == null) delete R()[k]; else R()[k] = copie(p[k]); };
+let hist = [], onglet = '', rafraichir = () => {}, bar = null, pan = null, outils = null, cadre = null, vise = null, boucle = 0, tire = null, ecrit = false;
+function faire(f, { page = false, panneau = true } = {}) {
+  const avant = photoDe(); f(); if (photoDe() === avant) return; if (hist.at(-1) !== avant) hist.push(avant); if (hist.length > 60) hist.shift(); suite(page, panneau);
+}
+function suite(page = false, panneau = true) { appliquer(); if (page) rafraichir(); P.reposer(); D.enregistrer(); if (panneau) dessinerPanneau(); if (bar) $('[data-p=annuler]', bar).disabled = !hist.length; }
+const annuler = () => { const p = hist.pop(); if (!p) return; remettre(JSON.parse(p)); suite(true); };
+const VERSION = 'CARNET1.', enCode = o => { const f = new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw')); return new Response(f).arrayBuffer().then(b => VERSION + btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')); };
+export function nettoyer(m) {
+  const o = {}, objet = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, mot = x => typeof x === 'string' && x.length < 90, mots = x => Array.isArray(x) ? x.filter(mot).slice(0, 80) : undefined, teinte = x => /^#[0-9a-f]{6}$/i.test(x ?? '') ? x : undefined, p = objet(m?.perso), s = objet(p.style), q = {}, st = {};
+  for (const k of Object.keys(P.BASES)) if (teinte(s[k])) st[k] = s[k]; for (const k of ['titres', 'corps']) if (Object.hasOwn(P.POLICES, s[k] ?? '')) st[k] = s[k]; if ([0, 1, 1.8].includes(s.coin)) st.coin = s.coin; if (s.droit) st.droit = true; if (s.large) st.large = true; if (['moins', 'aucune'].includes(s.anim)) st.anim = s.anim; if (Object.keys(st).length) q.style = st;
+  const connus = new Set(['accueil', 'reglages', ...ONGLETS.map(x => x[0])]); if (mots(p.onglets)) q.onglets = mots(p.onglets).filter(k => connus.has(k)); const noms = Object.fromEntries(Object.entries(objet(p.noms)).filter(([k, v]) => connus.has(k) && mot(v) && v.trim()).map(([k, v]) => [k, v.slice(0, 16)])); if (Object.keys(noms).length) q.noms = noms;
+  if (connus.has(p.depart)) q.depart = p.depart; if (mots(p.chiffres)) q.chiffres = mots(p.chiffres).filter(k => Object.hasOwn(CHIFFRES, k)); if (mots(p.cartes)) q.cartes = mots(p.cartes).filter(k => Object.hasOwn(CARTES, k)); if (['meilleurs', 'record'].includes(p.face)) q.face = p.face;
+  const B = {}; for (const [pg, zs] of Object.entries(objet(p.blocs)).slice(0, 60)) if (/^[a-z][a-z/-]{1,40}$/.test(pg)) for (const [z, c] of Object.entries(objet(zs)).slice(0, 60)) { if (!mot(z) || z.startsWith('_')) continue; const n = {}, x = objet(c); for (const k of ['ordre', 'cache']) if (mots(x[k])?.length) n[k] = mots(x[k]); for (const [k, ok] of [['larg', v => ['entier', 'deux-tiers', 'moitie', 'tiers', 'double'].includes(v)], ['taille', v => TEXTES.includes(v)], ['titres', v => mot(v) && v.length <= 40]]) { const l = Object.entries(objet(x[k])).filter(([, v]) => ok(v)); if (l.length) n[k] = Object.fromEntries(l); } if (Object.keys(n).length) (B[pg] ??= {})[z] = n; }
+  if (Object.keys(B).length) q.blocs = B; if (Object.keys(q).length) o.perso = q; if (teinte(m?.couleurs?.brume) && teinte(m?.couleurs?.lisere)) o.couleurs = { brume: m.couleurs.brume, lisere: m.couleurs.lisere }; if (TAILLES.some(t => t[0] === m?.taille)) o.taille = m.taille; if (mots(m?.sansOnglets)) o.sansOnglets = mots(m.sansOnglets).filter(k => ONGLETS.some(x => x[0] === k)); return o;
+}
+export const coder = m => { const p = structuredClone(m); if (p.perso?.style) { delete p.perso.style.photo; delete p.perso.style.voile; } return enCode({ nom: m.nom, ...nettoyer(p) }); };
+export async function decoder(t) {
+  const x = t.trim(); if (!x.startsWith(VERSION)) throw new Error('Ce n\'est pas un modèle du carnet.'); let o; try { const b = Uint8Array.from(atob(x.slice(VERSION.length).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); o = JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()); } catch { throw new Error('Le modèle est incomplet : copie-le en entier.'); }
+  return { nom: String(o.nom ?? 'Modèle reçu').slice(0, 24), ...nettoyer(o) };
+}
+const STYLES = [
+  ['D\'origine', null], ['Nuit noire', { style: { fond: '#000000', carte: '#0b0b0d' }, couleurs: { brume: '#15171d', lisere: '#aeb6c9' } }], ['Carbone', { style: { fond: '#121417', carte: '#1b1e23', or: '#ffb020', coin: 0 }, couleurs: { brume: '#33261a', lisere: '#ff9d45' } }],
+  ['Bleu course', { style: { fond: '#050b1e', carte: '#0b1433' }, couleurs: { brume: '#123a9c', lisere: '#6fb1ff' } }], ['Clair', { style: { fond: '#e9edf5', carte: '#ffffff', texte: '#0d1424', bouton: '#1b2a5e', gagne: '#0c7a4d', perdu: '#c3202f', or: '#8a5a00' }, couleurs: { brume: '#c3cfee', lisere: '#3655b8' } }],
+];
+const TEINTES = [['fond', 'Fond'], ['carte', 'Cartes'], ['texte', 'Texte'], ['bouton', 'Boutons'], ['gagne', 'Gagné'], ['perdu', 'Perdu'], ['or', 'Or']], TEXTES = [.85, 1, 1.15, 1.3];
+const TUILES = ['Voiture', 'Kilomètres', 'Durée', 'Split', 'Meilleur tour de la course', 'Écart', 'DR', 'SR', 'Tour idéal', 'Tours propres', 'Énergie par tour'], Z_TUILES = '.tuiles@mes-chiffres', FICHE = 'sessions/fiche';
+const st = () => P.perso().style ?? {}, style = f => P.changer(p => { const s = p.style ??= {}; f(s); for (const k of Object.keys(s)) if (s[k] == null || s[k] === '') delete s[k]; if (!Object.keys(s).length) delete p.style; });
+const choix = (nom, l, ici) => h`<div class="pz-choix" role="group">${l.map(([v, t]) => h`<button type="button" data-${brut(nom)}="${v}" aria-pressed="${String(ici) === String(v)}">${t}</button>`)}</div>`;
+const cases = (nom, l, oui) => h`<div class="pz-cases">${l.map(([v, t]) => h`<label><input type="checkbox" data-${brut(nom)}="${v}" ${oui(v) ? brut('checked') : ''}><span>${t}</span></label>`)}</div>`;
+const sessionCache = () => P.perso().blocs?.[FICHE]?.[Z_TUILES]?.cache ?? [];
+const PANNEAUX = {
+  page: () => { const caches = P.zonesIci().flatMap(z => { const c = new Set(P.perso().blocs?.[P.pageIci()]?.[z.cle]?.cache); return z.blocs.filter(b => c.has(b.cle)).map(b => ({ z: z.cle, ...b })); }), hors = ONGLETS.filter(([i]) => !D.onglet(i));
+    return h`<h2>La page</h2><p>Passe la souris sur un bloc ou un onglet : une petite barre apparaît.</p>
+    <h3>Au lancement</h3><select data-depart aria-label="Page au lancement">${[...P.ongletsDansLordre()].filter(i => i !== 'nouveautes' && D.onglet(i)).map(i => h`<option value="${i}" ${(P.perso().depart ?? 'accueil') === i ? brut('selected') : ''}>${P.nomOnglet(i)}</option>`)}</select>
+    <h3>Largeur des pages</h3>${choix('large', [['', 'Normale'], ['1', 'Tout l\'écran']], st().large ? '1' : '')}
+    ${caches.length ? h`<h3>Blocs cachés ici</h3><div class="pz-liste">${caches.map(b => h`<button type="button" data-montrer="${b.cle}" data-zone="${b.z}">${b.nom}<i>Remettre</i></button>`)}</div>` : ''}${hors.length ? h`<h3>Onglets cachés</h3><div class="pz-liste">${hors.map(([i]) => h`<button type="button" data-rendre="${i}">${P.nomOnglet(i)}<i>Remettre</i></button>`)}</div>` : ''}
+    ${P.pageIci() && P.perso().blocs?.[P.pageIci()] ? h`<button type="button" class="pz-fin" data-neuve>Remettre cette page comme avant</button>` : ''}`; },
+  style: () => { const s = st(), v = k => s[k] ?? P.BASES[k], c = R().couleurs, dur = P.contraste(v('texte'), v('carte')) < 4.5 || P.contraste(v('texte'), v('fond')) < 4.5;
+    return h`<h2>Le style</h2><h3>Styles prêts</h3><div class="pz-styles">${STYLES.map(([n, x], i) => h`<button type="button" data-pret-a="${i}" style="--f:${x?.style.fond ?? P.BASES.fond};--k:${x?.style.carte ?? P.BASES.carte};--t:${x?.style.texte ?? P.BASES.texte};--l:${x?.couleurs.lisere ?? '#5f83ff'}"><i><b>Aa</b></i>${n}</button>`)}</div>
+    <h3>Ambiance</h3><div class="pz-ambiance"><button type="button" data-amb="" aria-pressed="${!c}" title="Selon le circuit"><i class="a-circuit"></i></button>${COULEURS.map(([n, b, l]) => h`<button type="button" data-amb="${b},${l}" aria-pressed="${c?.lisere === l && c?.brume === b}" title="${n}" aria-label="${n}"><i style="--a:${l};--b:${b}"></i></button>`)}</div><div class="pz-teintes"><label>Lumière<input type="color" data-libre="lisere" value="${c?.lisere ?? '#5f83ff'}"></label><label>Lueur du bas<input type="color" data-libre="brume" value="${c?.brume ?? '#16267a'}"></label></div>
+    <h3>Couleurs</h3><div class="pz-teintes">${TEINTES.map(([k, n]) => h`<label>${n}<input type="color" data-couleur="${k}" value="${v(k)}"></label>`)}</div>${dur ? h`<p class="pz-attention">Texte trop proche du fond : il sera dur à lire.</p>` : ''}
+    <h3>Titres et chiffres</h3><select data-police="titres" aria-label="Écriture des titres">${Object.entries(P.POLICES).map(([k, [n]]) => h`<option value="${k}" ${(s.titres ?? 'archivo') === k ? brut('selected') : ''}>${n}</option>`)}</select>${choix('droit', [['', 'Penchés'], ['1', 'Droits']], s.droit ? '1' : '')}
+    <h3>Texte</h3><select data-police="corps" aria-label="Écriture du texte">${Object.entries(P.POLICES).map(([k, [n]]) => h`<option value="${k}" ${(s.corps ?? 'archivo') === k ? brut('selected') : ''}>${n}</option>`)}</select>${choix('grandeur', TAILLES, R().taille ?? 1)}
+    <h3>Coins</h3>${choix('coin', [[0, 'Carrés'], [1, 'Normaux'], [1.8, 'Ronds']], s.coin ?? 1)}
+    <h3>Animations</h3>${choix('anim', [['', 'Toutes'], ['moins', 'Moins'], ['aucune', 'Aucune']], s.anim ?? '')}
+    <h3>Image de fond</h3><div class="pz-photo"><label class="bouton">${s.photo ? 'Changer' : 'Choisir une image'}<input type="file" accept="image/*" data-photo hidden></label>${s.photo ? h`<button type="button" data-sans-photo>Enlever</button>` : ''}</div>${s.photo ? h`<label class="pz-glisse">Assombrir<input type="range" min="0" max="95" step="5" data-voile value="${s.voile ?? 60}"></label>` : ''}`; },
+  chiffres: () => { const c = chiffresChoisis(), k = cartesChoisies(), cache = sessionCache();
+    return h`<h2>Les chiffres</h2><h3>Te comparer à</h3>${choix('face', [['', 'Milieu du peloton'], ['meilleurs', 'Les cinq meilleurs'], ['record', 'Ta meilleure course']], P.perso().face ?? '')}<p>Dans Courses : les secteurs et la régularité.</p>
+    <h3>Chiffres de l'accueil</h3>${cases('chiffre', Object.entries(CHIFFRES).map(([i, x]) => [i, x[0]]), i => c.includes(i))}<h3>Cartes de l'accueil</h3>${cases('carte', Object.entries(CARTES).map(([i, x]) => [i, x[0]]), i => k.includes(i))}
+    <h3>Chiffres d'une session</h3>${cases('tuile', TUILES.map(t => [P.slug(t), t]), i => !cache.includes(i))}`; },
+  modeles: () => { const l = R().modeles ?? [];
+    return h`<h2>Tes modèles</h2>${l.length ? h`<div class="pz-modeles">${l.map(m => h`<article><b>${m.nom}</b><div><button type="button" data-prendre="${m.id}">Utiliser</button><button type="button" data-envoyer="${m.id}">Copier pour l'envoyer</button><button type="button" data-jeter="${m.id}" aria-label="Supprimer ${m.nom}">×</button></div></article>`)}</div>` : ''}
+    <form data-f="garder"><h3>Garder la présentation actuelle</h3><div><input name="nom" maxlength="24" required placeholder="Nom du modèle" autocomplete="off"><button>Garder</button></div></form>
+    <form data-f="recevoir"><h3>Modèle reçu</h3><div><input name="code" required placeholder="Colle-le ici" autocomplete="off"><button>Ajouter</button></div></form>
+    <button type="button" class="pz-fin" data-tout>Tout remettre comme à l'origine</button>`; },
+};
+function dessinerPanneau() { if (!pan) return; const y = pan.scrollTop, a = document.activeElement, q = a && pan.contains(a) && a.matches('button,input,select') ? [...a.attributes].find(x => x.name.startsWith('data-')) : null; pan.hidden = !onglet; if (onglet) pan.innerHTML = PANNEAUX[onglet](); pan.scrollTop = y; if (q) $$(`[${q.name}]`, pan).find(e => e.getAttribute(q.name) === q.value)?.focus(); $$('[data-p]', bar).forEach(b => b.classList.toggle('actif', b.dataset.p === onglet)); document.documentElement.classList.toggle('pz-panneau-ouvert', !!onglet); }
+const basculer = (l, k, oui, ordre) => { const s = new Set(l); oui ? s.add(k) : s.delete(k); return ordre.filter(x => s.has(x)); };
+function brancherPanneau() {
+  pan.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b || b.closest('form')) return; const d = b.dataset;
+    if ('montrer' in d) faire(() => P.reglerZone(d.zone, z => { z.cache = (z.cache ?? []).filter(x => x !== d.montrer); if (!z.cache.length) delete z.cache; }));
+    else if ('rendre' in d) faire(() => { R().sansOnglets = (R().sansOnglets ?? []).filter(x => x !== d.rendre); });
+    else if ('neuve' in d) faire(() => P.changer(p => { delete p.blocs[P.pageIci()]; }), { page: true });
+    else if ('large' in d) faire(() => style(s => { s.large = d.large ? true : null; }));
+    else if ('pretA' in d) { const x = STYLES[d.pretA][1]; faire(() => { style(s => { for (const [k] of TEINTES) delete s[k]; delete s.coin; Object.assign(s, x?.style); }); if (x) R().couleurs = { ...x.couleurs }; else delete R().couleurs; }); }
+    else if ('amb' in d) faire(() => { const [brume, lisere] = d.amb.split(','); if (lisere) R().couleurs = { brume, lisere }; else delete R().couleurs; });
+    else if ('droit' in d) faire(() => style(s => { s.droit = d.droit ? true : null; })); else if ('coin' in d) faire(() => style(s => { s.coin = +d.coin === 1 ? null : +d.coin; })); else if ('anim' in d) faire(() => style(s => { s.anim = d.anim || null; }), { page: true });
+    else if ('grandeur' in d) faire(() => { R().taille = +d.grandeur; }); else if ('sansPhoto' in d) faire(() => style(s => { delete s.photo; delete s.voile; }));
+    else if ('face' in d) faire(() => P.changer(p => { if (d.face) p.face = d.face; else delete p.face; }), { page: true });
+    else if ('prendre' in d) { const m = R().modeles.find(x => x.id === d.prendre); if (m) { faire(() => remettre(m), { page: true }); annoncer(`Modèle « ${m.nom} » posé.`); } }
+    else if ('envoyer' in d) { const m = R().modeles.find(x => x.id === d.envoyer); if (!m) return; const t = await coder(m); try { await navigator.clipboard.writeText(t); annoncer('Modèle copié : colle-le dans un message.'); } catch { const z = document.createElement('textarea'); z.className = 'pz-code'; z.value = t; z.readOnly = true; b.closest('article').append(z); z.select(); } }
+    else if ('jeter' in d) { const m = R().modeles.find(x => x.id === d.jeter); if (m && await confirmer(`Supprimer « ${m.nom} » ?`, 'La présentation actuelle ne change pas.', 'Supprimer')) { R().modeles = R().modeles.filter(x => x !== m); D.enregistrer(); dessinerPanneau(); } }
+    else if ('tout' in d) { if (await confirmer('Tout remettre comme à l\'origine ?', 'Tes sessions et tes modèles ne bougent pas. « Annuler » permet de revenir.', 'Remettre')) faire(() => CLES.forEach(k => delete R()[k]), { page: true }); }
+  });
+  let depuis = null;
+  pan.addEventListener('input', e => {
+    const x = e.target, d = x.dataset; if (!('couleur' in d || 'libre' in d || 'voile' in d)) return; depuis ??= photoDe();
+    if ('couleur' in d) style(s => { s[d.couleur] = x.value === P.BASES[d.couleur] ? null : x.value; }); else if ('voile' in d) style(s => { s.voile = +x.value; }); else R().couleurs = Object.fromEntries($$('[data-libre]', pan).map(i => [i.dataset.libre, i.value])); appliquer();
+  });
+  pan.addEventListener('change', async e => {
+    const x = e.target, d = x.dataset; e.stopPropagation();
+    if ('couleur' in d || 'libre' in d || 'voile' in d) { if (depuis && depuis !== photoDe()) hist.push(depuis); depuis = null; suite(); }
+    else if ('depart' in d) faire(() => P.changer(p => { if (x.value === 'accueil') delete p.depart; else p.depart = x.value; })); else if ('police' in d) faire(() => style(s => { s[d.police] = x.value === 'archivo' ? null : x.value; }));
+    else if ('photo' in d) { const f = x.files[0]; if (!f?.type.startsWith('image/')) return; try { const n = await D.envoyerImage(f); faire(() => style(s => { s.photo = n; s.voile ??= 60; })); } catch (y) { annoncer(y.message, true); } }
+    else if ('chiffre' in d || 'carte' in d) { const c = 'chiffre' in d, avant = c ? chiffresChoisis() : cartesChoisies(), k = c ? d.chiffre : d.carte, max = c ? 8 : 6; if (!x.checked && avant.length === 1 || x.checked && avant.length >= max) { x.checked = !x.checked; annoncer(x.checked ? 'Il en faut au moins un.' : `${max} au maximum : enlèves-en un d'abord.`); return; } faire(() => P.changer(p => { p[c ? 'chiffres' : 'cartes'] = basculer(avant, k, x.checked, Object.keys(c ? CHIFFRES : CARTES)); }), { page: true }); }
+    else if ('tuile' in d) faire(() => P.reglerZone(Z_TUILES, z => { const s = new Set(z.cache); x.checked ? s.delete(d.tuile) : s.add(d.tuile); z.cache = s.size ? [...s] : null; }, FICHE));
+  });
+  pan.addEventListener('submit', async e => {
+    e.preventDefault(); const f = e.target, v = new FormData(f), L = R().modeles ??= [];
+    if (f.dataset.f === 'garder') { const nom = v.get('nom').trim(); if (!nom) return; const m = { id: D.id(), nom, ...Object.fromEntries(CLES.filter(k => R()[k] !== undefined).map(k => [k, copie(R()[k])])) }, i = L.findIndex(x => x.nom === nom); if (i >= 0) L[i] = { ...m, id: L[i].id }; else L.push(m); D.enregistrer(); dessinerPanneau(); annoncer(i >= 0 ? `Modèle « ${nom} » remplacé.` : `Modèle « ${nom} » gardé.`); }
+    else try { const m = await decoder(v.get('code')); L.push({ id: D.id(), ...m }); D.enregistrer(); dessinerPanneau(); annoncer(`Modèle « ${m.nom} » ajouté.`); } catch (x) { annoncer(x.message, true); }
+  });
+}
+const NAV = { cle: 'nav', type: 'nav' };
+function sous(e) {
+  const a = e?.closest?.('#barre [data-nav]'); if (a && a.dataset.nav !== 'nouveautes') return [{ zone: NAV, bloc: { cle: a.dataset.nav, nom: P.nomOnglet(a.dataset.nav), els: [a], fixe: false } }];
+  const l = []; for (const z of P.zonesIci()) for (const b of z.blocs) if (b.els.some(x => x.contains(e))) l.push({ zone: z, bloc: b }); return l.reverse();
+}
+const rect = b => { const R_ = b.els.map(e => e.getBoundingClientRect()).filter(r => r.width && r.height); return R_.length ? { left: Math.min(...R_.map(r => r.left)), top: Math.min(...R_.map(r => r.top)), right: Math.max(...R_.map(r => r.right)), bottom: Math.max(...R_.map(r => r.bottom)) } : null; };
+const reglage = v => P.perso().blocs?.[P.pageIci()]?.[v.zone.cle] ?? {}, tenus = v => v.zone.type === 'nav' ? P.ongletsDansLordre().filter(i => i !== 'nouveautes').map(i => ({ cle: i, els: [$(`#barre [data-nav="${i}"]`)] })) : v.zone.blocs;
+const estCache = v => v.zone.type === 'nav' ? !D.onglet(v.bloc.cle) : (reglage(v).cache ?? []).includes(v.bloc.cle);
+function viser(v) {
+  if (v?.bloc.cle === vise?.bloc.cle && v?.zone.cle === vise?.zone.cle && v) { vise = v; return; } vise = v; ecrit = false; outils.hidden = cadre.hidden = !v; if (v) barreDe(v);
+}
+const LARG = { pile: [['entier', 'Entier'], ['deux-tiers', '2/3'], ['moitie', '1/2'], ['tiers', '1/3']], case: [['', 'Normal'], ['double', 'Double'], ['entier', 'Entier']] };
+function barreDe(v) {
+  const { zone: z, bloc: b } = v, nav = z.type === 'nav', c = nav ? {} : reglage(v), seul = tenus(v).length < 2, bouge = !b.fixe && !seul, titre = nav || b.els[0].tagName === 'H2' || $(':scope>h2,:scope>h3,:scope>header h2', b.els[0]), larg = LARG[z.type] && bouge && !b.groupe && !['.par-pays', '.chiffres dl'].some(x => z.cle.startsWith(x)) ? LARG[z.type] : null, toile = !nav && b.els.some(e => e.matches('canvas,.scene') || $('canvas,.f-duel', e)), parent = !nav && sous(b.els[0].parentElement)[0], w = c.larg?.[b.cle] ?? (z.type === 'pile' ? z.cle.startsWith('.deux') || z.cle.startsWith('.x-duo') ? 'moitie' : 'entier' : ''), t = c.taille?.[b.cle] ?? 1;
+  outils.innerHTML = h`${bouge ? h`<button type="button" class="pz-prise" data-o="tirer" aria-label="Glisser pour déplacer" title="Glisse pour déplacer">⠿</button>` : ''}<b>${b.nom}</b>${bouge ? h`<button type="button" data-o="avant" aria-label="Déplacer avant" title="Avant">${z.type === 'pile' ? '↑' : '←'}</button><button type="button" data-o="apres" aria-label="Déplacer après" title="Après">${z.type === 'pile' ? '↓' : '→'}</button>` : ''}${larg ? h`<select data-o="larg" aria-label="Largeur" title="Largeur">${larg.map(([k, n]) => h`<option value="${k}" ${k === w ? brut('selected') : ''}>${n}</option>`)}</select>` : ''}${nav || toile ? '' : h`<button type="button" data-o="moins" ${t <= TEXTES[0] ? brut('disabled') : ''} aria-label="Plus petit" title="Plus petit">A−</button><button type="button" data-o="plus" ${t >= TEXTES.at(-1) ? brut('disabled') : ''} aria-label="Plus grand" title="Plus grand">A+</button>`}${titre ? h`<button type="button" data-o="renommer">Renommer</button>` : ''}${nav && ['accueil', 'reglages'].includes(b.cle) ? '' : h`<button type="button" data-o="cacher">${estCache(v) ? 'Remettre' : 'Cacher'}</button>`}${parent ? h`<button type="button" data-o="parent" title="Choisir le bloc qui contient celui-ci">Bloc entier</button>` : ''}`; placer();
+}
+function placer() {
+  if (!vise) return; const r = rect(vise.bloc); if (!r) { outils.hidden = cadre.hidden = true; return; } cadre.hidden = outils.hidden = false; const nav = vise.zone.type === 'nav', l = outils.offsetWidth, H = outils.offsetHeight, haut = $('#barre').getBoundingClientRect().bottom, dehors = r.top - H + 2, y = nav ? r.bottom - 2 : dehors > haut - 14 ? dehors : Math.min(Math.max(r.top + 4, haut - 10), r.bottom - H);
+  Object.assign(cadre.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.right - r.left}px`, height: `${r.bottom - r.top}px` }); outils.style.transform = `translate(${Math.round(Math.max(8, Math.min(innerWidth - l - 8, r.left)))}px,${Math.round(Math.max(4, Math.min(innerHeight - H - 74, y)))}px)`;
+}
+function deplacer(v, n) {
+  const k = tenus(v).map(b => b.cle), i = k.indexOf(v.bloc.cle); if (i < 0) return; n = Math.max(0, Math.min(k.length - 1, n)); if (n === i) return; const l = [...k];
+  if (v.zone.type === 'accueil') { [l[i], l[n]] = [l[n], l[i]]; if (l.at(-1) === 'scene') return annoncer('Le circuit reste au-dessus.'); } else { l.splice(i, 1); l.splice(n, 0, v.bloc.cle); }
+  faire(() => v.zone.type === 'nav' ? P.changer(p => { p.onglets = l; }) : P.reglerZone(v.zone.cle, z => { z.ordre = l; })); reviser(v);
+}
+function reviser(v) { if (v.zone.type !== 'nav') { const z = P.zonesIci().find(x => x.cle === v.zone.cle), b = z?.blocs.find(x => x.cle === v.bloc.cle); if (!b) return viser(null); v = { zone: z, bloc: b }; } else v = sous(v.bloc.els[0])[0]; vise = v; barreDe(v); }
+function agir(o, val) {
+  const v = vise; if (!v) return; const nav = v.zone.type === 'nav', k = v.bloc.cle, i = tenus(v).findIndex(b => b.cle === k);
+  if (o === 'avant') deplacer(v, i - 1); else if (o === 'apres') deplacer(v, i + 1); else if (o === 'parent') viser(sous(v.bloc.els[0].parentElement)[0]);
+  else if (o === 'cacher') { const c = estCache(v); if (!nav && !c && v.zone.type === 'accueil' && tenus(v).filter(b => !(reglage(v).cache ?? []).includes(b.cle)).length < 2) return; faire(() => { if (nav) { const s = new Set(R().sansOnglets); c ? s.delete(k) : s.add(k); R().sansOnglets = [...s]; if (P.perso().depart === k) P.changer(p => delete p.depart); } else P.reglerZone(v.zone.cle, z => { const s = new Set(z.cache); c ? s.delete(k) : s.add(k); z.cache = s.size ? [...s] : null; }); }); reviser(v); }
+  else if (o === 'larg') { faire(() => P.reglerZone(v.zone.cle, z => { (z.larg ??= {})[k] = val || undefined; if (!val) delete z.larg[k]; })); reviser(v); }
+  else if (o === 'plus' || o === 'moins') { const t = reglage(v).taille?.[k] ?? 1, n = TEXTES[TEXTES.indexOf(t) + (o === 'plus' ? 1 : -1)]; if (n) faire(() => P.reglerZone(v.zone.cle, z => { (z.taille ??= {})[k] = n; if (n === 1) delete z.taille[k]; })); reviser(v); }
+  else if (o === 'renommer') { ecrit = true; const max = nav ? 16 : 40; outils.innerHTML = h`<form><input maxlength="${max}" value="${nav ? P.nomOnglet(k) : v.bloc.nom}" aria-label="Nouveau nom"><button>OK</button><button type="button" data-o="dorigine">Nom d'origine</button></form>`; const x = $('input', outils); x.focus(); x.select(); placer(); }
+  else if (o === 'dorigine') nommer('');
+}
+function nommer(t) { const v = vise, nav = v.zone.type === 'nav', k = v.bloc.cle; ecrit = false; t = t.trim(); faire(() => nav ? P.changer(p => { const n = p.noms ??= {}; if (t && t !== P.nomDorigine(k)) n[k] = t; else delete n[k]; if (!Object.keys(n).length) delete p.noms; }) : P.reglerZone(v.zone.cle, z => { (z.titres ??= {})[k] = t; if (!t) delete z.titres[k]; }), { page: !nav }); if (nav) reviser(v); else viser(null); }
+function commencerGlisse(e) {
+  const v = vise; e.preventDefault(); outils.setPointerCapture(e.pointerId); const g = document.createElement('div'); g.className = 'pz-fantome'; g.textContent = v.bloc.nom; const trait = document.createElement('div'); trait.className = 'pz-trait'; document.body.append(g, trait); document.documentElement.classList.add('pz-glisse-en-cours'); tire = { v, g, trait, but: null, x: e.clientX, y: e.clientY }; glisser(e);
+}
+function glisser(e) {
+  const { v, g, trait } = tire; tire.x = e.clientX; tire.y = e.clientY; g.style.transform = `translate(${e.clientX + 14}px,${e.clientY + 10}px)`; const l = tenus(v), i = l.findIndex(b => b.cle === v.bloc.cle), Q = l.map(b => rect(b)); let mieux = null, d = Infinity;
+  Q.forEach((r, k) => { if (!r) return; const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right), dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom), q = Math.hypot(dx, dy); if (q < d) { d = q; mieux = k; } }); if (mieux == null) return; const r = Q[mieux];
+  if (v.zone.type === 'accueil') { tire.but = mieux === i ? null : mieux; Object.assign(trait.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.right - r.left}px`, height: `${r.bottom - r.top}px` }); trait.className = 'pz-trait plein'; trait.hidden = tire.but == null; return; }
+  const plat = Q.some((q, k) => q && k !== mieux && Math.abs(q.top - r.top) < 12), apres = plat ? e.clientX > (r.left + r.right) / 2 : e.clientY > (r.top + r.bottom) / 2, place = mieux + (apres ? 1 : 0); tire.but = place > i ? place - 1 : place; if (tire.but === i) tire.but = null;
+  Object.assign(trait.style, plat ? { left: `${(apres ? r.right : r.left) - 2}px`, top: `${r.top}px`, width: '4px', height: `${r.bottom - r.top}px` } : { left: `${r.left}px`, top: `${(apres ? r.bottom : r.top) - 2}px`, width: `${r.right - r.left}px`, height: '4px' }); trait.hidden = tire.but == null;
+}
+function finirGlisse(poser = true) { if (!tire) return; const { v, g, trait, but } = tire; g.remove(); trait.remove(); document.documentElement.classList.remove('pz-glisse-en-cours'); tire = null; if (poser && but != null) deplacer(v, but); }
+const survol = e => { if (tire || ecrit) return; const t = e.target; if (bar.contains(t) || pan.contains(t) || outils.contains(t)) return; const r = outils.hidden ? null : outils.getBoundingClientRect(); if (r && e.clientX > r.left - 8 && e.clientX < r.right + 8 && e.clientY > r.top - 8 && e.clientY < r.bottom + 8) return; const l = sous(t); if (!l.length) return; if (vise && l.some(x => x.bloc.cle === vise.bloc.cle && x.zone.cle === vise.zone.cle) && l[0].bloc.els[0].contains(vise.bloc.els[0])) return; viser(l[0]); };
+const touche = e => { if (e.target.closest?.('dialog')) return; if (e.key === 'Escape') { if (tire) finirGlisse(false); else if (ecrit) { ecrit = false; barreDe(vise); } else fermer(); e.stopPropagation(); } else if (e.key.toLowerCase() === 'z' && e.ctrlKey && !e.target.closest('input,textarea')) { e.preventDefault(); annuler(); } };
+const change = () => { vise = null; ecrit = false; outils.hidden = cadre.hidden = true; setTimeout(dessinerPanneau, 60); };
+const battre = () => { boucle = requestAnimationFrame(battre); if (vise) { if (!vise.bloc.els[0].isConnected) viser(null); else placer(); } if (tire) { const b = tire.y > innerHeight - 90 ? 14 : tire.y < 110 ? -14 : 0; if (b && tire.v.zone.type !== 'nav') { scrollBy(0, b); glisser({ clientX: tire.x, clientY: tire.y }); } } };
+export const ouvert = () => !!bar;
+export function ouvrir(redessiner, premier = 'page') {
+  if (bar) return; rafraichir = redessiner; hist = []; onglet = premier; bar = document.createElement('div'); bar.className = 'pz-barre'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Personnaliser');
+  bar.innerHTML = h`<b>Personnaliser</b>${[['page', 'Page'], ['style', 'Style'], ['chiffres', 'Chiffres'], ['modeles', 'Modèles']].map(([k, n]) => h`<button type="button" data-p="${k}">${n}</button>`)}<button type="button" data-p="annuler" disabled>Annuler</button><button type="button" class="principal" data-p="fin">Terminer</button>`;
+  pan = document.createElement('aside'); pan.className = 'pz-panneau'; pan.setAttribute('aria-label', 'Réglages de la présentation'); outils = document.createElement('div'); outils.className = 'pz-outils'; outils.hidden = true; cadre = document.createElement('div'); cadre.className = 'pz-cadre'; cadre.hidden = true; document.body.append(cadre, outils, pan, bar);
+  bar.addEventListener('click', e => { const p = e.target.closest('button')?.dataset.p; if (!p) return; if (p === 'fin') return fermer(); if (p === 'annuler') return annuler(); onglet = onglet === p ? '' : p; dessinerPanneau(); });
+  outils.addEventListener('click', e => { const b = e.target.closest('button[data-o]'); if (b && b.dataset.o !== 'tirer') agir(b.dataset.o); }); outils.addEventListener('change', e => { e.stopPropagation(); if (e.target.dataset.o === 'larg') agir('larg', e.target.value); }); outils.addEventListener('submit', e => { e.preventDefault(); nommer($('input', outils).value); });
+  outils.addEventListener('pointerdown', e => { if (e.target.closest('[data-o=tirer]')) commencerGlisse(e); }); outils.addEventListener('pointermove', e => { if (tire) glisser(e); }); outils.addEventListener('pointerup', () => finirGlisse()); outils.addEventListener('pointercancel', () => finirGlisse(false));
+  brancherPanneau(); document.addEventListener('pointermove', survol, { passive: true }); addEventListener('keydown', touche, true); addEventListener('hashchange', change); P.edition(true); appliquer(); P.reposer(); dessinerPanneau(); battre();
+}
+export function fermer() {
+  if (!bar) return; finirGlisse(false); cancelAnimationFrame(boucle); document.removeEventListener('pointermove', survol); removeEventListener('keydown', touche, true); removeEventListener('hashchange', change); for (const e of [bar, pan, outils, cadre]) e.remove(); bar = pan = outils = cadre = vise = null; ecrit = false; document.documentElement.classList.remove('pz-panneau-ouvert');
+  P.edition(false); appliquer(); P.reposer(); rafraichir();
+}

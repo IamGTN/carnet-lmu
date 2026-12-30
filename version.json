@@ -1,6 +1,6 @@
 {
-  "version": "1.9.2",
-  "nouveau": "Un vrai coach virage par virage, un onglet Courses qui réunit toutes tes courses, et une stratégie complète avec un exemple, un plan B et le suivi des pneus.",
+  "version": "2.0.0",
+  "nouveau": "Tu peux personnaliser tout l'outil : ordre des onglets et des blocs, couleurs, police, fond, chiffres de l'accueil. C'est dans Réglages, « Personnaliser l'outil ». Si tu n'y touches pas, rien ne change.",
   "fichiers": [
     {
       "chemin": "Accessibility.dll",
@@ -9,17 +9,17 @@
     },
     {
       "chemin": "Carnet LMU.deps.json",
-      "sha256": "347f8c288beb63514ac44389d9162749a99eaf57315fcadacc3849ea8a691673",
+      "sha256": "98abbc84c2bb7bae0b9048acef66c52edddd3e3211590097a8e8690732540b70",
       "taille": 37812
     },
     {
       "chemin": "Carnet LMU.dll",
-      "sha256": "0f591d566da70ca375a4d70372553867eb537b538f1b35318cf73fd7f1d4d0e1",
+      "sha256": "a48bdbdff1f066d2e36e4b3c94ef555d396ffe5ce4a75e96675e4cda4d7d9ccb",
       "taille": 32256
     },
     {
       "chemin": "Carnet LMU.exe",
-      "sha256": "e1a8025bbedca0c127279b0101cd8ecdee8bfacaa8e32185b191f8fcb8778d3b",
+      "sha256": "894f21ba528140cb3f75a59f72eac39197760f6d8d4cc81ce3d6915b48f8720b",
       "taille": 161280
     },
     {
@@ -29,7 +29,7 @@
     },
     {
       "chemin": "Carnet.Core.dll",
-      "sha256": "86c2039f456530b02fc28a5f1d832eecb70e1e031a6da59296b6ad85ff031cbc",
+      "sha256": "2b805d0f29fb05be0e5875b6d7562e5bf96a423ab77489485752cc93a227c1bf",
       "taille": 329728
     },
     {
@@ -1359,8 +1359,8 @@
     },
     {
       "chemin": "web\\css\\style.css",
-      "sha256": "0e5681e8259577684b032a73676a2f218f9649675e54e01d7def805d74b6ad2e",
-      "taille": 228542
+      "sha256": "3c411e24b872a173f618d032b7732305a4212b0140fd49521a87bcac5592b5c5",
+      "taille": 262636
     },
     {
       "chemin": "web\\data\\circuits.json",
@@ -2018,9 +2018,14 @@
       "taille": 7445
     },
     {
+      "chemin": "web\\js\\accueil-choix.js",
+      "sha256": "484c17187f2d7e0763b81ae552492b3d08b6aa4ed77ef96533e0beab58f94ee1",
+      "taille": 5453
+    },
+    {
       "chemin": "web\\js\\affichage.js",
-      "sha256": "988de4a1af5bd71af19242f9da99213b5737cbd9b62f37de7ef8799eab3ed5c8",
-      "taille": 8394
+      "sha256": "d370c998fb2f9d351a051abe8c8907a2731fb43909cd5d2ae6492aa81d0483b4",
+      "taille": 8824
     },
     {
       "chemin": "web\\js\\affiche.js",
@@ -2039,8 +2044,8 @@
     },
     {
       "chemin": "web\\js\\app.js",
-      "sha256": "a096b2a4ce9178c19270cdae5ff3372f601f0652018fc448dfeb4d07384fce45",
-      "taille": 9588
+      "sha256": "c043d877db82ec362f82435dda1429b66ee5ed3f1b4504a734f3d7d909e5d629",
+      "taille": 10004
     },
     {
       "chemin": "web\\js\\atelier.js",
@@ -2144,8 +2149,8 @@
     },
     {
       "chemin": "web\\js\\circuit3d.js",
-      "sha256": "9b6951275ed9e72ae3180c063cc768a94931760a47a11900ebfd8c8d1739d0b9",
-      "taille": 65856
+      "sha256": "ec0d63d4c40e74d75be89ecd244159cfc82ad07448360aa40265a9202693b0ca",
+      "taille": 65953
     },
     {
       "chemin": "web\\js\\coach-3d.js",
@@ -2224,8 +2229,8 @@
     },
     {
       "chemin": "web\\js\\course-calculs.js",
-      "sha256": "9c477e2e8fdd6cb4117138aed37e92cfee3addeb120c096e0ed05ae429692a0f",
-      "taille": 17558
+      "sha256": "456e4e82262d90ec95751224d68a7a04d0ccc17d64690b085235aa058f5916b1",
+      "taille": 18849
     },
     {
       "chemin": "web\\js\\course-outils.js",
@@ -2234,8 +2239,8 @@
     },
     {
       "chemin": "web\\js\\courses-claires.js",
-      "sha256": "c2b099037e8be1e6664076b5899371676bde99cea4abc44dfead999e38320b19",
-      "taille": 22101
+      "sha256": "ee1eb91dd984052bcfc423e5cfe0a4d3f7e08af30d3127c74d40e95e342805a0",
+      "taille": 23783
     },
     {
       "chemin": "web\\js\\decor.js",
@@ -2419,8 +2424,8 @@
     },
     {
       "chemin": "web\\js\\neuf.js",
-      "sha256": "3c15b8a419e9718c3d2ee6c43d5f05349d42cf8f487153ad7e76e6ce4a7b4dc6",
-      "taille": 10611
+      "sha256": "0cf3b8b3cda99ca6e5a5d59a21e6229e54f860c8a0b8017ab00c3a1178850e30",
+      "taille": 11027
     },
     {
       "chemin": "web\\js\\nouveautes-circuit.js",
@@ -2443,6 +2448,11 @@
       "taille": 9499
     },
     {
+      "chemin": "web\\js\\palette.js",
+      "sha256": "7ad355e1ea51d0caa6269200bf15bd8570851a48a0dd17de513b4e61f7b0d823",
+      "taille": 6096
+    },
+    {
       "chemin": "web\\js\\passages.js",
       "sha256": "e9f36854144e8556b9e05da242d69224c3d803999ef7e83ce4ac4d3ea5758426",
       "taille": 3574
@@ -2456,6 +2466,16 @@
       "chemin": "web\\js\\peloton.js",
       "sha256": "3e85d6ffed033ce5038310ac32b2a72535793e76e20bf522c4f610f419443b62",
       "taille": 13092
+    },
+    {
+      "chemin": "web\\js\\perso.js",
+      "sha256": "de428bfcf1819f33b1c3f434eac6fc8949b82ec4542276813b9b5109e434929a",
+      "taille": 15004
+    },
+    {
+      "chemin": "web\\js\\personnaliser.js",
+      "sha256": "48c221e2d9441c08df34099e2201593c97bc63e0803336605a1007a976f30191",
+      "taille": 31406
     },
     {
       "chemin": "web\\js\\pilotage-calculs.js",
@@ -2499,13 +2519,13 @@
     },
     {
       "chemin": "web\\js\\salle3d.js",
-      "sha256": "daa0a2555bed3165f99107d48cc9baee9f36ec36fa8a0e53da71df13d69acac5",
-      "taille": 6230
+      "sha256": "a41281530474ad93aa1fa40ae700908e7ebf235892ae43529a2720192d95ddb6",
+      "taille": 6225
     },
     {
       "chemin": "web\\js\\scene3d.js",
-      "sha256": "158add0e78a70a85f092360230a05ed1a0b6dae79eb8f3b2fb9ee81915c788a3",
-      "taille": 5599
+      "sha256": "790538d3ddd66a21bb2861c8d8bf0f964d0012fc72fe7bbc13234d6381683844",
+      "taille": 5594
     },
     {
       "chemin": "web\\js\\seance.js",
@@ -2594,8 +2614,8 @@
     },
     {
       "chemin": "web\\js\\vues.js",
-      "sha256": "d98d2b34f331185f0a673932b7c552dffbb09899febe883553ed8de3478982ce",
-      "taille": 55324
+      "sha256": "f2573174bd4591085039d9288bf37a8e80f4172922485d35b1a95db307b6ae8c",
+      "taille": 53764
     },
     {
       "chemin": "web\\js\\three\\BufferGeometryUtils.js",

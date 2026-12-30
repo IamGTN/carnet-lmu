@@ -1,0 +1,37 @@
+import { immobile } from './perso.js';
+import * as THREE from '/js/three/three.module.js';
+import { GLTFLoader } from '/js/three/GLTFLoader.js';
+import { repos, souffleur, ANNULE } from './calme.js';
+export function studio(rendu) {
+  const s = new THREE.Scene(); s.background = new THREE.Color('#0a1130');
+  const lampe = (l, h, x, y, z, f, c = '#ffffff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(l, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(f), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  lampe(7, 5, 0, 7, 1, 5.5); lampe(.9, 6, -3.4, .6, 5.6, 7); lampe(.35, 6, -1.7, .6, 6.4, 6, '#bcd4ff'); lampe(1, 6, 4.2, .8, 4.8, 6);
+  lampe(3, 5, -7, 1, -1, 1.1, '#9fbcff'); lampe(3, 5, 7, 1, -2, 1.1, '#9fbcff'); lampe(6, 3, 0, 4, -7, 1.6, '#dfe8ff'); lampe(9, 9, 0, -6, 0, .35, '#2a48c8'); lampe(9, 1, 0, -3.2, 6, .5, '#c9d6ff');
+  const p = new THREE.PMREMGenerator(rendu), t = p.fromScene(s, .015).texture; p.dispose(); return t;
+}
+export function* texturesDe(o) { const L = []; o.traverse(x => { for (const m of [x.material].flat()) if (m) for (const v of Object.values(m)) if (v?.isTexture) L.push(v); }); yield* L; }
+const modeles = new Map();
+export const chargerModele = url => { if (!modeles.has(url)) modeles.set(url, new GLTFLoader().loadAsync(url).then(g => { for (const t of texturesDe(g.scene)) t.anisotropy = 8; return g.scene; }).catch(e => { modeles.delete(url); throw e; })); return modeles.get(url); };
+export async function montrer(zone, urls, { depart = .62, auto = true, distance = 6.1, texte = 'Casque en 3D' } = {}) {
+  await repos(); const souffle = souffleur(zone); let modele; for (const u of urls) try { modele = typeof u === 'function' ? await u() : (await chargerModele(u)).clone(); break; } catch {   }
+  if (!modele || !zone.isConnected) return !!modele; try { await souffle(); } catch { return true; }
+  let rendu; try { rendu = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { return false; }
+  rendu.toneMapping = THREE.NeutralToneMapping; rendu.toneMappingExposure = 1.0;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .1, 50), pivot = new THREE.Group(); scene.environment = studio(rendu); scene.add(pivot); pivot.add(modele);
+  const boite = new THREE.Box3().setFromObject(modele), t = boite.getSize(new THREE.Vector3()), c = boite.getCenter(new THREE.Vector3()), k = 2 / Math.max(t.x, t.y, t.z); modele.scale.multiplyScalar(k); modele.position.sub(c.multiplyScalar(k));
+  for (const [f, x, y, z] of [[1.1, -2, 4, 4], [.9, 2, 2, -5]]) { const l = new THREE.DirectionalLight('#fff', f); l.position.set(x, y, z); scene.add(l); }
+  const toile = rendu.domElement; toile.className = 'toile3d'; toile.tabIndex = 0; toile.setAttribute('role', 'img'); toile.setAttribute('aria-label', texte + '. Flèches pour le tourner.');
+  const calme = immobile(); let rot = -depart, inc = .1, vit = 0, tenu = null, touche = -1e9, avant = 0, id = 0;
+  const taille = () => { const l = zone.clientWidth, h = zone.clientHeight; if (!l || !h) return; rendu.setPixelRatio(Math.min(devicePixelRatio, 2)); rendu.setSize(l, h, false); cam.aspect = l / h; cam.position.set(0, 0, distance / Math.min(1, cam.aspect)); cam.updateProjectionMatrix(); dessin(); };
+  const dessin = () => { pivot.rotation.set(inc, rot, 0, 'XYZ'); rendu.render(scene, cam); };
+  const boucle = n => { if (!zone.isConnected) return fin(); id = requestAnimationFrame(boucle); const dt = Math.min(.05, (n - avant) / 1000); avant = n; if (document.hidden) return; if (!tenu) { rot += vit * dt; vit *= Math.exp(-dt * 2.6); if (auto && !calme && n - touche > 2500) rot += dt * .22; } if (tenu || Math.abs(vit) > .001 || (auto && !calme)) dessin(); };
+  const fin = () => { cancelAnimationFrame(id); obs.disconnect(); scene.environment.dispose(); rendu.dispose(); rendu.forceContextLoss(); };
+  toile.onpointerdown = e => { tenu = [e.clientX, e.clientY, performance.now()]; vit = 0; toile.setPointerCapture(e.pointerId); };
+  toile.onpointermove = e => { if (!tenu) return; const dx = e.clientX - tenu[0], dy = e.clientY - tenu[1], n = performance.now(); rot += dx * .008; inc = Math.max(-.5, Math.min(1.2, inc + dy * .005)); vit = Math.max(-6, Math.min(6, dx * .008 / Math.max(.008, (n - tenu[2]) / 1000))); tenu = [e.clientX, e.clientY, n]; touche = n; dessin(); };
+  toile.onpointerup = toile.onpointercancel = () => { if (tenu && performance.now() - tenu[2] > 90) vit = 0; tenu = null; touche = performance.now(); };
+  toile.onkeydown = e => { const p = { ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, -.08], ArrowDown: [0, .08] }[e.key]; if (!p) return; e.preventDefault(); rot += p[0]; inc = Math.max(-.5, Math.min(1.2, inc + p[1])); touche = performance.now(); dessin(); };
+  try { await souffle(); await rendu.compileAsync(scene, cam); for (const x of new Set([...texturesDe(modele)])) { rendu.initTexture(x); await souffle(); } } catch (e) { if (e === ANNULE || !zone.isConnected) { scene.environment.dispose(); rendu.dispose(); rendu.forceContextLoss(); return true; } console.warn(e); }
+  zone.prepend(toile); const obs = new ResizeObserver(taille); obs.observe(zone); taille(); id = requestAnimationFrame(boucle);
+  const photo = (cote, r, i) => { rot = r; inc = i; rendu.setPixelRatio(1); rendu.setSize(cote, cote, false); cam.aspect = 1; cam.position.set(0, 0, distance); cam.updateProjectionMatrix(); dessin(); const c = document.createElement('canvas'); c.width = c.height = cote; c.getContext('2d').drawImage(toile, 0, 0); return c; };
+  return { photo };
+}
