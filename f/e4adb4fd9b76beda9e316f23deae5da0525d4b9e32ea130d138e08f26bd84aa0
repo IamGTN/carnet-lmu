@@ -1,0 +1,43 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import { plier } from './courses-claires.js';
+import * as F from './film.js';
+import { h, brut, drapeau } from './ui.js';
+const s_ = n => n > 1 ? 's' : '', nom = s => s.nom || D.circuit(s.circuit).nom;
+export const GENRES = { choc: 'Un choc', essence: 'Plus d\'essence', panne: 'Une panne', erreur: 'Une sortie de piste', deconnexion: 'Une déconnexion', stand: 'Arrêtée aux stands', dq: 'Une disqualification', autre: 'Une autre raison', inconnu: 'Cause inconnue' };
+export function lire(s, r = null) {
+  const v = r?.voitures.find(q => q.moi), f = s.mesures?.film ?? (v ? { statut: v.statut, cause: v.cause, tours: v.tours.length, classement: r.voitures.filter(q => q.tours.length).map(q => ({ tours: q.tours.length })), evts: [] } : null), tour = f?.tours ?? s.mesures?.toursVoiture ?? s.tours ?? null, sur = f?.classement?.length ? Math.max(tour ?? 0, ...f.classement.map(x => x.tours)) : null;
+  const l = f?.suivi && tour ? f.evts.filter(e => e.k === 'contact' && e.n >= tour - 1) : [], choc = l.findLast(e => e.fort) ?? null, leger = !choc && l.at(-1) || null, cause = F.cause(f?.cause);
+  const T = v?.tours ?? [], z = T.at(-1), reste = z?.[10] ?? z?.[9] ?? null, stands = !!z?.[4] && tour > 1;
+  const lu = f?.statut === 'DQ' ? 'dq' : f?.cause === 'Fuel' ? 'essence' : choc || f?.cause === 'Accident' ? 'choc' : cause ? 'panne' : stands ? 'stand' : f?.suivi && !leger && tour > 1 && sur && tour >= sur - 1 ? 'essence' : 'inconnu', genre = GENRES[s.causeAbandon] ? s.causeAbandon : lu;
+  return { s, tour, sur, choc, leger, cause, genre, lu, reste, choisi: !!GENRES[s.causeAbandon], doute: genre === 'essence' && !s.causeAbandon && f?.cause !== 'Fuel', suivi: !!f?.suivi };
+}
+export function resumer(sessions, L = []) {
+  const jeu = new Map(L.map(x => [x.s.id, x.r]));
+  const T = C.trier(sessions.filter(s => C.estCourse(s) && (s.abandon || s.arrivee != null))), l = T.filter(s => s.abandon).map(s => lire(s, jeu.get(s.id)));
+  const par = cle => { const m = new Map(); for (const s of T) { const k = cle(s); if (!k) continue; const x = m.get(k) ?? { s, courses: 0, n: 0 }; x.courses++; if (s.abandon) x.n++; m.set(k, x); } return [...m.values()].filter(x => x.n).sort((a, b) => b.n - a.n || a.courses - b.courses); };
+  return { courses: T.length, l, chocs: l.filter(x => x.genre === 'choc').length, tot: l.filter(x => x.tour != null && x.tour <= 2).length, circuits: par(s => s.circuit), voitures: par(s => s.voiture) };
+}
+const dire = x => {
+  const avec = x.choc?.avec?.length ? ` avec ${x.choc.avec[0].replace(/#\d+$/, '')}` : '', piece = x.cause && x.cause !== 'accident' ? `, puis ${x.cause} cassé${x.cause === 'suspension' ? 'e' : ''}` : ''; if (x.choisi && x.genre !== x.lu) return 'D\'après toi. Le jeu ne le dit pas.';
+  return { dq: 'Le jeu a disqualifié la voiture.', essence: x.doute ? 'Sans doute : arrêtée dans le dernier tour, sans aucun choc.' : 'Le jeu a noté une panne d\'essence.', choc: x.choc ? `Choc au tour ${x.choc.n}${avec}${piece}.` : 'Le jeu a noté un accident.', panne: x.cause ? `Le jeu a noté : ${x.cause}${x.tour === 0 ? ', avant la fin du premier tour' : ''}.` : '', stand: `Rentrée aux stands au tour ${x.tour}${x.reste != null && x.reste < .12 ? ` avec ${C.nombre(x.reste * 100)} % d'énergie` : ''}, jamais repartie.`, inconnu: x.leger ? `Un contact léger au tour ${x.leger.n}, rien d'autre n'est noté.` : 'Le jeu n\'a rien noté : déconnexion, ou course quittée.' }[x.genre] ?? 'D\'après toi.';
+};
+export async function abandons(zone, L) {
+  const r = resumer(D.sessions(), L), n = r.l.length; if (!n) { zone.innerHTML = h`<p class="vide">Aucun abandon dans le carnet.</p>`; return; }
+  const dessiner = () => {
+    const r = resumer(D.sessions(), L), G = Object.entries(GENRES).map(([k, t]) => ({ k, t, l: r.l.filter(x => x.genre === k) })).filter(x => x.l.length).sort((a, b) => b.l.length - a.l.length), max = G[0].l.length, tete = G.filter(x => x.l.length === max);
+    const barres = (l, f) => { const m = Math.max(...l.map(x => x.n)); return h`<div class="x-barres x-ab">${l.map(x => h`<div>${f(x.s)}<i class="moins" style="--p:${(x.n / m * 100).toFixed(1)}%"></i><b>${x.n}</b><small>sur ${x.courses} course${s_(x.courses)}</small></div>`)}</div>`; };
+    zone.innerHTML = h`<div class="cq-verdict"><b>${n} course${s_(n)} arrêtée${s_(n)} avant la fin, sur ${C.nombre(r.courses)}.</b><p>${tete.length === 1 && max > 1 && tete[0].k !== 'inconnu' ? `Le plus souvent : ${tete[0].t.toLowerCase()}, ${max} fois. ` : ''}${r.tot ? `${r.tot} se ${r.tot > 1 ? 'sont arrêtées' : 'est arrêtée'} dans les deux premiers tours.` : 'Aucune dans les deux premiers tours.'}</p></div>
+      <section><h2>Pourquoi</h2><div class="ca-causes">${G.map(x => h`<div class="${x.k === 'inconnu' ? 'flou' : ''}"><b>${x.l.length}</b><span>${x.t}</span><small>${x.l.slice(0, 4).map(y => nom(y.s)).join(', ')}${x.l.length > 4 ? ` et ${x.l.length - 4} autre${s_(x.l.length - 4)}` : ''}</small></div>`)}</div></section>
+      <section><h2>Course par course</h2><div class="ca-liste">${plier(r.l.map(x => h`<article><header>${drapeau(D.circuit(x.s.circuit).pays)}<a href="#/sessions/${x.s.id}"><b>${nom(x.s)}</b><small>${C.dateCourte(x.s.date)}${x.s.voiture ? ` · ${D.nomVoiture(x.s.voiture)}` : ''}</small></a></header>
+        <div class="ca-chemin"><span class="x-chemin"><i class="${x.genre === 'choc' ? 'moins' : 'neutre'}" style="--p:${x.sur && x.tour ? (x.tour / x.sur * 100).toFixed(1) : 1}%"></i></span><small>${!x.tour ? 'Arrêtée dans le premier tour' : `Arrêtée au tour ${x.tour}${x.sur ? ` sur ${x.sur}` : ''}`}</small></div>
+        <div class="ca-cause"><b>${x.doute ? 'Sans doute plus d\'essence' : x.genre === 'inconnu' ? 'Cause inconnue' : x.t ?? GENRES[x.genre]}</b><small>${dire(x).replace(/^Sans doute : a/, 'A')}</small></div>
+        <label class="champ"><span>Corriger la cause</span><select data-cause="${x.s.id}">${h`<option value="">Ce que dit le jeu</option>`}${Object.entries(GENRES).filter(([k]) => k !== 'inconnu' && k !== 'stand').map(([k, t]) => h`<option value="${k}" ${x.s.causeAbandon === k ? brut('selected') : ''}>${t}</option>`)}</select></label></article>`), 12, 'course', 'ca-liste')}</div></section>
+      <div class="x-duo"><section><h2>Par circuit</h2>${barres(r.circuits, s => h`<span>${drapeau(D.circuit(s.circuit).pays)}<b>${D.circuit(s.circuit).nom}</b></span>`)}</section><section><h2>Par voiture</h2>${barres(r.voitures, s => h`<span><b>${D.nomVoiture(s.voiture)}</b></span>`)}</section></div>`;
+  };
+  dessiner(); zone.onchange = e => { const i = e.target.dataset?.cause, s = i && D.sessions().find(x => x.id === i); if (!s) return; if (e.target.value) s.causeAbandon = e.target.value; else delete s.causeAbandon; const plie = !!e.target.closest('details'); D.poserSession(s); dessiner(); if (plie) zone.querySelector('.cr-suite').open = true; zone.querySelector(`[data-cause="${i}"]`)?.focus(); };
+}
+export function constat(L) {
+  const r = resumer(D.sessions(), L), n = r.l.length; if (n < 3) return null;
+  return { outil: 'abandons', val: C.nombre(n), u: `sur ${C.nombre(r.courses)}`, cl: 'moins', titre: 'Courses arrêtées avant la fin', texte: `Causes : ${Object.entries(GENRES).map(([k, t]) => [t, r.l.filter(x => x.genre === k).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t.replace(/^Une? /, '').toLowerCase()} : ${n}`).join(', ')}.` };
+}

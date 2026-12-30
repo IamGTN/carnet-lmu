@@ -1,0 +1,17 @@
+import * as D from './donnees.js';
+import { PAYS } from './saisie.js';
+import { h, $, $$, drapeau } from './ui.js';
+const caseDe = (id, titre, valeur, image) => h`<button type="button" class="y-case" data-ouvre="${id}" aria-expanded="false"><i class="y-image">${image}</i><span><small>${titre}</small><b>${valeur}</b></span></button>`;
+export const caseAuto = (nom, cat, photo) => caseDe('auto', cat, nom, photo);
+export const caseCircuit = (c, nom) => caseDe('circuit', PAYS[D.circuit(c).pays] ?? 'Circuit', nom, drapeau(D.circuit(c).pays));
+export const caseSetup = (nom, note) => caseDe('setup', note, nom, '');
+export const listeAutos = (l, pris) => h`<nav class="z-autos" aria-label="Voitures">${D.CATEGORIES.filter(c => l.some(x => x.cat === c)).map(c => h`<section><h3>${D.nomCat(c)}</h3><div>${l.filter(x => x.cat === c).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map(x => h`<button type="button" data-auto="${x.k}" aria-pressed="${x.k === pris}">${x.photo}<span><b>${x.nom}</b>${x.note ? h`<small>${x.note}</small>` : ''}</span></button>`)}</div></section>`)}</nav>`;
+export const listeCircuits = (l, pris, attr) => h`<nav class="z-circuits" aria-label="Circuits">${l.toSorted((a, b) => a.nom.localeCompare(b.nom, 'fr')).map(x => h`<button type="button" data-${attr}="${x.cle}" aria-pressed="${x.cle === pris}">${drapeau(D.circuit(x.c).pays)}<span><b>${x.nom}</b><small>${x.note ?? PAYS[D.circuit(x.c).pays] ?? ''}</small></span></button>`)}</nav>`;
+export function barre(zone, ids) {
+  zone.className = 'y-choix'; zone.innerHTML = h`<div class="y-barre">${ids.map(i => h`<div class="y-place" data-place="${i}"></div>`)}</div>${ids.map(i => h`<div class="y-panneau" data-panneau="${i}" hidden></div>`)}`;
+  const ouvrir = i => { for (const p of $$('[data-panneau]', zone)) p.hidden = p.dataset.panneau !== i; for (const b of $$('[data-ouvre]', zone)) b.setAttribute('aria-expanded', b.dataset.ouvre === i); if (i) $(`[data-panneau="${i}"] [aria-pressed=true]`, zone)?.scrollIntoView({ block: 'nearest' }); };
+  zone.addEventListener('click', e => { const b = e.target.closest('[data-ouvre]'); if (b) ouvrir(b.getAttribute('aria-expanded') === 'true' ? null : b.dataset.ouvre); });
+  const dehors = e => { if (!zone.isConnected) { document.removeEventListener('pointerdown', dehors); document.removeEventListener('keydown', echap); return; } if (!zone.contains(e.target)) ouvrir(null); }, echap = e => { if (e.key !== 'Escape' || !$('[aria-expanded=true]', zone)) return; const b = $('[aria-expanded=true]', zone); ouvrir(null); b.focus(); };
+  document.addEventListener('pointerdown', dehors); document.addEventListener('keydown', echap);
+  return { fermer: () => ouvrir(null), poser(i, c, l) { $(`[data-place="${i}"]`, zone).innerHTML = c; const p = $(`[data-panneau="${i}"]`, zone); p.innerHTML = l; $('.y-case', zone.querySelector(`[data-place="${i}"]`)).setAttribute('aria-expanded', !p.hidden); } };
+}

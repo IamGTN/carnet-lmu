@@ -1,0 +1,63 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as X from './calculs-course.js';
+import { DIRE, preparer } from './strategie-exemple.js';
+import { h, brut, $, annoncer, confirmer } from './ui.js';
+import { pourCalcul, nomStrategie, heure, temps, nb, aMettre, teinte, frise, teintePneu } from './strategie.js';
+const V = C.VIDE, s_ = n => n > 1 ? 's' : '', pendule = s => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+let minuterie = 0, veille = null;
+const plein = m => { const v = globalThis.chrome?.webview; if (v) v.postMessage(m); else if (m === 'plein' && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('plein') && !document.querySelector('dialog[open]')) plein('normal'); });
+export function stand(page, id) {
+  clearInterval(minuterie); if (id === 'exemple' && !D.strategie(id)) preparer(); const S0 = () => D.strategie(id), etat = () => S0().stand ?? null; let panneau = false, vu = '';
+  page.innerHTML = h`<section class="stand">${id === 'exemple' ? DIRE.stand() : ''}<div id="tableau"></div><div id="commandes"></div></section>`;
+  const tableau = $('#tableau', page), commandes = $('#commandes', page);
+  const poser = st => { D.poserStand(id, st); vu = ''; outils(); battre(); }, S = () => pourCalcul(S0()), ici = () => X.situation(S(), etat(), Date.now());
+  const fiche = x => { const l = C.surTrace(D.sessions(), x.circuit, x.trace), r = C.records(l).absolu, s = C.trier(l.filter(y => y.setup && y.voiture === x.voiture))[0]; return { record: r ? C.chrono(r.ms) : V, setup: x.setup || s?.setup || V }; };
+  const battre = () => {
+    if (!tableau.isConnected) { clearInterval(minuterie); if (!document.body.classList.contains('plein')) plein('normal'); veille?.release?.().catch(() => {}); veille = null; return; }
+    if (!S0()) { location.hash = '#/strategie'; return; }
+    const st = etat(), x = alheure(S(), st), plan = X.simuler(x), f = fiche(x);
+    if (!plan) { tableau.innerHTML = h`<div class="attente"><b>${nomStrategie(x)} : le plan n'est pas complet.</b><p><a class="lien" href="#/strategie/${id}">Le compléter</a></p></div>`; commandes.hidden = true; return; }
+    commandes.hidden = false; const q = st ? ici() : null, r = q ? q.suite : plan, cours = r?.relais[0], apres = r?.relais[1], restant = q ? q.restant : x.duree * 60, finie = q?.fini;
+    const dans = cours ? cours.a - (q?.tour ?? 0) : 0, fen = cours?.arret?.fenetre, tour = (q?.tour ?? 0) + 1;
+    const sc = !q ? 'Prêt pour le départ' : finie || !cours ? 'Course terminée' : cours.dernier ? 'Plus d\'arrêt : va au bout' : tour >= fen.tot ? 'Tu peux rentrer dès maintenant, sans arrêt de plus' : `Pas avant le tour ${fen.tot} : tu ajouterais un arrêt`;
+    const html = h`<header><div><small>${nomStrategie(x)}</small><b>${finie ? 'Arrivée' : pendule(restant)}</b><small>${q ? 'temps restant' : 'durée de la course'}</small></div><div><small>Tour</small><b>${q ? finie ? q.tour : tour : V}</b><small>sur environ ${r?.tours ?? q?.tour ?? plan.tours}</small></div><div class="${teinte(cours?.pilote ?? 0)}"><small>Au volant</small><b class="nom">${(q ? q.pilote : x.pilotes[plan.relais[0].pilote]).nom}</b><small>${q ? `${q.roules} tour${s_(q.roules)} dans ce relais` : 'prend le départ'}</small></div></header>
+      <main class="${q && !finie && cours && !cours.dernier && dans <= 2 ? 'urgent' : ''}"><div><small>${cours?.dernier || finie || !cours ? 'Arrivée' : 'Prochain arrêt'}</small><b class="enorme">${finie || !cours ? 'Fini' : dans <= 0 ? 'Maintenant' : `${dans} tour${s_(dans)}`}</b><small>${finie || !cours ? '' : `${cours.dernier ? 'dernier tour' : 'fin du tour'} ${cours.a} · ${x.heure ? 'vers' : 'à'} ${heure(x, cours.fin)}`}</small></div>
+      ${apres && !finie ? h`<dl><div><dt>Énergie</dt><dd>${aMettre(apres.mettre)}</dd></div><div><dt>Pneus</dt><dd>${cours.arret.roues.length ? `${cours.arret.roues.length} neuf${s_(cours.arret.roues.length)}` : 'On garde'}</dd></div><div class="${teinte(apres.pilote)}"><dt>Pilote</dt><dd>${apres.nom}</dd></div></dl>` : ''}</main>
+      <p class="voyant ${q && cours && !cours.dernier && tour >= fen.tot ? 'ouvert' : ''}">${sc}</p>
+      <div class="bas-stand"><div><small>${x.conso.energie ? 'Énergie restante' : 'Essence restante'}${q && etat().point?.energie == null ? ', estimée' : ''}</small><b>${q ? x.conso.energie ? `${nb(q.reste.energie)} %` : `${nb(q.reste.litres)} L` : V}</b></div><div><small>Conso par tour</small><b>${q?.parTour ? `${nb(q.parTour, 2)} ${x.conso.energie ? '%' : 'L'}` : V}</b></div><div><small>Record ici</small><b>${f.record}</b></div><div class="st-pneus"><small>Pneus${x.stock ? `, il en reste ${Math.max(0, x.stock - (q?.pneus.mis ?? 4))}` : ''}</small><p>${[0, 1, 2, 3].map(k => { const g = q ? q.pneus.gomme?.[k] : 100; return h`<i class="${teintePneu(g)}">${g == null ? '' : h`<b>${nb(g)} %</b>`}<span>${q?.pneus.ages[k] ?? 0} t</span></i>`; })}</p></div><div class="setup"><small>Setup</small><b>${f.setup}</b></div></div>${r ? frise(x, r) : ''}`.toString();
+    if (html !== vu) { tableau.innerHTML = vu = html; vu = html; }
+  };
+  const alheure = (x, st) => { if (!st) return x; const d = new Date(st.debut); return { ...x, heure: `${d.getHours()}:${d.getMinutes() + d.getSeconds() / 60}` }; };
+  const outils = () => {
+    const x = S(), st = etat(), opt = (v, n, c) => h`<option value="${v}" ${v === c ? brut('selected') : ''}>${n}</option>`; let q, a;
+    if (st && panneau && (q = ici())?.suite) { const r = q.suite.relais; a = { tour: q.tour + 1, pilote: r[1]?.pilote ?? r[0].pilote, pneus: r[0].arret?.roues.length ?? 0 }; }
+    commandes.innerHTML = !st ? h`<button class="principal" data-c="depart">Départ</button><span></span>${ecran()}<a class="bouton" href="#/strategie/${id}">Le plan</a>`
+      : a ? h`<form id="arret"><label class="champ"><span>Arrêt à la fin du tour</span><input name="tour" value="${a.tour}" inputmode="numeric"></label><label class="champ"><span>Pilote qui repart</span><select name="pilote">${x.pilotes.map((p, i) => opt(i, p.nom, a.pilote))}</select></label><label class="champ"><span>Pneus</span><select name="pneus">${['On garde', '1 neuf', '2 neufs', '3 neufs', '4 neufs'].map((n, k) => opt(k, n, a.pneus))}</select></label><button class="principal">C'est reparti</button><button type="button" data-c="fermer">Annuler</button></form>`
+      : h`<button class="principal" data-c="arret">On s'arrête</button><div class="groupe"><button data-c="moins" aria-label="Un tour de moins">−</button><span>Tour</span><button data-c="plus" aria-label="Un tour de plus">+</button></div><label class="groupe">Énergie lue <input id="energie" inputmode="decimal" placeholder="54"> %</label><label class="groupe">Temps restant <input id="restant" placeholder="3:12:40"></label><span></span>${st.arrets.length ? h`<button data-c="annuler">Annuler le dernier arrêt</button>` : ''}<button data-c="zero">Recommencer</button>${ecran()}<a class="bouton" href="#/strategie/${id}">Le plan</a>`;
+  };
+  const ecran = () => h`<button data-c="plein">Plein écran</button>${D.secondaire || id === 'exemple' ? '' : h`<button data-c="ecran">Ouvrir sur l'autre écran</button>`}`;
+  page.onclick = async e => {
+    const k = e.target.dataset?.c; if (!k) return; const st = structuredClone(etat());
+    if (k === 'depart') { navigator.wakeLock?.request('screen').then(v => veille = v).catch(() => {}); poser({ debut: Date.now(), arrets: [], point: null }); }
+    if (k === 'plein') plein('plein');
+    if (k === 'ecran') window.open(`/?stand#/stand/${id}`, 'stand', 'width=1280,height=720');
+    if (k === 'arret' || k === 'fermer') { panneau = k === 'arret'; outils(); if (panneau && !$('#arret', page)) { panneau = false; annoncer('La course est terminée.', true); } }
+    if (k === 'annuler') { st.arrets.pop(); st.point = null; poser(st); }
+    if (k === 'zero' && await confirmer('Recommencer la course ?', 'Le chrono et les arrêts notés seront remis à zéro.', 'Recommencer')) poser(null);
+    if (k === 'moins' || k === 'plus') { const q = ici(); if (!q) return; const mini = st.arrets.at(-1)?.tour ?? 0, tour = Math.max(mini, q.tour + (k === 'plus' ? 1 : -1)); st.point = { ...st.point, t: q.t, tour }; poser(st); }
+  };
+  page.onchange = e => {
+    const st = structuredClone(etat()), v = e.target.value.trim().replace(',', '.'); if (!st) return;
+    if (e.target.id === 'energie') { const q = ici(), n = +v; if (!v || !(n >= 0 && n <= 100)) return annoncer('Entre un nombre de 0 à 100.', true); if (q.roules < 1) return annoncer('Attends au moins un tour complet dans ce relais.', true); st.point = { t: q.t, tour: q.tour, energie: n, energieTour: q.tour }; poser(st); annoncer('Plan recalé sur ta vraie consommation.'); }
+    if (e.target.id === 'restant') { const m = /^(\d{1,2}):(\d\d)(?::(\d\d))?$/.exec(v); if (!m) return annoncer('Temps attendu : 3:12:40', true); const t = S().duree * 60 - (+m[1] * 3600 + +m[2] * 60 + +(m[3] ?? 0)); if (t < 0) return annoncer('C\'est plus long que la course.', true); const d = t - (Date.now() - st.debut) / 1000; st.debut -= d * 1000; for (const a of st.arrets) a.t += d; if (st.point) st.point.t += d; poser(st); }
+  };
+  page.onsubmit = e => {
+    e.preventDefault(); const f = e.target.elements, st = structuredClone(etat()), tour = +f.tour.value, mini = st.arrets.at(-1)?.tour ?? 0;
+    if (!Number.isInteger(tour) || tour <= mini) return annoncer(`Le tour doit être après le ${mini}.`, true);
+    st.arrets.push({ tour, t: (Date.now() - st.debut) / 1000, pilote: +f.pilote.value, pneus: +f.pneus.value }); st.point = null; panneau = false; poser(st);
+  };
+  D.surAutreFenetre(() => { if (tableau.isConnected) { vu = ''; if (!panneau && !commandes.contains(document.activeElement)) outils(); battre(); } });
+  outils(); battre(); minuterie = setInterval(battre, 500);
+}

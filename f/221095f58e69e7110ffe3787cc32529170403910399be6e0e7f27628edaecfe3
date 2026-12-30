@@ -1,0 +1,23 @@
+import { mediane } from './calculs-course.js';
+import { RATE } from './virages-calculs.js';
+const somme = (l, f) => l.reduce((a, x) => a + f(x), 0);
+export const DEVANT = .7, DERRIERE = .5;
+export function alentour(moi, autres) {
+  const bouts = t => t[2] > 0 && t[5] && t[6] && t[7] ? [0, t[5], t[5] + t[6], t[5] + t[6] + t[7]] : null, M = new Map(moi.tours.map(t => [t[0], t])), L = autres.flatMap(v => v.tours.map(t => ({ d: t[1], b: bouts(t) })).filter(x => x.b)).sort((a, b) => a.d - b.d), long = Math.max(0, ...L.map(x => x.b[3] / 1000));
+  return (n, ms) => {
+    const t = M.get(n), b = t && bouts(t); if (!b) return null; const k = ms < b[1] ? 0 : ms < b[2] ? 1 : 2, f = (ms - b[k]) / (b[k + 1] - b[k]), h = t[1] + ms / 1000; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].d < h - long - 20) lo = m + 1; else hi = m; }
+    let av = Infinity, ar = Infinity; for (let i = lo; i < L.length && L[i].d <= h + 20; i++) { const q = L[i].b, e = h - L[i].d - (q[k] + f * (q[k + 1] - q[k])) / 1000; if (e > 0) av = Math.min(av, e); else ar = Math.min(ar, -e); } return [av, ar];
+  };
+}
+function pentes(l, X) {
+  const e = X.map(f => Math.sqrt(somme(l, p => f(p) ** 2) / l.length)), g = X.map((f, i) => e[i] > 1e-9 ? p => f(p) / e[i] : () => 0), a = somme(l, p => g[0](p) ** 2) + 3, b = somme(l, p => g[0](p) * g[1](p)), c = somme(l, p => g[1](p) ** 2) + 3, u = somme(l, p => g[0](p) * p.y), v = somme(l, p => g[1](p) * p.y), D = a * c - b * b, w = [(u * c - v * b) / D, (a * v - b * u) / D]; return p => w[0] * g[0](p) + w[1] * g[1](p);
+}
+export function nettoyer(l, cle = 'seance') {
+  const S = new Map(), r = []; for (const p of l) { if (!S.has(p[cle])) S.set(p[cle], []); S.get(p[cle]).push(p); }
+  for (const s of S.values()) {
+    const q = s.filter(p => p.propre !== false); if (q.length < 6) continue; const m = f => mediane(q.map(f)), t = m(p => p.temps), a = m(p => p.ms / 1000 - p.temps), v = q.every(p => p.vde != null) ? m(p => p.vde) : null;
+    for (const p of s) r.push({ ...p, y: p.temps - t, a: p.propre === false ? 0 : p.ms / 1000 - p.temps - a, v: v == null || p.vde == null ? 0 : p.vde - v, gene: p.autour != null && (p.autour[0] < DEVANT || p.autour[1] < DERRIERE) });
+  }
+  const juste = r.filter(p => p.propre !== false && !p.gene && p.y < RATE), corrige = juste.length >= 12 ? pentes(juste, [p => p.a, p => p.v]) : () => 0; for (const p of r) { p.d = p.y - corrige(p); p.rate = p.d >= RATE; }
+  const D = juste.map(p => p.d), c = D.length ? mediane(D) : 0, z = D.length >= 12 ? 2.965 * mediane(D.map(x => Math.abs(x - c))) : Infinity; for (const p of r) if (!p.rate && z > 0) p.d = Math.max(c - z, Math.min(c + z, p.d)); return r;
+}

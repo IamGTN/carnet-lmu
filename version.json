@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "nouveau": "Les abandons, ce que coûte chaque voiture qui te double ou que tu doubles, et un voyant pour la télémétrie.",
+  "version": "1.9.2",
+  "nouveau": "Un vrai coach virage par virage, un onglet Courses qui réunit toutes tes courses, et une stratégie complète avec un exemple, un plan B et le suivi des pneus.",
   "fichiers": [
     {
       "chemin": "Accessibility.dll",
@@ -9,17 +9,17 @@
     },
     {
       "chemin": "Carnet LMU.deps.json",
-      "sha256": "8467c712ffc1110c057c2993b3a116a7fe6f52512311db11a54737ee6f4b322d",
+      "sha256": "347f8c288beb63514ac44389d9162749a99eaf57315fcadacc3849ea8a691673",
       "taille": 37812
     },
     {
       "chemin": "Carnet LMU.dll",
-      "sha256": "cd6ea314e2d4479d7afeb349b54b99aa59b1941076bca9114ac229d8f71095e0",
+      "sha256": "0f591d566da70ca375a4d70372553867eb537b538f1b35318cf73fd7f1d4d0e1",
       "taille": 32256
     },
     {
       "chemin": "Carnet LMU.exe",
-      "sha256": "6c8854efede75e24691f70f3d3b326a80504b50a05a189067c7883d9e9e8a229",
+      "sha256": "e1a8025bbedca0c127279b0101cd8ecdee8bfacaa8e32185b191f8fcb8778d3b",
       "taille": 161280
     },
     {
@@ -29,8 +29,8 @@
     },
     {
       "chemin": "Carnet.Core.dll",
-      "sha256": "215578639b76347e31b664cc77f2344ee3f625f707f2d6bd04e552544d92b6c9",
-      "taille": 325632
+      "sha256": "86c2039f456530b02fc28a5f1d832eecb70e1e031a6da59296b6ad85ff031cbc",
+      "taille": 329728
     },
     {
       "chemin": "clretwrc.dll",
@@ -1349,8 +1349,8 @@
     },
     {
       "chemin": "web\\index.html",
-      "sha256": "b90d9077a62b9b9ab19db76e40ff6b9651cb66e08801340b63f7417dcbb1faa3",
-      "taille": 1734
+      "sha256": "a8c889372dc178a72f113c918f61ee3795cab346775de0dfc274a3d7f6ad57dd",
+      "taille": 1826
     },
     {
       "chemin": "web\\3d\\casque-13.glb",
@@ -1359,8 +1359,8 @@
     },
     {
       "chemin": "web\\css\\style.css",
-      "sha256": "b67d1f7ad6db04b319a771c31400d71f78d23285bccc215f00369bbbc140cf70",
-      "taille": 197732
+      "sha256": "0e5681e8259577684b032a73676a2f218f9649675e54e01d7def805d74b6ad2e",
+      "taille": 228542
     },
     {
       "chemin": "web\\data\\circuits.json",
@@ -1371,6 +1371,11 @@
       "chemin": "web\\data\\depart.json",
       "sha256": "5ff258f329292b6030df53d515ee0b4b0f82595c5bdb3f61930dc684e6bc1b26",
       "taille": 1453
+    },
+    {
+      "chemin": "web\\data\\numeros.json",
+      "sha256": "82a82675bd7d4df0a99f69c8b08cbf16009c675cf02160b4c05ed03cfb0b227b",
+      "taille": 4557
     },
     {
       "chemin": "web\\data\\stands.json",
@@ -1384,8 +1389,8 @@
     },
     {
       "chemin": "web\\data\\virages.json",
-      "sha256": "64fa800da26a51a88087e26208696ea27e24e6fb88e0374047c2050ed1e4b500",
-      "taille": 9200
+      "sha256": "0b37cda6ea01a938af04a049b2f7e52f2990fe99c33f48b3dae7f4983d12195f",
+      "taille": 9280
     },
     {
       "chemin": "web\\data\\voitures.json",
@@ -2009,13 +2014,13 @@
     },
     {
       "chemin": "web\\js\\abandons.js",
-      "sha256": "2a098608f521ada7295455ecbbe0e125c888d39a1551d14125fe7b2a997f76b2",
-      "taille": 4112
+      "sha256": "e4adb4fd9b76beda9e316f23deae5da0525d4b9e32ea130d138e08f26bd84aa0",
+      "taille": 7445
     },
     {
       "chemin": "web\\js\\affichage.js",
-      "sha256": "2e8ba27be7d08066d9dc6d39cac930682c97d3ccff3ec71e5c7154aff3d7cc85",
-      "taille": 8287
+      "sha256": "988de4a1af5bd71af19242f9da99213b5737cbd9b62f37de7ef8799eab3ed5c8",
+      "taille": 8394
     },
     {
       "chemin": "web\\js\\affiche.js",
@@ -2034,8 +2039,8 @@
     },
     {
       "chemin": "web\\js\\app.js",
-      "sha256": "b01579d11236a78bb7d2bc7d0a79666d711566f7dc794df3bc2b576dd4ed4274",
-      "taille": 9157
+      "sha256": "a096b2a4ce9178c19270cdae5ff3372f601f0652018fc448dfeb4d07384fce45",
+      "taille": 9588
     },
     {
       "chemin": "web\\js\\atelier.js",
@@ -2084,8 +2089,8 @@
     },
     {
       "chemin": "web\\js\\calculs-course.js",
-      "sha256": "69de13e983f18168ae31758288092528096b6a5e804c236845bafc33ff1e521b",
-      "taille": 13620
+      "sha256": "b39eef61afa6a3b8b78c35ba4621fea26e28548989aecea3705e8e8c7842e4a2",
+      "taille": 16319
     },
     {
       "chemin": "web\\js\\calculs.js",
@@ -2129,13 +2134,13 @@
     },
     {
       "chemin": "web\\js\\chiffres.js",
-      "sha256": "0ea948b36587bede82c4221e0e65d9be17b8a391426b023acad9d9785c7e5052",
-      "taille": 19425
+      "sha256": "bd30429dcf973b23acdd034e34fa31a80f01bd3aab4bf0cc04b9afac8056b98d",
+      "taille": 19432
     },
     {
       "chemin": "web\\js\\choix.js",
-      "sha256": "12bdbadc255b422c00ed914577fe7c357a3d2141d7d0babfd66116b68f7a661b",
-      "taille": 2912
+      "sha256": "3ff631669a57d3288d243103844e83cc1295048de6f41309e4a9966467b162dc",
+      "taille": 2939
     },
     {
       "chemin": "web\\js\\circuit3d.js",
@@ -2148,14 +2153,44 @@
       "taille": 8398
     },
     {
+      "chemin": "web\\js\\coach-bruit.js",
+      "sha256": "221095f58e69e7110ffe3787cc32529170403910399be6e0e7f27628edaecfe3",
+      "taille": 2690
+    },
+    {
       "chemin": "web\\js\\coach-calculs.js",
       "sha256": "6ee2e505b7a15ea88ea697573a004207ba75343e6165d08f0a9066bc13b6f22f",
       "taille": 21153
     },
     {
+      "chemin": "web\\js\\coach-essais.js",
+      "sha256": "ab6420a009d9557517deffee0013c3b298b3ec1da8600e63221ee6654b9813f0",
+      "taille": 4617
+    },
+    {
+      "chemin": "web\\js\\coach-finesse.js",
+      "sha256": "502b8f80c1785ce6c38c67695b44a3ffb41ae7244755eedb7249fa65b0ca3280",
+      "taille": 9408
+    },
+    {
+      "chemin": "web\\js\\coach-outils-calculs.js",
+      "sha256": "98da76ac683613982ced0a4bb140340a9bd233c12762ce3da35f5bf4b8de0ed9",
+      "taille": 8877
+    },
+    {
+      "chemin": "web\\js\\coach-outils.js",
+      "sha256": "72605b82cfa9d55c8c90b56d9ef27ec36690f274390412861eba6b1cb2cab2be",
+      "taille": 28676
+    },
+    {
+      "chemin": "web\\js\\coach-preuves.js",
+      "sha256": "b8e949ea68a45d82c4c83721a7474c9c16a818139cfb805b25db6747061924df",
+      "taille": 9430
+    },
+    {
       "chemin": "web\\js\\coach.js",
-      "sha256": "d6ef92768b49d9858318cc8bd55095d61dfe503a1040a8275cfe5b1aaf08ce0d",
-      "taille": 16082
+      "sha256": "527317a763c79d1665c239d1d017532e14be73736572a42c6e163315fde24770",
+      "taille": 57486
     },
     {
       "chemin": "web\\js\\contacts-calculs.js",
@@ -2189,8 +2224,18 @@
     },
     {
       "chemin": "web\\js\\course-calculs.js",
-      "sha256": "e4a2f73ba8b7ee0e07a022e58945f57553ca4e3b9bc474b7b65e500fde55ef95",
-      "taille": 13524
+      "sha256": "9c477e2e8fdd6cb4117138aed37e92cfee3addeb120c096e0ed05ae429692a0f",
+      "taille": 17558
+    },
+    {
+      "chemin": "web\\js\\course-outils.js",
+      "sha256": "49bbdd9f289176001f9f69de3cb274d1a049b7dd0ce57ccd7c761900cc4f1616",
+      "taille": 22929
+    },
+    {
+      "chemin": "web\\js\\courses-claires.js",
+      "sha256": "c2b099037e8be1e6664076b5899371676bde99cea4abc44dfead999e38320b19",
+      "taille": 22101
     },
     {
       "chemin": "web\\js\\decor.js",
@@ -2209,8 +2254,8 @@
     },
     {
       "chemin": "web\\js\\donnees.js",
-      "sha256": "126f49db68b14ce02fe44caf0f50dd1368caa7edcc8cb80d7199c3a2db2ebc3b",
-      "taille": 15992
+      "sha256": "d4953093712407fe851afafee7c87328c9a52fb454facc6052ae2c04f7356670",
+      "taille": 16165
     },
     {
       "chemin": "web\\js\\duel-calculs.js",
@@ -2374,23 +2419,23 @@
     },
     {
       "chemin": "web\\js\\neuf.js",
-      "sha256": "351b205c478022a44fb7c99bbd2fbe807edcda136a1bc2823ef60ea6d8f17e20",
-      "taille": 6641
+      "sha256": "3c15b8a419e9718c3d2ee6c43d5f05349d42cf8f487153ad7e76e6ce4a7b4dc6",
+      "taille": 10611
     },
     {
       "chemin": "web\\js\\nouveautes-circuit.js",
-      "sha256": "2ab821459998b2770414a6f2a16381b309222eef338b50d8adad24637d09bfc8",
-      "taille": 25623
+      "sha256": "92c0eec6f4771c3e7dcc69521690a1cf53e0b7d22fadf4aad7ccee51492248a3",
+      "taille": 3234
     },
     {
       "chemin": "web\\js\\nouveautes-courses.js",
-      "sha256": "a663165e5eadfe1b6be34e933a25db899e437590dd0b79d6a7efd46e0e470c40",
-      "taille": 29177
+      "sha256": "97f4aa8ee188d63ffa59a8d6bc549b1a0ed37d3732e91f989d5a0309cedcb7c3",
+      "taille": 10084
     },
     {
       "chemin": "web\\js\\nouveautes.js",
-      "sha256": "05695a59c45ab84c7e6417bb543efd9a90bc656d8db9573435bf3a69b1a5bb79",
-      "taille": 27501
+      "sha256": "042effe1984b9581220d51bc9b402cfe05cce7f9a09a94f5f54d95811f3362ba",
+      "taille": 4877
     },
     {
       "chemin": "web\\js\\ouverture.js",
@@ -2489,13 +2534,18 @@
     },
     {
       "chemin": "web\\js\\stand.js",
-      "sha256": "cb1dffdf16196395b2ca60aa017afbbeab119455e126883c9ea077693f3049ab",
-      "taille": 9538
+      "sha256": "3b299e0db35da21ab0961086d3dba09c003732cdec26b29d94686a25533bc4e0",
+      "taille": 10102
+    },
+    {
+      "chemin": "web\\js\\strategie-exemple.js",
+      "sha256": "651d431f0eaec80fc78f66865e249a62f9fe19a03190c4aa01e1b1cceedca7d7",
+      "taille": 6694
     },
     {
       "chemin": "web\\js\\strategie.js",
-      "sha256": "5a177d437ffa820e208cb1f87424c2fe8f433953069a79c22f682711a5adca51",
-      "taille": 29930
+      "sha256": "606d1fa94ce2de3e82de4166d4f58cb9f03467e89662ee640518b6b72ad682c3",
+      "taille": 37059
     },
     {
       "chemin": "web\\js\\telemetrie.js",
@@ -2529,8 +2579,13 @@
     },
     {
       "chemin": "web\\js\\virages-calculs.js",
-      "sha256": "ce3614c85e42992bf24d1261a232c1511cb32a29c16550bcd39f21e678c5c1a5",
-      "taille": 19415
+      "sha256": "a3af9b1c1833f44f5c6d62fcaac501207620f5f4f97df860fe8258deeebc3f5a",
+      "taille": 14575
+    },
+    {
+      "chemin": "web\\js\\virages-noms.js",
+      "sha256": "e52ae81c6e172f9f342bd13f7a2b35a1f48960e8a4de7bd2f3c3c58b519725b3",
+      "taille": 2157
     },
     {
       "chemin": "web\\js\\vitrine.js",
@@ -2539,8 +2594,8 @@
     },
     {
       "chemin": "web\\js\\vues.js",
-      "sha256": "3d241c3a52040cd2cba3dcfa734d273ecf664e2d570a1ff5b663e2157434279c",
-      "taille": 51665
+      "sha256": "d98d2b34f331185f0a673932b7c552dffbb09899febe883553ed8de3478982ce",
+      "taille": 55324
     },
     {
       "chemin": "web\\js\\three\\BufferGeometryUtils.js",

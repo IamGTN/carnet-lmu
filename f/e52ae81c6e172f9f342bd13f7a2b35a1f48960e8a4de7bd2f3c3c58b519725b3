@@ -1,0 +1,15 @@
+import * as C from './calculs.js';
+import * as F from './freinages.js';
+import * as N from './coach-preuves.js';
+import { lieuDe } from './pedales.js';
+const nb = (v, n = 0) => C.nombre(v, n);
+export async function nommer(A, T, g, trace) {
+  const [lieu, num] = await Promise.all([lieuDe({ circuit: g.c, trace: g.t }).catch(() => ({})), numeros()]), L = trace.points.length * 5, part = lieu.trace && F.caler(trace.points, lieu.trace), noms = lieu.noms?.length && part ? F.nommer(A.virages.map(v => ({ passages: [{ compte: true, creux: v.m }] })), lieu.noms, part, L) : [], mieux = T.reduce((a, t) => t.ms < a.ms ? t : a);
+  const parts = []; if (part) for (let m = 0; m < L; m += 5) parts.push(part(m)); const place = f => { let e = 9, r = 0; parts.forEach((p, i) => { const d = Math.abs(((p - f) % 1 + 1.5) % 1 - .5); if (d < e) { e = d; r = i * 5; } }); return r; };
+  const Q = mieux.fin ?? [], leve = i => Q[i] && (Q[i][1] < 90 || Q[i][3] > 5), bord = (i, s, fin) => { let r = i, vide = 0; while (i !== fin && vide < 5) { i += s; if (leve(i)) { r = i; vide = 0; } else vide++; } return r * 5; }, liste = part ? (num[`${g.c}/${g.t}`] ?? []).map(x => ({ n: x[0], m: place(x[1]), nom: x[3] })) : [];
+  const dits = N.numeroter(A.virages, part ? num[`${g.c}/${g.t}`] : null, place, v => [bord(Math.round(v.m / 5), -1, Math.round(v.de / 5)), bord(Math.round(v.m / 5), 1, Math.round(v.a / 5))]), pris = new Set();
+  A.virages.forEach((v, i) => { const l = dits.get(v.i) ?? [], officiel = [...new Set(l.map(p => p.nom).filter(Boolean))].join(', '); v.numeros = l.map(p => p.n); for (const p of l) pris.add(p.n); const texte = N.enTexte(l), nom = officiel || noms[i] || ''; v.nom = texte ?? (nom || `Virage au kilomètre ${nb(v.m / 1000, 1)}`); v.sous = texte ? nom : ''; });
+  for (const v of A.virages) { const l = A.virages.filter(x => x.nom === v.nom); if (l.length > 1) l.forEach((x, k) => { x.nom = `${x.nom}, ${k + 1}${k ? 'e' : 'er'} freinage`; }); }
+  return { trace: lieu.trace, part, libres: liste.filter(x => !pris.has(x.n)) };
+}
+let lusNum = null; const numeros = () => lusNum ??= fetch('/data/numeros.json').then(r => r.json()).catch(() => ({}));

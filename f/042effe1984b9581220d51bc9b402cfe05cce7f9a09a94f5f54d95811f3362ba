@@ -1,0 +1,35 @@
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as M from './mesures.js';
+import * as C from './calculs.js';
+import { mesSeances } from './chiffres.js';
+import { pousses } from './virages-calculs.js';
+import { h, $ } from './ui.js';
+export const OUTILS = [];
+export const DEPLACES = { coach: 'coach', virages: 'coach', trajectoires: 'coach', seance: 'coach/seance', freins: 'coach/freins', rates: 'coach/rates', pneus: 'coach/pneus', progres: 'coach/progres', vitesse: 'course/rythme', forces: 'course/secteurs', ...Object.fromEntries(['departs', 'depassements', 'trafic', 'passer', 'rythme', 'dixieme', 'secteurs', 'regularite', 'arrets', 'abandons', 'qualifs', 'controle'].map(i => [i, `course/${i}`])) };
+const lus = new Map();
+export async function groupe(c, t, k, suivre) {
+  const R = (await mesSeances(suivre)).filter(r => r.ou.c === c && r.ou.t === t && r.k === k), cle = R.map(r => r.fichier).join(), S = []; let n = 0; if (lus.has(cle)) return lus.get(cle);
+  await J.parPaquets(R, async r => {
+    const [x, p] = await Promise.all([J.course(r.fichier).catch(() => null), D.api('GET', `jeu/pilotage/${encodeURIComponent(r.fichier)}`).catch(() => null)]); suivre?.(++n, R.length); const v = x?.voitures.find(q => q.moi); if (!v) return;
+    const T = new Map((p?.tours ?? []).map(q => [q.n, q])), bons = new Set(M.toursPropres(v, v.tours).map(q => q[0])); S.push({ fichier: r.fichier, nature: x.nature, date: x.debut.slice(0, 10), debut: x.debut, course: x.nature === 'R', tours: M.mesTours(v).filter(q => q[2] > 0).map(q => ({ n: q[0], ms: q[2], valide: !!q[3], stand: !!q[4], bon: bons.has(q[0]), course: x.nature === 'R', seance: r.fichier, ...(T.get(q[0]) ?? {}) })) });
+  });
+  S.sort((a, b) => a.fichier < b.fichier ? -1 : 1); const vus = new Set(); for (const s of [...S].sort((a, b) => b.tours.filter(q => q.points).length - a.tours.filter(q => q.points).length)) s.tours = s.tours.filter(q => { const i = `${q.n}|${q.ms}`; if (vus.has(i)) return false; vus.add(i); return true; });
+  const l = S.filter(s => s.tours.length); for (const x of pousses(l.flatMap(s => s.tours))) { x.bon = false; x.pousse = true; } lus.set(cle, l); return l;
+}
+let courses = null, clef = null;
+export async function mesCourses(suivre) {
+  const L = C.trier(D.sessions().filter(s => C.estCourse(s) && (s.jeu || s.mesures?.fichier))), i = L.map(s => s.id + (s.jeu ?? '')).join(); if (clef === i) return courses; const r = new Map(); let n = 0;
+  await J.parPaquets(L, async s => { const f = s.jeu ?? s.mesures.fichier, [x, p] = await Promise.all([J.course(f).catch(() => null), D.api('GET', `jeu/pilotage/${encodeURIComponent(f)}`).catch(() => null)]); suivre?.(++n, L.length); if (x?.nature === 'R') r.set(s, { s, r: x, depart: p?.depart ?? null, telemetrie: !!p?.tours?.length }); });
+  courses = L.map(s => r.get(s)).filter(Boolean); clef = i; return courses;
+}
+export async function nouveautes(page, id, params) {
+  const o = OUTILS.find(x => x.id === id);
+  if (!o) { page.innerHTML = h`<section class="contenu x-page"><header class="tete"><h1>Nouveautés</h1></header>${OUTILS.length ? h`<div class="x-cartes">${OUTILS.map(x => h`<a href="#/nouveautes/${x.id}" style="--x:${x.c}"><b>${x.nom}</b><span>${x.court}</span></a>`)}</div>` : h`<p class="vide">Rien à l'essai en ce moment. <a class="lien" href="#/course">Voir l'onglet Courses</a></p>`}</section>`; return; }
+  page.innerHTML = h`<section class="contenu x-page z-page page-${o.id}" style="--x:${o.c}"><nav class="x-onglets" aria-label="Outils à l'essai">${OUTILS.map(x => h`<a href="#/nouveautes/${x.id}" style="--x:${x.c}" class="${x === o ? 'actif' : ''}">${x.nom}</a>`)}</nav>
+    <header class="tete ligne-tete"><h1>${o.nom}</h1><details class="x-info"><summary aria-label="Comprendre cet outil" title="Comprendre">?</summary><section class="x-sert"><div><h2>À quoi ça sert</h2><p>${o.sert}</p></div><div><h2>Comment le lire</h2><p>${o.lire}</p></div><div><h2>À savoir</h2><p>${o.savoir}</p></div></section></details></header>
+    <div class="x-corps" aria-live="polite"><p class="vide">Lecture des données du jeu…</p></div></section>`; const info = $('.x-info', page); page.firstElementChild.addEventListener('pointerdown', e => { if (!info.contains(e.target)) info.open = false; }); info.addEventListener('keydown', e => { if (e.key === 'Escape') { info.open = false; $('summary', info).focus(); } });
+  const racine = page.firstElementChild, zone = $('.x-corps', racine), vaut = () => racine.isConnected, suivre = (a, b) => { const p = $('.vide', zone); if (p && vaut()) p.textContent = `Lecture des données du jeu : ${a} sur ${b}…`; };
+  try { const l = await mesCourses(suivre); if (vaut()) await o.voir(zone, l, vaut, params); }
+  catch (e) { console.error(e); if (vaut()) zone.innerHTML = h`<p class="vide">${e.message}</p>`; } if (vaut()) zone.dataset.pret = o.id;
+}

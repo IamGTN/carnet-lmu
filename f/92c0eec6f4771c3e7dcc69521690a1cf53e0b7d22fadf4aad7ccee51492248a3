@@ -1,0 +1,21 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as M from './mesures.js';
+import * as Q from './chiffres-calculs.js';
+import * as V from './virages-calculs.js';
+import { placer, cleAuto } from './chiffres.js';
+import { h, $, $$ } from './ui.js';
+const nb = (v, n = 0) => C.nombre(v, n), s_ = n => n > 1 ? 's' : '', FEU = [[70, 80, 116], [255, 143, 63], [255, 70, 50]];
+const feu = p => { const x = Math.max(0, Math.min(1, p)) * 2, i = Math.min(1, Math.floor(x)), k = x - i; return `rgb(${FEU[i].map((a, j) => Math.round(a + (FEU[i + 1][j] - a) * k)).join(',')})`; };
+export const propres = S => V.comparables(S.map(s => s.tours.filter(t => t.bon && t.valide && t.points?.length > 100))).flat(), reperer = T => Q.creux(T.reduce((a, t) => t.ms < a.ms ? t : a).points.map(p => [0, p[1] / 10])).map((i, k) => ({ n: k + 1, m: i * V.PAS }));
+export const duCarnet = g => C.parVoiture(C.surTrace(D.sessions(), g.c, g.t)).find(x => x.voiture && cleAuto(D.nomVoiture(x.voiture)) === g.k)?.ms ?? null;
+const veilleurs = new WeakMap();
+export function dessiner(zone, P, L, { val, lire, niv, coul }) {
+  const haut = Math.max(...L.map(val), .01), p = M.plan(P), n = P.length - 1, fait = () => {
+    const W = zone.clientWidth, H = zone.clientHeight; if (W < 100) return; const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), mx = 8 * rem, my = 3.4 * rem, e = Math.min((W - 2 * mx) / p.l, (H - 2 * my) / p.h), X = (W - p.l * e) / 2, Y = (H - p.h * e) / 2, pts = p.pts.map(q => [X + q[0] * e, Y + q[1] * e]), d = (a, b) => 'M' + pts.slice(a, b + 1).map(q => q.map(v => v.toFixed(1)).join(' ')).join('L');
+    const E = placer(L.map(v => { const i = Math.min(n, Math.round(v.m / 5)), a = pts[Math.max(0, i - 14)], b = pts[Math.min(n, i + 14)], q = pts[i], nx = q[0] - (a[0] + b[0]) / 2, ny = q[1] - (a[1] + b[1]) / 2, z = Math.hypot(nx, ny); return { v, px: q[0], py: q[1], nx: z > 1 ? nx / z : 0, ny: z > 1 ? ny / z : 0, h: 3.3 * rem, l: Math.max((niv ? 9 : 5.6) * rem, v.nom.length * .56 * rem + 1.4 * rem) }; }), pts, W, H);
+    zone.innerHTML = h`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="dessous" d="${d(0, n)}Z"/>${L.map(v => h`<path data-v="${v.i}" d="${d(Math.round(v.de / 5), Math.min(n, Math.round(v.a / 5)))}" stroke="${coul ? coul(v) : feu(val(v) / haut)}"/>`)}${E.map(q => h`<line x1="${q.px}" y1="${q.py}" x2="${Math.max(q.x - q.l / 2, Math.min(q.x + q.l / 2, q.px))}" y2="${Math.max(q.y - q.h / 2, Math.min(q.y + q.h / 2, q.py))}"/>`)}</svg>${E.map(q => h`<button data-v="${q.v.i}" style="left:${(q.x - q.l / 2).toFixed(1)}px;top:${(q.y - q.h / 2).toFixed(1)}px;width:${q.l.toFixed(1)}px;height:${q.h.toFixed(1)}px;--f:${coul ? coul(q.v) : feu(val(q.v) / haut)}"><b>${lire(q.v)}${niv && niv(q.v) != null ? h`<i>niveau ${niv(q.v)}</i>` : ''}</b><span>${q.v.nom}</span></button>`)}`;
+    const c = zone.closest('.x-corps')?.dataset.virage; if (c != null) $$('[data-v]', zone).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === c));
+  };
+  veilleurs.get(zone)?.disconnect(); let l = zone.clientWidth; fait(); const o = new ResizeObserver(() => { if (zone.clientWidth !== l) { l = zone.clientWidth; fait(); } }); o.observe(zone); veilleurs.set(zone, o);
+}

@@ -1,0 +1,37 @@
+import * as D from './donnees.js';
+import * as X from './calculs-course.js';
+import { h } from './ui.js';
+export const EXEMPLE = 'exemple';
+const s_ = n => n > 1 ? 's' : '';
+export function preparer() {
+  const S = { id: EXEMPLE, nom: '4H du Castellet', circuit: 'castellet', trace: D.circuit('castellet')?.traces?.[0]?.id ?? null, voiture: '911-gt3', date: null, heure: '14:00', duree: 240, marge: .5, seuil: 45, multiple: 1, multiplePneus: 1, partage: 'suite', maxi: 150, setup: 'Course, 2 crans d\'aileron',
+    conso: { energie: 3.4, litres: 2.99, reservoir: 100, usure: .92, usures: [.92, .71, .86, .66], sans: 62, avec: 84 }, pilotes: [{ id: 'moi', nom: 'Pilote 1', tour: 128400 }, { id: 'ex-2', nom: 'Pilote 2', tour: 128900 }, { id: 'ex-3', nom: 'Pilote 3', tour: 129700 }], relais: { 0: { pneus: [0, 2] } }, stock: 16,
+    planB: { pluie: { des: 60, ms: 143000, energie: 2.9 }, imprevu: { tour: 40, secondes: 90, pneus: 2 }, sans: 2, notes: 'Crevaison : prévenir l\'équipe dès l\'entrée des stands.\nSous la pluie : Pilote 1 au volant.' },
+    journal: { bien: 'L\'arrêt avancé de 3 tours : sorti seul en piste, une vingtaine de secondes gagnées.', refaire: 'Donner plus de tours à Pilote 2, le plus régulier en fin de relais.', notes: {} } };
+  const p = X.simuler(S); if (p) {
+    const arrets = p.relais.slice(0, -1).map((x, i) => ({ tour: x.a - (i === 1 ? 3 : i === 2 ? 1 : 0), perte: Math.round(x.arret.perte + [3, -19, 5, 2, 4][i % 5]), avant: [4, 13, 3, 7, 5][i % 5], apres: 100, roues: x.arret.roues.length, plein: true }));
+    S.reel = { tours: p.tours + 1, arrets, energie: 3.36, pilotes: [], minutes: 240, plan: { tours: p.tours, energie: S.conso.energie, arrets: p.relais.slice(0, -1).map(x => ({ tour: x.a, perte: x.arret.perte, pneus: x.arret.pneus, nom: p.relais[x.k + 1]?.nom })) } }; if (arrets[1]) S.journal.notes[arrets[1].tour] = 'Rentré 3 tours plus tôt pour sortir sans trafic';
+  }
+  D.poserExemple(S); return S;
+}
+const pneufs = n => n === 4 ? 'quatre pneus neufs' : n ? `${n} pneu${n > 1 ? 's' : ''} neuf${n > 1 ? 's' : ''}` : 'les mêmes pneus';
+const dit = (titre, ...p) => h`<aside class="s-dit"><b>${titre}</b>${p.filter(Boolean).map(x => h`<p>${x}</p>`)}</aside>`;
+const nb = (v, n = 0) => v.toLocaleString('fr-FR', { maximumFractionDigits: n });
+export const DIRE = {
+  course: () => dit('1. La course', 'Le circuit, la voiture, la durée. C\'est tout ce qu\'il faut pour commencer.'),
+  conso: () => dit('2. La consommation', 'Clique sur le bouton et choisis une de tes séances sur ce circuit : l\'énergie, l\'essence, l\'usure et le temps des arrêts se remplissent tout seuls, avec tes vrais chiffres.', 'Sans séance ici, écris-les à la main.'),
+  equipage: () => dit('3. L\'équipage', 'Le tour moyen de chacun en course, pas son record : c\'est lui qui donne le nombre de tours.'),
+  fins: () => dit('4. Les réglages fins', 'La marge garde un peu d\'énergie en plus à chaque relais. « Changer sous » dit à partir de quelle usure les pneus sont remplacés. « Maximum par pilote » prévient si quelqu\'un roule trop.'),
+  tuiles(S, r, F) { const a = X.autonomie(S, null); return dit('Le résumé', `Tu feras environ ${r.tours} tours et ${r.arrets} arrêt${s_(r.arrets)}. ${F.de < F.a ? `« Entre ${F.de} et ${F.a} » : la marge si le rythme ou les arrêts bougent un peu.` : ''}`, `${a ? `Un plein tient ${a} tours. ` : ''}Le ratio essence se règle au garage du jeu : à cette valeur, l'essence et l'énergie finissent en même temps, sans litres inutiles à bord.`); },
+  frise: r => dit('La course en une ligne', `Un bloc par relais, une couleur par pilote. Ici, ${r.relais[0].nom} part et roule ${r.relais[0].tours} tours.`),
+  relais(r) { const x = r.relais[1]; return dit('Le détail, relais par relais', x ? `Au premier arrêt, à la fin du tour ${r.relais[0].a} : ${x.nom} prend le volant${x.mettre?.energie != null ? `, avec ${nb(x.mettre.energie)} % d'énergie à mettre` : ''}, et ${pneufs(r.relais[0].arret.roues.length)}.` : 'Un seul relais : aucun arrêt n\'est nécessaire.', 'Tout se change : le pilote, un tour de plus ou de moins, les pneus, de zéro à quatre. Le reste du plan se refait à chaque clic.'); },
+  bas: () => dit('Le reste', 'Le temps de chacun au volant, et ce qu\'il faudrait économiser pour s\'arrêter une fois de moins.'),
+  planb: () => dit('Le plan B', 'Prépare avant la course ce qui peut arriver. Écris un tour, et tout le plan se refait à partir de là : tu vois les tours et les arrêts en plus ou en moins.', 'Pour un arrêt imprévu, choisis aussi combien de pneus changer : l\'équipe en change deux à la fois, donc 1 ou 2 pneus prennent le même temps, 3 ou 4 aussi.'),
+  pneus(S, r) { const x = r.relais[0], a = x.arret; return dit('Les pneus, un par un', `Chaque voiture est vue de dessus, l'avant en haut. Le pourcentage est la gomme qui reste : 100 % pour un pneu neuf. Dessous, le nombre de tours que ce pneu a déjà faits.`, a ? `Ici, après le premier relais, l'avant gauche est à ${nb(x.pneus.fin?.[0] ?? 0)} %. Clique sur une roue pour la changer ou la garder : le temps de l'arrêt et le nombre de pneus restants suivent.` : '', 'Si la course limite les pneus, écris combien : la page compte ceux qui restent, et prévient s\'il en manque.'); },
+  journal: () => dit('Après la course', 'Choisis la course dans le jeu : tes vrais arrêts se rangent à côté du plan. Ce que tu écris dans « Ce qu\'on referait autrement » reviendra en haut de ta prochaine stratégie sur ce circuit.'),
+  stand: () => dit('Pendant la course : le mode stand', 'Un grand écran lisible de loin : le temps restant, dans combien de tours s\'arrêter, combien d\'énergie mettre, qui repart. Clique sur « Départ » quand la course part, puis sur « On s\'arrête » à chaque arrêt.', 'Écris l\'énergie lue dans la voiture, et le plan se recale sur ta vraie consommation.'),
+};
+export function apercu(frise) {
+  const S = preparer(), r = X.simuler(S); if (!r) return ''; const f = r.relais[0];
+  return h`<section class="s-apercu"><header><h2>Ce que ça donne</h2><p>Exemple : ${S.nom}, trois pilotes, chiffres inventés.</p></header>${frise(S, r)}<div class="s-etapes"><div><b>Avant</b><p>${r.tours} tours, ${r.arrets} arrêts. Premier arrêt à la fin du tour ${f.a}, ${r.relais[1].nom} repart avec ${pneufs(f.arret.roues.length)}.</p></div><div><b>Pendant</b><p>Un grand écran dit dans combien de tours s'arrêter, quoi mettre, et l'état de chaque pneu.</p></div><div><b>Après</b><p>Tes vrais arrêts face au plan, et tes notes pour la prochaine fois.</p></div></div><a class="bouton principal" href="#/strategie/${EXEMPLE}">Ouvrir l'exemple complet</a></section>`;
+}

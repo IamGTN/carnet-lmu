@@ -1,0 +1,199 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as X from './calculs-course.js';
+import { equipierDuJeu, nomCourt } from './seance.js';
+import { EXEMPLE, preparer, apercu, DIRE } from './strategie-exemple.js';
+import { h, brut, $, $$, drapeau, fondCircuit, annoncer, confirmer } from './ui.js';
+const s_ = n => n > 1 ? 's' : '', V = C.VIDE;
+export const nb = (v, n = 0) => v == null || !Number.isFinite(v) ? V : v.toLocaleString('fr-FR', { maximumFractionDigits: n });
+const opt = (v, n, choisi) => h`<option value="${v}" ${String(v) === String(choisi ?? '') ? brut('selected') : ''}>${n}</option>`;
+const tuile = (n, v, note = '') => h`<div class="tuile"><span>${n}</span><b>${v}</b>${note ? h`<small>${note}</small>` : ''}</div>`;
+export const temps = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
+export const heure = (S, s) => { if (!S.heure) return temps(s); const [a, b] = S.heure.split(':').map(Number), m = Math.round(a * 60 + b + s / 60); return `${Math.floor(m / 60) % 24}h${String(m % 60).padStart(2, '0')}`; };
+const nomP = p => p.nom ?? D.nomPilote(p.id);
+export const pourCalcul = S => ({ ...S, pilotes: S.pilotes.map(p => ({ ...p, nom: nomP(p) })) });
+export const nomStrategie = S => S.nom || (S.circuit ? D.circuit(S.circuit).nom : 'Nouvelle stratégie');
+export const aMettre = m => [m.energie != null ? `${nb(m.energie)} %` : null, m.litres != null ? `${nb(m.litres)} L` : null].filter(Boolean).join(' · ') || V;
+function creer(base) {
+  const S = { id: D.id(), nom: null, circuit: null, trace: null, voiture: null, date: null, heure: null, duree: null, marge: 0, seuil: 45, multiple: 1, multiplePneus: 1, partage: 'suite', maxi: null, conso: {}, pilotes: [{ id: 'moi', tour: null }], relais: {}, planB: {}, setup: null, ...base };
+  const s = S.circuit && S.voiture ? C.trier(D.sessions().filter(x => x.mesures?.energie && x.circuit === S.circuit && (x.trace ?? null) === (S.trace ?? null) && x.voiture === S.voiture))[0] : null;
+  if (s) appliquer(S, s.mesures);
+  D.poserStrategie(S); return S.id;
+}
+export function strategiePour(p) {
+  const deja = D.strategies().find(S => S.prevue === p.id); if (deja) return deja.id;
+  return creer({ prevue: p.id, nom: p.nom, circuit: p.circuit, trace: p.trace, voiture: p.voiture, date: p.date, heure: p.heure, duree: p.duree, pilotes: ['moi', ...(p.equipiers ?? [])].map(id => ({ id, tour: null })) });
+}
+const nouvelle = () => { const s = C.trier(D.sessions())[0]; location.hash = '#/strategie/' + creer({ circuit: s?.circuit ?? null, trace: s?.trace ?? null, voiture: s?.voiture ?? null }); };
+export function strategies(page) {
+  const l = [...D.strategies()].sort((a, b) => (b.date ?? '9').localeCompare(a.date ?? '9')), P = C.aVenir(D.prevues()).filter(p => !l.some(S => S.prevue === p.id));
+  page.innerHTML = h`<section class="contenu"><header class="tete ligne-tete"><div><h1>Stratégie</h1><p>Les arrêts, les relais et le plan B, avec les vraies consommations.</p></div><nav class="actions-s"><a class="bouton" id="exemple" href="#/strategie/${EXEMPLE}">Voir un exemple</a><button class="principal" id="neuve">Nouvelle stratégie</button></nav></header>
+    ${P.length ? h`<h2>À préparer</h2>${P.map(p => { const c = D.circuit(p.circuit); return h`<div class="future ${p.type}">${drapeau(c.pays)}<span><b>${p.nom || c.nom}</b><small>${C.dateLongue(p.date)}${p.heure ? ' à ' + p.heure : ''}${p.duree ? ' · ' + C.duree(p.duree) : ''}</small></span><button data-prevue="${p.id}">Préparer</button></div>`; })}` : ''}
+    ${l.length ? h`<h2>Les stratégies</h2>${l.map(S => { const r = X.simuler(pourCalcul(S)), c = D.circuit(S.circuit); return h`<a class="ligne endurance plan-ligne" href="#/strategie/${S.id}">${S.circuit ? drapeau(c.pays) : ''}<span class="date">${S.date ? C.dateCourte(S.date) : ''}</span><span class="titre"><b>${nomStrategie(S)}</b><small>${[S.nom && S.circuit && c.nom, C.duree(S.duree), S.voiture && D.nomVoiture(S.voiture)].filter(x => x && x !== V).join(' · ')}</small></span><span class="auto">${S.pilotes.map(p => D.nomPilote(p.id)).join(', ')}</span><span>${r ? `${r.tours} tours, ${r.arrets} arrêt${s_(r.arrets)}` : 'À compléter'}</span><small>${S.reel ? 'Course faite' : ''}</small></a>`; })}` : P.length ? '' : ''}${l.length ? '' : apercu(frise)}</section>`;
+  page.onclick = e => {
+    if (e.target.id === 'neuve') nouvelle();
+    const p = e.target.closest('[data-prevue]'); if (p) location.hash = '#/strategie/' + strategiePour(D.prevues().find(x => x.id === p.dataset.prevue));
+  };
+}
+function appliquer(S, m) {
+  const c = S.conso = { ...S.conso }; for (const k of ['energie', 'litres', 'reservoir']) if (m[k] != null) c[k] = m[k];
+  if (c.sourceArrets?.courses && (m.pertes.sans || m.pertes.avec)) delete c.sans, delete c.avec, delete c.sourceArrets;
+  const g = [...m.usure].sort((a, b) => (b.gomme === 'Medium') - (a.gomme === 'Medium'))[0]; if (g) { c.usure = g.parTour; if (g.roues?.every(Boolean)) c.usures = g.roues; else delete c.usures; } if (m.pertes.sans) c.sans = m.pertes.sans.s; if (m.pertes.avec) c.avec = m.pertes.avec.s;
+  if (m.energie != null || m.litres != null) c.source = { fichier: m.fichier, nature: m.nature, date: m.date, tours: m.toursVoiture, auto: m.auto };
+  if (m.pertes.sans || m.pertes.avec) c.sourceArrets = { date: m.date, n: (m.pertes.sans?.n ?? 0) + (m.pertes.avec?.n ?? 0) };
+  for (const x of m.pilotes) { const id = x.moi ? 'moi' : equipierDuJeu(x.nom), p = S.pilotes.find(q => q.id === id); if (p && x.rythme) Object.assign(p, { tour: x.rythme, energie: x.energie, litres: x.litres }); }
+  return m.pilotes.filter(x => !x.moi && !S.pilotes.some(p => p.id === equipierDuJeu(x.nom)));
+}
+async function pertesDuCarnet(cat) {
+  const L = (await J.duCarnet()).filter(x => x.nature === 'R'), R = []; await J.parPaquets(L, async x => { const q = await J.resume(x.fichier).catch(() => null); if (!(q?.minutes >= 120)) return; const r = await J.course(x.fichier).catch(() => null); if (r && D.catDuJeu(r.classe) === cat) R.push(r); });
+  const dedans = new Set(R.flatMap(r => (r.morceaux ?? []).filter(f => f !== r.fichier))); return X.reunirPertes(R.filter(r => !dedans.has(r.fichier)).map(r => X.pertes(r.voitures)));
+}
+const dOu = k => !k.sourceArrets ? '' : k.sourceArrets.courses ? `Temps perdu repris de ${k.sourceArrets.courses > 1 ? `tes ${k.sourceArrets.courses} longues courses` : 'ta longue course'} en ${D.nomCat(k.sourceArrets.cat)} : ${k.sourceArrets.n} arrêts mesurés, toutes équipes réunies.` : `Temps perdu mesuré sur ${k.sourceArrets.n} arrêts de ta catégorie, le ${C.dateCourte(k.sourceArrets.date)}.`;
+async function remplirArrets(S, page, dessiner) {
+  const cat = D.voiture(S.voiture)?.cat, k = S.conso; if (k.sourceArrets?.courses && k.sourceArrets.cat !== cat) { k.sans = k.avec = null; delete k.sourceArrets; } else if (k.sans || k.avec || !cat) return;
+  const p = cat ? await pertesDuCarnet(cat) : null; if (S.conso !== k || k.sans || k.avec) return; if (p?.courses) { k.sans = p.sans?.s ?? null; k.avec = p.avec?.s ?? null; k.sourceArrets = { cat, courses: p.courses, n: (p.sans?.n ?? 0) + (p.avec?.n ?? 0) }; } D.poserStrategie(S); if (!page.querySelector(`[data-strat="${S.id}"]`)) return;
+  for (const q of ['sans', 'avec']) $(`[data-k="conso.${q}"]`, page).value = k[q] ?? ''; $('#source-arrets', page).textContent = dOu(k); dessiner();
+}
+export function choisirSeance(circuit, titre, texte, garder, fini) {
+  const d = $('#confirme'); d.onclick = d.onclose = null; d.innerHTML = h`<form method="dialog" class="choix"><h2>${titre}</h2><p>${texte}</p><div class="liste"><p class="vide">Lecture des séances du jeu…</p></div><footer><button value="non" autofocus>Annuler</button></footer></form>`; d.showModal();
+  const z = $('.liste', d), R = [];
+  (async () => {
+    const l = (await J.liste()).filter(x => J.circuitDe(x) === circuit && (!garder || garder(x)));
+    await J.parPaquets(l.slice(0, 60), async x => { const r = await J.resume(x.fichier).catch(() => null); if (r?.tours > 2 || r?.toursVoiture > 2) R.push(r); });
+    R.sort((a, b) => b.fichier.localeCompare(a.fichier));
+    z.innerHTML = R.length ? h`${R.map(x => h`<button type="button" class="seance-jeu ${x.nature === 'R' ? 'course' : 'training'}" data-f="${x.fichier}"><b>${J.NATURES[x.nature]}${x.nature === 'R' && x.minutes ? ' de ' + C.duree(x.minutes) : ''}</b><span>${C.dateLongue(x.date)} à ${x.debut.replace(':', 'h')}</span><small>${x.auto} · ${x.toursVoiture} tours${x.nature === 'R' && x.equipage.length ? ` avec ${x.equipage.map(nomCourt).join(', ')}` : ''}</small></button>`)}` : h`<p class="vide">Le jeu n'a gardé aucune séance ici.</p>`;
+  })().catch(e => z.innerHTML = h`<p class="vide">${e.message}</p>`);
+  z.onclick = async e => { const b = e.target.closest('[data-f]'); if (!b || z.classList.contains('charge')) return; z.classList.add('charge'); try { const f = b.dataset.f, [r, q] = await Promise.all([J.course(f), J.conso(f)]), s = D.sessions().find(x => x.jeu === f); d.close(); fini(X.mesurer(r, q, s?.mesures?.ecartes ?? [])); } catch (x) { console.error(x); annoncer(x.message, true); z.classList.remove('charge'); } };
+}
+const COULEURS = 5;
+export const teinte = i => `p${i % COULEURS}`;
+let explique = false;
+export function strategie(page, id, params) {
+  const demo = id === EXEMPLE, S = demo ? D.strategie(id) ?? preparer() : D.strategie(id), clair = demo || !!explique, onglet = ['pneus', 'planb', 'journal'].includes(params.get('vue')) ? params.get('vue') : 'plan';
+  const c = S.circuit ? D.circuit(S.circuit) : null, garder = () => D.poserStrategie(S), refaire = () => strategie(page, id, params);
+  const champ = (n, k, v, ph = '', plus = '') => h`<label class="champ"><span>${n}</span><input data-k="${k}" value="${v}" placeholder="${ph}" autocomplete="off" ${brut(plus)}></label>`, dec = brut('inputmode="decimal"');
+  const tri = l => [...l].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')), k = S.conso, src = k.source, libres = D.equipe().filter(e => !S.pilotes.some(p => p.id === e.id));
+  const avant = D.strategies().filter(x => x.id !== S.id && x.circuit === S.circuit && x.journal?.refaire).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
+  page.innerHTML = h`<section class="contenu strat" data-strat="${S.id}">${c ? fondCircuit(c) : ''}
+    <div class="actions"><a class="retour" href="#/strategie">Stratégie</a><span></span>${demo ? h`<a class="bouton" href="#/stand/${S.id}">Mode stand</a><button id="remettre">Remettre l'exemple à zéro</button><button class="principal" id="commencer">Préparer une vraie course</button>` : h`<button id="expliquer" aria-pressed="${clair}">${clair ? 'Cacher les explications' : 'Expliquer cette page'}</button><a class="bouton principal" href="#/stand/${S.id}">Mode stand</a><button id="dupliquer">Dupliquer</button><button class="danger" id="supprimer">Supprimer</button>`}</div>${demo ? h`<p class="s-bandeau"><b>Exemple</b><span>Course et chiffres inventés, pour montrer tout ce que l'outil fait. Change ce que tu veux : rien n'est gardé.</span></p>` : ''}
+    <header class="tete"><h1>${nomStrategie(S)}</h1><p>${[S.nom && c && c.nom, C.duree(S.duree), S.date && C.dateLongue(S.date), S.heure && 'départ ' + S.heure.replace(':', 'h')].filter(x => x && x !== V).join(' · ')}</p></header>
+    <div class="strat-grille"><aside>
+      ${clair ? DIRE.course() : ''}<section class="bloc-s"><h2>La course</h2><div class="champs">
+        <label class="champ l2"><span>Circuit</span><select data-k="circuit">${opt('', 'Choisir', S.circuit)}${tri(D.circuits()).map(x => opt(x.id, x.nom, S.circuit))}</select></label>
+        ${c && c.traces.length > 1 ? h`<label class="champ l2"><span>Tracé</span><select data-k="trace">${opt('', 'À préciser', S.trace)}${c.traces.map(x => opt(x.id, x.nom, S.trace))}</select></label>` : ''}
+        <label class="champ l2"><span>Voiture</span><select data-k="voiture">${opt('', 'À préciser', S.voiture)}${D.CATEGORIES.map(g => { const l = tri(D.voitures().filter(x => (x.cat ?? 'Autre') === g)); return l.length ? h`<optgroup label="${g}">${l.map(x => opt(x.id, x.nom, S.voiture))}</optgroup>` : ''; })}</select></label>
+        ${champ('Durée', 'duree', S.duree ? C.duree(S.duree) : '', '4h')}<label class="champ"><span>Heure de départ</span><input type="time" data-k="heure" value="${S.heure}"></label></div></section>
+      ${clair ? DIRE.conso() : ''}<section class="bloc-s"><h2>La consommation</h2><button id="prendre" class="large ${k.energie || k.litres ? '' : 'principal'}">Prendre dans une séance du jeu</button>
+        <p class="mention">${src ? `Mesurée : ${J.NATURES[src.nature].toLowerCase()} du ${C.dateCourte(src.date)}, ${src.tours} tours, ${src.auto}.` : k.energie || k.litres ? 'Saisie par toi.' : 'Ou écris tes chiffres ici.'}</p>
+        <div class="champs">${champ('Énergie par tour (%)', 'conso.energie', nb(k.energie, 2).replace(V, ''), '3,48', dec)}${champ('Essence par tour (L)', 'conso.litres', nb(k.litres, 2).replace(V, ''), '3,20', dec)}${champ('Arrêt sans pneus (s)', 'conso.sans', k.sans, '67', dec)}${champ('Arrêt avec 4 pneus (s)', 'conso.avec', k.avec, '91', dec)}</div>
+        <p class="mention" id="source-arrets">${dOu(k)}</p></section>
+      ${clair ? DIRE.equipage() : ''}<section class="bloc-s"><h2>L'équipage</h2><div class="pilotes-s">${S.pilotes.map((p, i) => h`<div class="${teinte(i)}"><b>${nomP(p)}</b><input data-tour="${i}" value="${p.tour ? C.chrono(p.tour) : ''}" placeholder="1:45.773" inputmode="decimal" aria-label="Tour moyen de ${nomP(p)}"><button data-retirer="${i}" aria-label="Retirer ${nomP(p)}">×</button></div>`)}</div>
+        <select id="plus-pilote" aria-label="Ajouter un pilote">${opt('', '+ Pilote', '')}${S.pilotes.some(p => p.id === 'moi') ? '' : opt('moi', D.nomPilote('moi'), '')}${libres.map(e => opt(e.id, e.nom, ''))}${opt('+', 'Nouveau coéquipier…', '')}</select><div id="nouveau" hidden><input maxlength="40" placeholder="Son nom" aria-label="Nom du coéquipier"><button>Ajouter</button></div>
+        <p class="mention">Le temps à côté du nom : son tour moyen en course.</p></section>
+      ${clair ? DIRE.fins() : ''}<details class="bloc-s" ${params.get('fins') || demo ? brut('open') : ''}><summary>Réglages fins</summary><div class="champs">
+        <label class="champ"><span>Marge de sécurité</span><select data-k="marge">${[[0, 'Aucune'], [.5, 'Un demi-tour'], [1, '1 tour'], [2, '2 tours']].map(([v, n]) => opt(v, n, S.marge))}</select></label>
+        <label class="champ"><span>Qui roule</span><select data-k="partage">${opt('suite', 'Relais à la suite', S.partage)}${opt('alterner', 'Chacun son tour', S.partage)}</select></label>
+        ${champ('Réservoir (L)', 'conso.reservoir', k.reservoir, '120', dec)}${champ('Gomme par tour (%)', 'conso.usure', nb(k.usure, 2).replace(V, ''), '0,94', dec)}${champ('Changer sous (% de gomme)', 'seuil', S.seuil, '45', dec)}${champ('Maximum par pilote', 'maxi', S.maxi ? C.duree(S.maxi) : '', '2h30')}${champ('Conso du serveur (×)', 'multiple', nb(S.multiple, 1), '1', dec)}${champ('Usure du serveur (×)', 'multiplePneus', nb(S.multiplePneus, 1), '1', dec)}
+        <label class="champ l2"><span>Nom</span><input data-k="nom" value="${S.nom}" maxlength="60" placeholder="4H du Castellet"></label><label class="champ l2"><span>Date</span><input type="date" data-k="date" value="${S.date}"></label><label class="champ l2"><span>Setup à charger</span><input data-k="setup" value="${S.setup}" maxlength="120"></label></div></details>
+    </aside><div class="strat-plan"><div class="onglets" role="group" aria-label="Partie">${[['plan', 'Le plan'], ['pneus', 'Les pneus'], ['planb', 'Plan B'], ['journal', 'Après la course']].map(([v, n]) => h`<a href="#/strategie/${S.id}${v === 'plan' ? '' : '?vue=' + v}" class="${v === onglet ? 'actif' : ''}" ${v === onglet ? brut('aria-current="true"') : ''}>${n}</a>`)}</div>
+      ${avant && onglet === 'plan' ? h`<p class="fait"><small>La dernière fois ici, noté :</small><br>${avant.journal.refaire}</p>` : ''}<div id="resultat"></div></div></div></section>`;
+  const z = $('#resultat', page), dessiner = () => { z.innerHTML = ({ plan: lePlan, pneus: lesPneus, planb: planB, journal })[onglet](S, clair); };
+  dessiner(); if (!demo) remplirArrets(S, page, dessiner).catch(e => console.warn(e));
+  page.onclick = async e => {
+    const t = e.target.closest('button,a'); if (!t) return;
+    if (t.id === 'expliquer') { explique = !explique; refaire(); return; }
+    if (t.id === 'remettre') { preparer(); refaire(); return; }
+    if (t.id === 'commencer') { nouvelle(); return; }
+    if (demo && (t.id === 'prendre' || t.id === 'relier')) return annoncer(t.id === 'prendre' ? 'Dans ta stratégie, ce bouton ouvre la liste de tes séances sur ce circuit.' : 'Dans ta stratégie, ce bouton ouvre la liste de tes courses sur ce circuit.');
+    if (t.id === 'supprimer') { if (await confirmer('Supprimer cette stratégie ?', 'Le plan et son journal disparaîtront.', 'Supprimer')) { D.supprimerStrategie(S.id); location.hash = '#/strategie'; } return; }
+    if (t.id === 'dupliquer') { const x = structuredClone(S); x.id = D.id(); x.nom = nomStrategie(S) + ' (copie)'; for (const q of ['prevue', 'date', 'reel', 'jeu', 'journal', 'stand']) delete x[q]; D.poserStrategie(x); location.hash = '#/strategie/' + x.id; return; }
+    if (t.id === 'prendre') {
+      if (!S.circuit) return annoncer('Choisis d\'abord le circuit.', true);
+      choisirSeance(S.circuit, 'Quelle séance ?', 'Une course donne tout : consommation, usure, temps des arrêts et rythme de chacun. Des essais donnent la consommation.', null, m => {
+        if (m.energie == null && m.litres == null && !m.pertes.sans && !m.pertes.avec) return annoncer('Cette séance ne contient pas de consommation. Choisis-en une avec quelques tours de suite.', true);
+        const autres = appliquer(S, m);
+        if (S.pilotes.length === 1) for (const x of autres) { const p = equipierDuJeu(x.nom); if (p) S.pilotes.push({ id: p, tour: x.rythme, energie: x.energie, litres: x.litres }); }
+        garder(); refaire(); annoncer('Vrais chiffres repris.');
+      }); return;
+    }
+    if (t.dataset.retirer) { if (S.pilotes.length < 2) return annoncer('Il faut au moins un pilote.', true); const i = +t.dataset.retirer; S.pilotes.splice(i, 1); for (const r of Object.values(S.relais)) if (r.pilote != null) { if (r.pilote === i) delete r.pilote; else if (r.pilote > i) r.pilote--; } delete S.planB.sans; garder(); refaire(); return; }
+    if (t.parentElement.id === 'nouveau') { const n = $('#nouveau input', page).value.trim(); if (!n) return; S.pilotes.push({ id: D.ajouterEquipier(n).id, tour: null }); garder(); refaire(); return; }
+    const kr = t.dataset.r;
+    if (t.dataset.pas) { const r = X.simuler(pourCalcul(S))?.relais.find(x => x.k === +kr); if (!r) return; (S.relais[kr] ??= {}).tours = Math.max(1, Math.min(r.plein, r.tours + +t.dataset.pas)); garder(); dessiner(); $(`[data-r="${kr}"][data-pas="${t.dataset.pas}"]`, z)?.focus(); }
+    if (t.dataset.roue) { const r = X.simuler(pourCalcul(S))?.relais.find(x => x.k === +kr), q = +t.dataset.roue; if (!r?.arret) return; const l = new Set(r.arret.roues); l.has(q) ? l.delete(q) : l.add(q); (S.relais[kr] ??= {}).pneus = [...l].sort(); garder(); dessiner(); $(`[data-r="${kr}"][data-roue="${q}"]`, z)?.focus(); }
+    if (t.id === 'auto') { S.relais = {}; garder(); dessiner(); }
+    if (t.id === 'relier') choisirSeance(S.circuit, 'Quelle course ?', 'Choisis la course que tu viens de finir.', x => x.nature === 'R', m => { const p = X.simuler(pourCalcul(S)); S.jeu = m.fichier; S.reel = { tours: m.toursVoiture, arrets: m.arrets, energie: m.energie, pilotes: m.pilotes, minutes: m.minutes, plan: p ? { tours: p.tours, energie: S.conso.energie ?? null, arrets: p.relais.slice(0, -1).map(x => ({ tour: x.a, perte: x.arret.perte, pneus: x.arret.pneus, roues: x.arret.roues.length, nom: p.relais[x.k + 1]?.nom })) } : null }; garder(); dessiner(); });
+  };
+  page.onchange = e => {
+    const x = e.target, v = x.value.trim(), faux = m => { annoncer(m, true); refaire(); };
+    if (x.id === 'plus-pilote') { if (v === '+') { $('#nouveau', page).hidden = false; $('#nouveau input', page).focus(); return; } if (v) { S.pilotes.push({ id: v, tour: null }); garder(); refaire(); } return; }
+    if (x.dataset.tour) { const ms = C.lireChrono(v); if (Number.isNaN(ms)) return faux('Temps attendu : 1:45.773'); S.pilotes[+x.dataset.tour].tour = ms; x.value = ms ? C.chrono(ms) : ''; garder(); dessiner(); return; }
+    if (x.dataset.qui) { (S.relais[x.dataset.qui] ??= {}).pilote = +v; garder(); dessiner(); $(`[data-qui="${x.dataset.qui}"]`, z)?.focus(); return; }
+    if (x.dataset.note) { ((S.journal ??= {}).notes ??= {})[x.dataset.note] = v || undefined; garder(); return; }
+    if (x.dataset.j) { (S.journal ??= {})[x.dataset.j] = v || null; garder(); return; }
+    if (x.dataset.pneus) { (S.relais[x.dataset.pneus] ??= {}).pneus = +v; garder(); dessiner(); $(`[data-pneus="${x.dataset.pneus}"]`, z)?.focus(); return; }
+    if (x.dataset.stock != null) { const n = v ? +v : null; if (v && !(Number.isInteger(n) && n >= 4 && n < 400)) return faux('Entre un nombre de pneus, 4 au minimum.'); S.stock = n; garder(); dessiner(); return; }
+    const q = x.dataset.k ?? x.dataset.b; if (!q) return; let val = v || null;
+    if (['duree', 'maxi'].includes(q)) { val = C.lireDuree(v); if (Number.isNaN(val)) return faux('Durée attendue : 4h, 1h30 ou 45 min.'); }
+    else if (q === 'pluie.ms') { val = C.lireChrono(v); if (Number.isNaN(val)) return faux('Temps attendu : 1:45.773'); }
+    else if (x.type === 'checkbox') val = x.checked;
+    else if (/^conso|marge|seuil|multiple|pluie|imprevu|sans/.test(q) && v) { val = +v.replace(',', '.'); if (!Number.isFinite(val) || val < 0) return faux('Entre un nombre, par exemple 3,48.'); }
+    if (x.dataset.b) { const [a, b] = q.split('.'); if (b) (S.planB[a] ??= {})[b] = val; else S.planB[a] = val; garder(); dessiner(); $(`[data-b="${q}"]`, z)?.focus(); return; }
+    if (q.startsWith('conso.')) { const n = q.slice(6); S.conso[n] = val; if (n === 'energie' || n === 'litres') { for (const p of S.pilotes) delete p[n]; delete S.conso.source; } if (n === 'sans' || n === 'avec') delete S.conso.sourceArrets; }
+    else S[q] = val;
+    if (q === 'circuit') S.trace = D.circuit(val).traces.length === 1 ? D.circuit(val).traces[0].id : null;
+    garder(); if (['circuit', 'trace', 'voiture', 'duree', 'nom', 'date', 'heure', 'conso.energie', 'conso.litres', 'conso.sans', 'conso.avec'].includes(q)) { const y = scrollY; if ($('details.bloc-s', page).open) params.set('fins', 1); refaire(); scrollTo(0, y); $(`[data-k="${q}"]`, page)?.focus(); } else dessiner();
+  };
+}
+const incomplet = S => { const l = X.manque(pourCalcul(S)); return l.length ? h`<div class="attente"><b>Il manque ${l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l.at(-1) : l[0]}.</b><p>${S.conso.litres && !S.conso.reservoir && !S.conso.energie ? 'Avec l\'essence seule, indique aussi la taille du réservoir dans les réglages fins.' : 'Le plus rapide : « Prendre dans une séance du jeu ».'}</p></div>` : h`<div class="attente"><b>Ce plan ne tient pas.</b><p>La consommation est trop haute pour rouler un tour complet. Vérifie tes chiffres.</p></div>`; };
+export const frise = (S, r) => h`<ol class="frise" aria-label="Les relais">${r.relais.map(x => h`<li class="${teinte(x.pilote)}" style="flex:${Math.max(1, x.fin - x.debut)}" title="${x.nom} : tours ${x.de} à ${x.a}, ${temps(x.fin - x.debut)}"><b>${x.nom}</b><span>${x.tours} tour${s_(x.tours)}</span><small>${heure(S, x.debut)}</small></li>`)}</ol>`;
+function lePlan(S0, clair) {
+  const S = pourCalcul(S0), r = X.simuler(S); if (!r) return incomplet(S0);
+  const F = r.sansPerte && r.arrets ? { de: 0, a: 0 } : X.fourchette(S, r), un = X.unTourDePlus(S), stand = r.relais.reduce((a, x) => a + (x.arret?.perte ?? 0), 0), ec = X.economie(S, r), ratio = S.conso.energie && S.conso.litres ? X.ratio(S.conso.energie, S.conso.litres) : null, choisi = Object.values(S.relais).some(v => Object.keys(v).length), fin = r.relais.at(-1);
+  const alertes = [...(r.sansPerte ? ['Les arrêts sont comptés sans temps perdu. Écris-le à gauche, ou prends-le dans une course.'] : []), ...(r.sansTour.length ? [`${r.sansTour.join(' et ')} : tour moyen inconnu, je prends la moyenne de l'équipe.`] : []), ...r.relais.filter(x => x.trop).map(x => `Relais ${x.k + 1} : ${x.trop} tours demandés, le maximum est ${x.plein}.`), ...r.parPilote.filter(p => S.maxi && p.secondes > S.maxi * 60).map(p => `${p.nom} roule ${temps(p.secondes)}, au-dessus du maximum de ${C.duree(S.maxi)}.`), ...r.parPilote.filter(p => !p.tours).map(p => `${p.nom} ne roule pas.`), ...r.relais.filter(x => x.gomme != null && x.gomme < 30).map(x => `Relais ${x.k + 1} : il ne resterait que ${nb(x.gomme)} % de gomme.`), ...(S.stock && r.pneusMis > S.stock ? [`Il faut ${r.pneusMis} pneus, tu en as ${S.stock}.`] : [])];
+  return h`${clair ? DIRE.tuiles(S, r, F) : ''}<div class="tuiles">${tuile('Tours', r.tours, [F.de < F.a ? `entre ${F.de} et ${F.a}` : '', S.trace && D.longueur(S.circuit, S.trace) ? `${nb(r.tours * D.longueur(S.circuit, S.trace))} km` : ''].filter(Boolean).join(', '))}${tuile('Arrêts', r.arrets, r.sansPerte ? '' : `${temps(stand)} au total`)}${tuile('Un plein', `${X.autonomie(S, null) ?? Math.min(...r.relais.map(x => x.plein))} tours`, un ? `${un.tours} avec ${nb(Math.max(.1, un.effort), 1)} % de moins` : S.marge ? 'marge comprise' : 'sans marge')}${tuile('Pneus montés', r.pneusMis, S.stock ? S.stock >= r.pneusMis ? `il en reste ${S.stock - r.pneusMis} sur ${S.stock}` : `${r.pneusMis - S.stock} de trop` : 'dont 4 au départ')}${ratio ? tuile('Ratio essence', nb(ratio, 2), 'à régler au garage') : ''}</div>
+    ${clair ? DIRE.frise(r) : ''}${frise(S, r)}${alertes.length ? h`<ul class="alertes-s">${alertes.map(a => h`<li>${a}</li>`)}</ul>` : ''}
+    ${clair ? DIRE.relais(r) : ''}<table class="relais-s"><thead><tr><th></th><th>Pilote</th><th>Tours</th><th>Du tour</th><th>Il part</th><th>Au volant</th><th>Énergie à mettre</th><th>Pneus</th><th>Gomme à la fin</th></tr></thead><tbody>${r.relais.map((x, i) => { const p = r.relais[i - 1]; return h`<tr class="${teinte(x.pilote)}"><td><i>${x.k + 1}</i></td>
+      <td>${S.pilotes.length > 1 ? h`<select data-qui="${x.k}" aria-label="Pilote du relais ${x.k + 1}">${S.pilotes.map((q, j) => opt(j, q.nom, x.pilote))}</select>` : x.nom}</td>
+      <td class="pas"><button data-r="${x.k}" data-pas="-1" aria-label="Un tour de moins" ${x.dernier ? brut('disabled') : ''}>−</button><b>${x.tours}</b><button data-r="${x.k}" data-pas="1" aria-label="Un tour de plus" ${x.dernier || x.tours >= x.plein ? brut('disabled') : ''}>+</button></td>
+      <td>${x.de} à ${x.a}</td><td>${heure(S, x.debut)}</td><td>${temps(x.fin - x.debut)}</td><td>${i ? aMettre(x.mettre) : 'Plein au départ'}</td>
+      <td>${p ? choixPneus(p.arret.roues.length, `data-pneus="${p.k}" class="${p.arret.pneus ? 'neufs' : ''}" aria-label="Pneus à l'arrêt ${p.k + 1}"`) : 'Neufs'}</td><td>${x.gomme == null ? V : `${nb(x.gomme)} %`}</td></tr>`; })}</tbody></table>
+    ${choisi ? h`<p><button id="auto">Revenir au plan automatique</button></p>` : ''}
+    ${clair ? DIRE.bas() : ''}<div class="deux-s"><section><h2>Temps au volant</h2><table><tbody>${r.parPilote.map(p => h`<tr class="${teinte(p.i)}"><td><i class="point"></i>${p.nom}</td><td>${p.tours} tours</td><td>${p.relais} relais</td><td class="chrono">${temps(p.secondes)}</td></tr>`)}</tbody></table></section>
+      <section><h2>Bon à savoir</h2><ul class="conseils">${ec && ec.effort > 0 && ec.arrets >= 0 ? h`<li><b>Un arrêt de moins</b> : il faudrait consommer ${nb(ec.cible, 2)} ${ec.nature === 'energie' ? '%' : 'L'} par tour au lieu de ${nb(ec.actuel, 2)}, soit ${nb(ec.effort, 0)} % de moins.${ec.effort > 8 ? ' C\'est trop pour rester dans le rythme.' : ' Ça se tente en levant le pied avant les freinages.'}</li>` : ''}
+        ${ratio ? h`<li><b>Ratio ${nb(ratio, 2)}</b> : essence et énergie finissent en même temps, sans poids en trop.</li>` : ''}<li><b>Dernier relais</b> : ${fin.tours} tours sur ${fin.plein} possibles.${r.arrets ? ` Mets ${aMettre(fin.mettre)}, avec un tour de réserve.` : ''}</li></ul></section></div>`;
+}
+const choixPneus = (n, plus) => h`<select ${brut(plus)}>${[0, 1, 2, 3, 4].map(k => opt(k, k ? `${k} neuf${s_(k)}` : 'On garde', n))}</select>`;
+export const ROUES = ['avant gauche', 'avant droit', 'arrière gauche', 'arrière droit'], teintePneu = g => g == null ? 'inconnu' : g >= 65 ? 'bon' : g >= 45 ? 'moyen' : 'use';
+function lesPneus(S0, clair) {
+  const S = pourCalcul(S0), r = X.simuler(S); if (!r) return incomplet(S0); const U = X.usures(S), c = S.conso, deux = c.sans && c.avec ? Math.round((c.avec - c.sans) * X.PART_PNEUS[2]) : null, quatre = c.sans && c.avec ? Math.round(c.avec - c.sans) : null, tient = U && Math.floor((100 - (S.seuil ?? 45)) / Math.max(...U));
+  const bas = U && r.relais.flatMap(x => x.pneus.fin.map((g, q) => ({ g, q, x }))).sort((a, b) => a.g - b.g)[0], reste = S.stock ? S.stock - r.pneusMis : null; let mis = 4;
+  return h`${clair ? DIRE.pneus(S, r) : ''}<div class="tuiles">${tuile('Pneus montés', r.pneusMis, 'dont 4 au départ')}${S.stock ? tuile('Il en restera', reste >= 0 ? reste : 'Aucun', reste >= 0 ? `sur ${S.stock} autorisés` : `il en manque ${-reste}`) : ''}${tient ? tuile('Un pneu tient', `${tient} tours`, `avant de passer sous ${S.seuil ?? 45} %`) : ''}${bas ? tuile('Le plus usé', `${nb(bas.g)} %`, `${ROUES[bas.q]}, fin du relais ${bas.x.k + 1}`) : ''}${deux ? tuile('Changer coûte', `+${deux} s`, `pour 1 ou 2 pneus, +${quatre} s pour 3 ou 4`) : ''}</div>
+    <div class="champs sp-stock"><label class="champ"><span>Pneus autorisés pour la course</span><input data-stock value="${S.stock}" inputmode="numeric" placeholder="sans limite" autocomplete="off"></label></div>
+    <div class="sp-relais">${r.relais.map((x, i) => { mis += i ? r.relais[i - 1].arret.roues.length : 0; const stock = S.stock ? S.stock - mis : null, a = x.arret; return h`<section class="${teinte(x.pilote)}"><header><i>${x.k + 1}</i><b>${x.nom}</b><span>tours ${x.de} à ${x.a}</span></header>
+      <p>À la fin du relais</p><div class="sp-auto">${[0, 1, 2, 3].map(q => { const g = x.pneus.fin?.[q]; return h`<div class="${teintePneu(g)}"><b>${g == null ? '?' : `${nb(g)} %`}</b><small>${x.pneus.faits[q]} tours</small></div>`; })}<u></u></div>
+      ${a ? h`<p>À changer à l'arrêt</p><div class="sp-choix">${[0, 1, 2, 3].map(q => h`<button data-r="${x.k}" data-roue="${q}" aria-pressed="${a.roues.includes(q)}">${ROUES[q][0].toUpperCase() + ROUES[q].slice(1)}</button>`)}</div><footer><b>${a.roues.length ? `${a.roues.length} neuf${s_(a.roues.length)}` : 'On garde tout'}</b><span>arrêt de ${nb(a.perte)} s</span>${S.stock ? h`<span>${stock - a.roues.length >= 0 ? `il en reste ${stock - a.roues.length}` : `${a.roues.length - stock} de trop`}</span>` : ''}</footer>` : h`<footer><b>Arrivée</b></footer>`}</section>`; })}</div>${U ? '' : h`<p class="aide">L'usure n'est pas connue : prends une séance du jeu, ou écris « Gomme par tour » dans les réglages fins.</p>`}${U && !c.usures ? h`<p class="aide">L'usure est la même pour les quatre pneus : une séance du jeu donne celle de chacun.</p>` : ''}`;
+}
+const enBref = (S, r) => r ? h`<p class="bref"><b>${r.tours} tours, ${r.arrets} arrêt${s_(r.arrets)}</b></p>${frise(S, r)}` : h`<p class="bref"><b>${V}</b></p>`;
+function planB(S0, clair) {
+  const S = pourCalcul(S0), r = X.simuler(S), B = S.planB ?? {}; if (!r) return incomplet(S0);
+  const ec = X.economie(S, r), pl = B.pluie ?? {}, im = B.imprevu ?? {}, champ = (n, k, v, ph) => h`<label class="champ"><span>${n}</span><input data-b="${k}" value="${v}" placeholder="${ph}" inputmode="decimal" autocomplete="off"></label>`;
+  const rp = pl.des && pl.ms ? X.simuler(S, { pluie: pl }) : null, ri = im.tour ? X.simuler(S, { imprevu: { tour: im.tour, secondes: im.secondes ?? 0, pneus: im.pneus ?? 0 } }) : null, sans = B.sans != null && S.pilotes[B.sans] ? X.simuler(S, { sans: +B.sans }) : null;
+  const ecart = x => { const d = x.tours - r.tours, a = x.arrets - r.arrets; return [d ? `${Math.abs(d)} tour${s_(Math.abs(d))} de ${d < 0 ? 'moins' : 'plus'}` : 'autant de tours', a ? `${Math.abs(a)} arrêt${s_(Math.abs(a))} de ${a < 0 ? 'moins' : 'plus'}` : 'autant d\'arrêts'].join(', ') + ' que prévu.'; };
+  return h`${clair ? DIRE.planb() : ''}<div class="cas">
+    <section><h2>La pluie</h2><div class="champs trois">${champ('À partir du tour', 'pluie.des', pl.des, '40')}${champ('Tour sous la pluie', 'pluie.ms', pl.ms ? C.chrono(pl.ms) : '', '2:20.000')}${champ('Énergie par tour (%)', 'pluie.energie', pl.energie ? nb(pl.energie, 2) : '', 'comme au sec')}</div>${rp ? h`${enBref(S, rp)}<p>${ecart(rp)} Change de pneus dès que la piste est mouillée.</p>` : h`<p class="aide">Écris le tour et ton temps sous la pluie : le plan se refait.</p>`}</section>
+    <section><h2>Arrêt imprévu</h2><div class="champs trois">${champ('Au tour', 'imprevu.tour', im.tour, '35')}${champ('Réparation (s)', 'imprevu.secondes', im.secondes, '60')}<label class="champ"><span>Pneus à changer</span><select data-b="imprevu.pneus">${['Aucun', '1 pneu', '2 pneus', '3 pneus', '4 pneus'].map((n, k) => opt(k, n, im.pneus === true ? 4 : +im.pneus || 0))}</select></label></div>${ri ? h`${enBref(S, ri)}<p>${ecart(ri)}</p>` : h`<p class="aide">Crevaison, contact : écris le tour, le plan repart de là avec un plein.</p>`}</section>
+    ${S.pilotes.length > 1 ? h`<section><h2>Un pilote absent</h2><label class="champ"><span>Qui manque ?</span><select data-b="sans">${opt('', 'Personne', B.sans)}${S.pilotes.map((p, i) => opt(i, p.nom, B.sans))}</select></label>${sans ? h`${enBref(S, sans)}<p>${ecart(sans)}</p>` : ''}</section>` : ''}
+    <section><h2>Un arrêt de moins</h2>${ec && ec.effort > 0 ? h`<p class="bref"><b>${nb(ec.cible, 2)} ${ec.nature === 'energie' ? '%' : 'L'} par tour</b></p><p>Au lieu de ${nb(ec.actuel, 2)} : ${nb(ec.effort, 0)} % à économiser pour finir avec ${ec.arrets} arrêt${s_(ec.arrets)}.</p>` : h`<p>${r.arrets ? 'Tu peux déjà le faire sans marge de sécurité.' : 'Aucun arrêt prévu.'}</p>`}</section>
+    <section><h2>Notes</h2><textarea data-b="notes" rows="5" maxlength="2000" aria-label="Notes du plan B" placeholder="Consignes pour l'équipe…">${B.notes}</textarea></section></div>`;
+}
+function journal(S, clair) {
+  const R = S.reel, J0 = S.journal ?? {}, zone = (k, n, ph) => h`<section><h2>${n}</h2><textarea data-j="${k}" rows="5" maxlength="3000" aria-label="${n}" placeholder="${ph}">${J0[k]}</textarea></section>`;
+  const textes = h`<div class="deux-s">${zone('bien', 'Ce qui a marché', 'Les arrêts, le rythme de chacun…')}${zone('refaire', 'Ce qu\'on referait autrement', 'S\'arrêter plus tôt, garder les pneus…')}</div>`;
+  if (!R) return h`${clair ? DIRE.journal() : ''}<div class="attente"><b>La course est finie ?</b><p>Choisis-la dans le jeu : tes vrais arrêts s'affichent à côté du plan.</p><button class="principal" id="relier" ${S.circuit ? '' : brut('disabled')}>Choisir la course</button></div>${textes}`;
+  const vrais = R.arrets.filter(a => a.plein !== false || a.roues), P = R.plan, session = D.sessions().find(s => s.jeu === S.jeu), perdu = R.arrets.reduce((a, x) => a + (x.perte ?? 0), 0), ecart = (a, b) => b == null || a == null ? '' : a === b ? 'comme prévu' : `prévu ${b}`;
+  return h`${clair ? DIRE.journal() : ''}<div class="tuiles">${tuile('Tours', R.tours, ecart(R.tours, P?.tours))}${tuile('Arrêts', vrais.length, ecart(vrais.length, P?.arrets.length))}${tuile('Perdu au stand', perdu ? temps(perdu) : V)}${tuile('Énergie par tour', R.energie ? `${nb(R.energie, 2)} %` : V, P?.energie ? `prévu ${nb(P.energie, 2)} %` : '')}</div>
+    <h2>Les arrêts</h2><table class="relais-s"><thead><tr><th>Tour</th><th>Prévu</th><th>Temps perdu</th><th>Énergie</th><th>Pneus</th><th>Ta note</th></tr></thead><tbody>${R.arrets.map(a => { const i = vrais.indexOf(a), p = i >= 0 ? P?.arrets[i] : null; return h`<tr><td><b>${a.tour}</b></td><td>${i < 0 ? 'Passage sans plein' : p ? `tour ${p.tour}` : V}</td><td>${a.perte == null ? V : `${nb(a.perte)} s`}</td><td>${a.avant == null ? V : `${nb(a.avant)} à ${nb(a.apres)} %`}</td><td>${a.roues == null ? V : a.roues ? `${a.roues} neuf${s_(a.roues)}` : 'gardés'}</td><td><input data-note="${a.tour}" value="${J0.notes?.[a.tour]}" maxlength="200" aria-label="Note de l'arrêt du tour ${a.tour}" placeholder="Pourquoi ?"></td></tr>`; })}</tbody></table>
+    ${textes}<p class="boutons">${session ? h`<a class="bouton" href="#/sessions/${session.id}">Voir la session</a>` : h`${S.jeu ? h`<a class="bouton principal" href="#/seance?f=${S.jeu}">Ajouter la course à mon carnet</a>` : ''}`}<button id="relier">Choisir une autre course</button></p>`;
+}

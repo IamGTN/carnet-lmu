@@ -1,0 +1,92 @@
+import { mediane } from './calculs-course.js';
+export const PAS = 10;
+const moyenne = l => l.reduce((a, b) => a + b, 0) / l.length, tri = (l, f) => [...l].sort((a, b) => f(a) - f(b));
+export const niveau = (suite, m) => { let v = null; for (const [d, n] of suite ?? []) if (d <= m) v = n; return v; };
+export function bornes(V, points) {
+  const I = V.map(v => Math.min(points.length - 1, Math.round(v.m / PAS))), haut = (a, b) => { let k = a; for (let i = a; i <= b; i++) if (points[i][1] >= points[k][1]) k = i; return k; };
+  return V.map((v, i) => ({ de: i ? haut(I[i - 1], I[i]) : 0, creux: I[i], a: i < V.length - 1 ? haut(I[i], I[i + 1]) : points.length - 1 }));
+}
+const dans = (l, a, b) => l.reduce((s, [x, y, d]) => { const u = Math.max(x, a), w = Math.min(y, b); return w < u ? s : s + (y > x ? d * (w - u) / (y - x) : d); }, 0);
+export function passage(t, b, abs = true) {
+  const P = t.points, k = P.length; if (b.a >= k) return null; let v = b.creux; for (let i = Math.max(b.de, b.creux - 6); i <= Math.min(b.a, b.creux + 6); i++) if (P[i][1] < P[v][1]) v = i;
+  let f = null; for (let i = b.de; i <= v; i++) if (P[i][3] >= 10) { f = i; break; } let g = v; while (g < b.a && !(P[g][2] >= 95 && P[g + 1][2] >= 95)) g++;
+  const net = f == null ? null : t.frein?.find(x => x[0] >= (f - 1) * PAS - 3 && x[0] <= f * PAS + 3);
+  const mf = net ? net[0] : f == null ? null : f && P[f - 1][3] < 10 ? (f - 1 + (10 - P[f - 1][3]) / (P[f][3] - P[f - 1][3])) * PAS : f * PAS;
+  let tourne = P[v].length < 8 ? null : 0; if (tourne === 0) for (let i = b.de; i <= Math.min(b.a, v + 1); i++) if (Math.abs(P[i][7]) > 40) tourne += dans(t.abs, i * PAS, (i + 1) * PAS);
+  const rap = P[v].length < 9 ? [] : P.slice(Math.max(b.de, v - 2), Math.min(b.a, v + 2) + 1).map(p => p[8]).filter(Boolean);
+  return { ici: v * PAS, rapport: rap.length ? Math.min(...rap) : null, absTourne: tourne, seance: t.seance, n: t.n, ms: t.ms, temps: (P[b.a][0] - P[b.de][0]) / 1000, entree: (P[b.creux][0] - P[b.de][0]) / 1000, relance: (P[b.a][0] - P[b.creux][0]) / 1000, frein: mf, pression: f == null ? null : Math.max(...P.slice(f, v + 1).map(p => p[3])), vmin: P[v][1] / 10, libre: roueLibre(P, b.de, b.a), gaz: g < b.a ? g * PAS : null, bout: P[b.a][1] / 10, ...place(P, b, v, f),
+    abs: dans(t.abs, b.de * PAS, v * PAS + 20), tc: dans(t.tc, v * PAS - 30, b.a * PAS), nAbs: f == null ? null : niveau(t.niveaux?.abs, f * PAS), nTc: niveau(t.niveaux?.tc, v * PAS) };
+}
+export function place(P, b, v, f) {
+  if (P[v].length < 8) return {}; let g = 0; for (let i = Math.max(b.de, v - 3); i <= Math.min(b.a, v + 3); i++) g += P[i][7]; if (Math.abs(g) < 150) return {};
+  const s = -Math.sign(g), x = i => s * P[i][4] / 100, plus = (a, z) => { let m = -Infinity; for (let i = Math.max(b.de, a); i <= Math.min(b.a, z); i++) m = Math.max(m, x(i)); return m; }; let c = Infinity; for (let i = Math.max(b.de, v - 6); i <= Math.min(b.a, v + 6); i++) c = Math.min(c, x(i));
+  const F = f == null ? null : P.slice(f, v + 1).map(p => Math.hypot(p[6], p[7]) / 100); return { cote: -s, large: plus(v - 15, v), corde: c, sortie: plus(v, v + 15), adh: F && F.length > 3 ? moyenne(F) : null };
+}
+export function roueLibre(P, a, b) { let s = 0, d = null; for (let i = a; i <= b + 1; i++) { const l = i <= b && P[i][2] < 5 && P[i][3] < 5; if (l) d ??= i; else if (d != null) { if (i - d >= 3) s += P[Math.min(i, b)][0] - P[d][0]; d = null; } } return s / 1000; }
+export const CHAMPS = { large: .3, corde: .25, sortie: .3, adh: .04, libre: .08, frein: 6, pression: 6, vmin: 1.5, gaz: 10, abs: .08, absTourne: .06, tc: .08 };
+export function tiers(l, lire = x => x) { const S = new Map(), R = [], L = []; for (const x of l) { const s = lire(x).seance; if (!S.has(s)) S.set(s, []); S.get(s).push(x); } for (const s of S.values()) { if (s.length < 6) continue; const o = tri(s, x => lire(x).temps), k = Math.floor(o.length / 3); R.push(...o.slice(0, k)); L.push(...o.slice(-k)); } return { R, L }; }
+export function comparer(l, champs = CHAMPS, sigma = 2.6) {
+  const S = new Map(); for (const p of l) { if (!S.has(p.seance)) S.set(p.seance, []); S.get(p.seance).push(p); }
+  const R = [], L = []; for (const s of S.values()) { if (s.length < 6) continue; const o = tri(s, p => p.temps), k = Math.floor(o.length / 3); R.push(...o.slice(0, k)); L.push(...o.slice(-k)); }
+  if (R.length < 6) return null; const gain = moyenne(L.map(p => p.temps)) - moyenne(R.map(p => p.temps)), ecarts = {}, forces = {}, bons = {};
+  for (const [c, mini] of Object.entries(champs)) {
+    const D = [...S.values()].flatMap(s => { if (s.length < 6) return []; const o = tri(s, p => p.temps), k = Math.floor(o.length / 3), v = x => x.map(p => p[c]).filter(y => y != null), a = v(o.slice(0, k)), b = v(o.slice(-k)), m = v(o); if (!a.length || !b.length) return []; const z = moyenne(m); return [{ a: a.map(x => x - z), b: b.map(x => x - z) }]; }), a = D.flatMap(d => d.a), b = D.flatMap(d => d.b); if (a.length < 6 || b.length < 6) continue;
+    const ma = moyenne(a), mb = moyenne(b), va = a.reduce((q, x) => q + (x - ma) ** 2, 0) / (a.length - 1) / a.length, vb = b.reduce((q, x) => q + (x - mb) ** 2, 0) / (b.length - 1) / b.length, d = ma - mb;
+    if (Math.abs(d) >= mini && Math.abs(d) > sigma * Math.sqrt(va + vb)) { ecarts[c] = d; forces[c] = Math.abs(d) / Math.max(1e-9, Math.sqrt(va + vb)); bons[c] = ma; }
+  }
+  return { n: R.length, gain, ecarts, forces, bons };
+}
+export function parNiveau(l, champ) {
+  const part = { nAbs: 'entree', nTc: 'relance' }[champ] ?? 'temps', S = new Map(); for (const p of l) if (p[champ] != null) { if (!S.has(p.seance)) S.set(p.seance, []); S.get(p.seance).push(p); }
+  const G = new Map(), blocs = new Map(); for (const s of S.values()) {
+    if (new Set(s.map(p => p[champ])).size < 2 || s.length < 4) continue; const m = mediane(s.map(p => p[part])), reste = mediane(s.map(p => p.ms / 1000 - p.temps)); let avant = null;
+    for (const p of tri(s, p => p.n)) { if (p.temps > mediane(s.map(q => q.temps)) * 1.08) continue; const k = p[champ]; if (k !== avant) { blocs.set(k, (blocs.get(k) ?? 0) + 1); avant = k; } if (!G.has(k)) G.set(k, []); G.get(k).push({ d: p[part] - m * (p.ms / 1000 - p.temps) / reste, abs: p.abs, tc: p.tc }); }
+  }
+  const r = [...G].filter(([, x]) => x.length >= (champ === 'rapport' ? 10 : 5)).map(([niveau, x]) => { const m = moyenne(x.map(q => q.d)); return { niveau, n: x.length, blocs: blocs.get(niveau), d: m, e: Math.sqrt(x.reduce((q, y) => q + (y.d - m) ** 2, 0) / (x.length - 1) / x.length), abs: moyenne(x.map(q => q.abs)), tc: moyenne(x.map(q => q.tc)) }; }).sort((a, b) => a.d - b.d);
+  if (r.length < 2) return null; const [a, b] = r, d = b.d - a.d, net = d >= .03 && d > 3 * Math.sqrt(a.e ** 2 + b.e ** 2); return { niveaux: r, ecart: d, sur: !net ? null : a.blocs >= 2 && b.blocs >= 2 ? 'mesure' : 'indice' };
+}
+export function boucher(l) { for (const c of [3, 4]) { const ok = l.map((q, i) => q[c] != null ? i : -1).filter(i => i >= 0); if (!ok.length) return null; for (const [i, q] of l.entries()) if (q[c] == null) q[c] = l[ok.reduce((a, b) => Math.abs(b - i) < Math.abs(a - i) ? b : a)][c]; } return l; }
+export function comparables(L) { const m = L.map(l => l.length ? mediane(l.map(t => t.ms)) : null), ref = Math.min(...L.map((l, i) => l.length >= 5 ? m[i] : Infinity)); return ref === Infinity ? L : L.filter((l, i) => l.length && m[i] <= ref * 1.03); }
+export function analyser(T, V) {
+  if (T.length < 8 || V.length < 3) return null; const mieux = tri(T, t => t.ms)[0], B = bornes(V, mieux.points);
+  const virages = V.map((v, i) => {
+    const l = T.map(t => passage(t, B[i])).filter(Boolean); if (l.length < 8) return null; const o = tri(l, p => p.temps), milieu = f => { const x = l.map(p => p[f]).filter(y => y != null); return x.length ? mediane(x) : null; }, bon = o.slice(0, Math.max(3, Math.floor(o.length / 4)));
+    const P = T.map(t => [t, passage(t, B[i])]).filter(x => x[1]), seuil = o[bon.length - 1].temps, tous = P.map(x => x[0]), forts = P.filter(x => x[1].temps <= seuil).map(x => x[0]), profil = [], m = (q, k, j) => mediane(q.map(t => t.points[k][j]));
+    const bord = (k, s) => { const x = tous.map(t => t.points[k][5]).filter(y => y * s > 0).map(y => y / 100); return x.length ? mediane(x) : null; }, plein = tous.every(t => t.points[B[i].creux].length >= 8), sens = l.map(p => p.cote).filter(Boolean), cote = Math.sign(sens.reduce((a, b) => a + b, 0));
+    const ligne = [], duo = tiers(P, x => x[1]); if (plein && cote && duo.R.length >= 6) { const R = duo.R.map(x => x[0]), L = duo.L.map(x => x[0]); for (let k = B[i].de; k <= B[i].a; k++) ligne.push([k * PAS, moyenne(L.map(t => t.points[k][4])) / 100, moyenne(R.map(t => t.points[k][4])) / 100, bord(k, -1), bord(k, 1)]); }
+    for (let k = B[i].de; k <= B[i].a; k++) profil.push([k * PAS, m(tous, k, 1) / 10, m(forts, k, 1) / 10, m(tous, k, 3), m(forts, k, 3)]);
+    const usage = f => { const m = new Map(); for (const p of l) if (p[f] != null) m.set(p[f], (m.get(p[f]) ?? 0) + 1); return tri([...m], x => -x[1])[0]?.[0] ?? null; };
+    return { ...v, i, profil, ligne: boucher(ligne), cote, adh: milieu('adh'), de: B[i].de * PAS, a: B[i].a * PAS, passages: l.length, temps: milieu('temps'), portee: mediane(bon.map(p => p.temps)), record: o[0].temps, frein: milieu('frein'), pression: milieu('pression'), vmin: milieu('vmin'), libre: moyenne(l.map(p => p.libre)), gaz: milieu('gaz'), abs: moyenne(l.map(p => p.abs)), absTourne: l.every(p => p.absTourne != null) ? moyenne(l.map(p => p.absTourne)) : null, tc: moyenne(l.map(p => p.tc)), nAbs: usage('nAbs'), nTc: usage('nTc'), compare: comparer(l), niveauxAbs: parNiveau(l, 'nAbs'), niveauxTc: parNiveau(l, 'nTc'), rapport: usage('rapport'), rapports: parNiveau(l, 'rapport') };
+  }).filter(Boolean);
+  return { tours: T.length, meilleur: mieux.ms, virages, gain: virages.reduce((a, v) => a + v.temps - v.portee, 0) };
+}
+export const RATE = .7;
+export function rates(S, V) {
+  const bons = S.flatMap(s => s.tours.filter(t => t.bon && t.valide && t.points?.length > 100)); if (bons.length < 8 || V.length < 3) return null; const B = bornes(V, tri(bons, t => t.ms)[0].points); let tours = 0;
+  const l = V.map((v, i) => ({ ...v, i, de: B[i].de * PAS, a: B[i].a * PAS, n: 0, rates: 0, dehors: 0, perdu: 0, pire: 0 })), temps = (t, b) => (t.points[b.a][0] - t.points[b.de][0]) / 1000;
+  for (const s of S) {
+    const stands = new Set(s.tours.filter(t => t.stand).map(t => t.n)), T = s.tours.filter(t => t.n > 1 && t.points?.length > B.at(-1).a && !stands.has(t.n) && !stands.has(t.n - 1)), ref = T.filter(t => t.bon); if (ref.length < 5) continue; tours += T.length;
+    B.forEach((b, i) => { const h = mediane(ref.map(t => temps(t, b))); for (const t of T) { const d = temps(t, b) - h, x = l[i]; x.n++; if (d < RATE) continue; x.rates++; x.perdu += Math.min(20, d); x.pire = Math.max(x.pire, Math.min(20, d)); if (t.points[b.de].length >= 8 && t.points.slice(b.de, b.a + 1).some(p => Math.abs(p[4]) > Math.abs(p[5]) + 50)) x.dehors++; } });
+  }
+  return tours < 15 ? null : { tours, virages: l, total: l.reduce((a, x) => a + x.perdu, 0), rates: l.reduce((a, x) => a + x.rates, 0) };
+}
+export function seance(S, V, k) {
+  const garder = s => s.tours.filter(t => t.bon && t.valide && t.points?.length > 100), a = garder(S[k]), tout = f => comparables(S.slice(0, k).filter(f).map(garder).filter(l => l.length)).flat(), pareil = tout(s => s.nature === S[k].nature), meme = pareil.length >= 8, avant = meme ? pareil : tout(() => true);
+  if (a.length < 5 || avant.length < 8 || V.length < 3) return null;
+  const B = bornes(V, tri([...avant, ...a], t => t.ms)[0].points), temps = (l, b) => l.filter(t => t.points.length > b.a).map(t => (t.points[b.a][0] - t.points[b.de][0]) / 1000);
+  const calme = l => { const m = mediane(l); return l.filter(x => x < m + RATE); }, e2 = l => { const m = moyenne(l); return l.reduce((q, x) => q + (x - m) ** 2, 0) / (l.length - 1) / l.length; };
+  const virages = V.map((v, i) => { const x = calme(temps(a, B[i])), y = calme(temps(avant, B[i])); if (x.length < 4 || y.length < 6) return { ...v, i, de: B[i].de * PAS, a: B[i].a * PAS, d: 0, net: false }; const d = moyenne(x) - moyenne(y); return { ...v, i, de: B[i].de * PAS, a: B[i].a * PAS, d, e: Math.sqrt(e2(x) + e2(y)) }; });
+  const duree = v => mediane(temps(avant, B[v.i])), lus = virages.filter(v => v.e != null), jour = lus.length ? mediane(lus.map(v => v.d / duree(v))) : 0; for (const v of virages) { if (v.e == null) continue; v.propre = v.d - jour * duree(v); v.net = Math.sign(v.propre) === Math.sign(v.d) && Math.abs(v.propre) >= Math.max(.05, Math.abs(v.d) / 2) && Math.abs(v.propre) > 2.6 * v.e; }
+  const m = l => mediane(l.map(t => t.ms)), mini = l => Math.min(...l.map(t => t.ms)); return { meme, ensemble: lus.length >= 3 && Math.max(lus.filter(v => v.d > 0).length, lus.filter(v => v.d < 0).length) >= .8 * lus.length, autre: m(a) > m(avant) * 1.03, propre: virages.reduce((q, v) => q + v.d, 0), tours: a.length, avant: avant.length, rythme: m(a), rythmeAvant: m(avant), meilleur: mini(a), record: mini(avant), virages };
+}
+export function freinages(T, V) {
+  if (T.length < 8 || V.length < 3) return null; const B = bornes(V, tri(T, t => t.ms)[0].points), quart = (l, q) => { const o = [...l].sort((a, b) => a - b); return o[Math.min(o.length - 1, Math.floor(o.length * q))]; };
+  return V.map((v, i) => {
+    const l = T.map(t => passage(t, B[i])).filter(Boolean), f = l.filter(p => p.frein != null); if (f.length < 8 || f.length < l.length * .8) return null; const S = new Map(); for (const p of f) { if (!S.has(p.seance)) S.set(p.seance, []); S.get(p.seance).push(p); }
+    const { R, L } = tiers(f), rapide = new Set(R), lent = new Set(L), recentre = [...S.values()].filter(s => s.length >= 4).flatMap(s => { const m = mediane(s.map(p => p.frein)); return s.map(p => p.frein - m); }), points = f.map(p => ({ d: v.m - p.frein, rapide: rapide.has(p), lent: lent.has(p) })), bons = R.map(p => v.m - p.frein);
+    return { ...v, i, passages: f.length, points, milieu: mediane(points.map(p => p.d)), ecart: recentre.length >= 8 ? quart(recentre, .9) - quart(recentre, .1) : null, bon: bons.length >= 6 ? { milieu: mediane(bons), de: quart(bons, .25), a: quart(bons, .75) } : null };
+  }).filter(Boolean);
+}
+export function pousses(tours) {
+  const l = tours.filter(t => t.points?.length > 100).map(t => [t, Math.max(...t.points.map(p => p[1])) / 10]); if (l.length < 8) return new Set(); const m = mediane(l.filter(x => x[0].bon).map(x => x[1])); return new Set(l.filter(x => x[1] >= m + 8).map(x => x[0]));
+}
