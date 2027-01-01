@@ -1,0 +1,17 @@
+const mod = (i, n) => ((i % n) + n) % n;
+export function regie(au, n, pas, sol, toit = () => -Infinity, gene = () => -Infinity) {
+  const P = Array.from({ length: n }, (_, i) => au(i)), k = Math.max(1, Math.round(18 / pas)), vire = i => { const a = P[mod(i - k, n)], b = P[mod(i, n)], c = P[mod(i + k, n)], u = Math.atan2(b[0] - a[0], b[2] - a[2]), v = Math.atan2(c[0] - b[0], c[2] - b[2]); return Math.atan2(Math.sin(v - u), Math.cos(v - u)); };
+  const C = Array.from({ length: n }, (_, i) => vire(i)), long = n * pas, nb = Math.max(6, Math.round(long / 270)), L = [];
+  const libre = (x, y, z, i) => { const q = P[mod(i, n)]; for (let f = 1; f < 14; f++) { const t = f / 14, X = x + (q[0] - x) * t, Z = z + (q[2] - z) * t, Y = y + (q[1] + .9 - y) * t; if (toit(X, Z) > Y - .3 || sol(X, Z) > Y - .35 * Math.min(1, 4 * (1 - t))) return false; if (t < .4 && gene(X, Z) > Y - .5) return false; } return true; };
+  const H = [2.2, 6.5, 3.4, 10];
+  for (let j = 0; j < nb; j++) {
+    const c0 = Math.round((j + .5) * n / nb), e = Math.round(80 / pas); let c = c0; for (let i = c0 - e; i <= c0 + e; i++) if (Math.abs(C[mod(i, n)]) > Math.abs(C[mod(c, n)]) + .02) c = i; c = mod(c, n);
+    const q = P[c], ext = C[c] > 0 ? -1 : 1, demi = Math.round(95 / pas); let mieux = null;
+    for (const s of [ext, -ext]) for (const d of [7, 11, 5, 16]) for (const h of [H[j % 4], H[(j + 1) % 4], 13]) { if (mieux?.v === 5) break; const m = s * ((s > 0 ? q[5] : q[6]) + d), x = q[0] + q[3] * m, z = q[2] + q[4] * m, y = Math.max(sol(x, z), q[1] - 4) + h; if (toit(x, z) > y - 1) continue; let trop = false; for (let u = -4; u <= 4 && !trop; u += 2) for (let w = -4; w <= 4; w += 2) if (gene(x + u, z + w) > y - .8) trop = true; for (let i = 0; i < n; i += 2) { const p = P[i]; if (Math.abs(mod(i - c + n / 2, n) - n / 2) * pas > 60 && Math.hypot(p[0] - x, p[2] - z) < Math.max(p[5], p[6]) + 2) { trop = true; break; } } if (trop) continue; let v = 0; for (const u of [-1, -.5, 0, .5, 1]) if (libre(x, y, z, c + Math.round(u * demi))) v++; if (!mieux || v > mieux.v) mieux = { v, x, y, z, c }; }
+    if (mieux && mieux.v >= 3) L.push(mieux);
+  }
+  L.sort((a, b) => a.c - b.c); if (L.length < 3) return null;
+  L.forEach((a, i) => { const p = L[(i + L.length - 1) % L.length], e = mod(a.c - p.c, n) || n; a.de = mod(p.c + Math.min(Math.round(e * .5), Math.round(130 / pas)), n); });
+  return { liste: L, choisir(i) { i = mod(i, n); let r = L[L.length - 1]; for (const a of L.slice().sort((x, y) => x.de - y.de)) if (i >= a.de) r = a; const m = L.reduce((x, y) => x.de < y.de ? x : y); return i < m.de ? L.reduce((x, y) => x.de > y.de ? x : y) : r; } };
+}
+export const ouverture = d => Math.max(9, Math.min(58, 2 * Math.atan(6.4 / Math.max(d, 4)) * 180 / Math.PI));

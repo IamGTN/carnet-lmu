@@ -1,0 +1,11 @@
+import * as THREE from '/js/three/three.module.js';
+const AVANT = 'vec2 radius = shadowRadius * texelSize;', SOMME = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/;
+const c = THREE.ShaderChunk, t = c.shadowmap_pars_fragment;
+if (t.includes(AVANT) && SOMME.test(t)) c.shadowmap_pars_fragment = t.replace(AVANT, 'vec2 radius = mod( shadowRadius, 16.0 ) * texelSize; float saut = floor( shadowRadius / 16.0 ) * 1e-5;').replace(SOMME, m => `if ( saut > 0.0 ) {
+  vec2 large = 7.0 * texelSize; float pres = 0.0, loin = 0.0;
+  pres += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 4, phi ) * large, shadowCoord.z - saut ) ); pres += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 3, 4, phi ) * large, shadowCoord.z - saut ) );
+  loin += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 1, 4, phi ) * large, shadowCoord.z - 3.2 * saut ) ); loin += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 2, 4, phi ) * large, shadowCoord.z - 3.2 * saut ) );
+  float haut = 1.0 - 0.5 * pres, tres = 1.0 - 0.5 * loin; radius *= 0.62 + 1.1 * haut + 1.9 * tres;
+  if ( haut + tres > 0.0 ) { shadow = 0.0; for ( int i = 0; i < 9; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 9, phi ) * radius, shadowCoord.z ) ); shadow /= 9.0; } else { ${m} }
+} else { ${m} }`);
+export const douce = (rayon, portee) => rayon + 16 * Math.max(1, Math.round(2.5 / portee * 1e5));

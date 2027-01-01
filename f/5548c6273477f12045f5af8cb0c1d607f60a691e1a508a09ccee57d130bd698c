@@ -1,0 +1,41 @@
+import * as THREE from '/js/three/three.module.js';
+import { greffer } from './nature.js';
+import { SOL } from './rendu3d.js';
+import { grainImage } from './grain.js';
+const BRUIT = `
+float alea(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(alea(i), alea(i + vec2(1., 0.)), f.x), mix(alea(i + vec2(0., 1.)), alea(i + 1.), f.x), f.y); }`;
+const RELIEF = `
+vec3 bosseler(vec3 n, vec3 v, float h, float f) { vec3 a = dFdx(v), b = dFdy(v), r = cross(b, n), s = cross(n, a); float d = dot(a, r) * f; return normalize(abs(d) * n - sign(d) * (dFdx(h) * r + dFdy(h) * s)); }`;
+export const grille = (mat, large, depart) => depart == null ? mat : greffer(mat, `grille${large.toFixed(2)}|${depart.toFixed(1)}`, s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 trace; varying vec2 vTrace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrace = trace;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTrace;').replace('#include <color_fragment>', `#include <color_fragment>
+  { const float L = ${large.toFixed(2)}, e = L / 13., c = L / 14.; vec2 q = vTrace; float mx = fwidth(q.x) + 1e-4, my = fwidth(q.y) + 1e-4, d = q.y - ${depart.toFixed(2)};
+    if (abs(d) < c * 1.5 + my) { vec2 u = floor(vec2(q.x + L * .5, d + c * 1.5) / c); diffuseColor.rgb = mix(diffuseColor.rgb, mod(u.x + u.y, 2.) < .5 ? vec3(.95) : vec3(.02), 1. - smoothstep(c * 1.5 - my, c * 1.5 + my, abs(d))); }
+    else if (d < 0. && d > -150. * e) { float n = floor(-d / (9. * e)), y = -d - n * 9. * e - 3. * e, x = q.x - (mod(n, 2.) < .5 ? -1. : 1.) * L * .2, w = L * .1; float barre = (1. - smoothstep(.16 * e, .16 * e + my, abs(y))) * step(abs(x), w), cote = (1. - smoothstep(.13 * e, .13 * e + mx, abs(abs(x) - w))) * step(0., y) * step(y, 1.6 * e); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95), max(barre, cote)); } }`);
+});
+export const nervures = (mat, { rayure, n, large }) => greffer(mat, `nervures${rayure.toFixed(2)}|${n}`, s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBande;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBande = uv;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vBande;${BRUIT}${RELIEF}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>\nfloat rang = vBande.y * ${(n * 3).toFixed(1)}, finesse = 1. - smoothstep(.25, .8, fwidth(rang)), dent = fract(rang), creux = smoothstep(0., .16, dent) * (1. - smoothstep(.86, 1., dent)); diffuseColor.rgb *= mix(.93, .76 + .26 * creux, finesse) * (.94 + .1 * bruit(vBande * vec2(6., ${(n * 5).toFixed(1)}))) * (1. - .3 * smoothstep(.86, 1., vBande.x)); { float net = 1. - smoothstep(.2, .9, fwidth(rang)), ecaille = smoothstep(.6, .78, bruit(vBande * vec2(5., ${(n * 9).toFixed(1)})) * .6 + bruit(vBande * vec2(13., ${(n * 23).toFixed(1)})) * .4), gomme = smoothstep(.85, .1, vBande.x) * smoothstep(.35, .75, bruit(vec2(vBande.x * 7., vBande.y * ${(n * .8).toFixed(2)}))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .2, .205), ecaille * .5 * net); diffuseColor.rgb *= 1. - .42 * gomme; }`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = bosseler(normal, -vViewPosition, creux * ${(rayure * .045).toFixed(4)} * finesse, faceDirection);`);
+});
+export function refletsRoute(rendu, A) {
+  const s = new THREE.Scene(), v = new THREE.Vector3(...A.vers).normalize(), C = k => new THREE.Color(k), m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { haut: { value: C(A.zenith ?? A.ciel) }, clair: { value: C(A.ciel).multiplyScalar(1.15) }, sol: { value: C(A.bas).multiplyScalar(.34) }, bois: { value: C('#20301f') }, soleil: { value: C(A.soleil).multiplyScalar(26) }, v: { value: v } }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 p; uniform vec3 haut, clair, sol, bois, soleil, v; void main(){ vec3 n = normalize(p); float a = atan(n.x, n.z), cime = .075 + .03 * sin(a * 7.) + .02 * sin(a * 17. + 1.); vec3 c = mix(clair, haut, smoothstep(.05, .75, n.y)); vec2 q = n.xz / max(n.y, .06); c = mix(c, vec3(1.25), .55 * smoothstep(.35, .9, sin(q.x * 1.7 + 1.) * sin(q.y * 1.3 + q.x * .6)) * smoothstep(.12, .4, n.y)); c = mix(c, bois, 1. - smoothstep(cime - .012, cime + .012, n.y)); c = mix(c, sol, 1. - smoothstep(-.02, .0, n.y)); c += soleil * smoothstep(.985, .996, dot(n, v)); gl_FragColor = vec4(c, 1.); }` });
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), m)); const f = new THREE.PMREMGenerator(rendu), t = f.fromScene(s, 0, .1, 100).texture; f.dispose(); return t;
+}
+export function reflets(rendu, A) {
+  const s = new THREE.Scene(), g = new THREE.SphereGeometry(10, 16, 12), c = new Float32Array(g.attributes.position.count * 3), haut = new THREE.Color(A.ciel).multiplyScalar(1.1), bas = new THREE.Color(A.bas).multiplyScalar(.5), soleil = new THREE.Color(A.soleil).multiplyScalar(7), k = new THREE.Color(), v = new THREE.Vector3(...A.vers).normalize(), p = new THREE.Vector3();
+  for (let i = 0; i < c.length / 3; i++) { p.fromBufferAttribute(g.attributes.position, i).normalize(); k.copy(bas).lerp(haut, THREE.MathUtils.smoothstep(p.y, -.08, .16)); if (p.dot(v) > .93) k.copy(soleil); k.toArray(c, 3 * i); }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))); const f = new THREE.PMREMGenerator(rendu), t = f.fromScene(s, 0, .1, 100).texture; f.dispose(); g.dispose(); return t;
+}
+export const NET = `
+vec4 peindre(sampler2D m, vec2 uv) {
+  vec4 lisse = texture2D(m, uv); ivec2 T = textureSize(m, 0); vec2 p = uv * vec2(T), d = fwidth(p); float g = max(d.x, d.y); if (g > 1.7) return lisse;
+  vec2 c = floor(p), f = p - c - .5; vec4 K[4]; float W[4]; for (int i = 0; i < 4; i++) { K[i] = vec4(-1.); W[i] = 0.; } int n = 0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { vec2 e = vec2(float(i), float(j)) - f; float w = exp(-dot(e, e) * .5); if (w < .02) continue; vec4 k = texelFetch(m, clamp(ivec2(c) + ivec2(i, j), ivec2(0), T - 1), 0); bool vu = false; for (int q = 0; q < n; q++) if (distance(k, K[q]) < .025) { W[q] += w; vu = true; break; } if (!vu && n < 4) { K[n] = k; W[n] = w; n++; } }
+  if (n == 1) return K[0]; int a = 0; for (int q = 1; q < n; q++) if (W[q] > W[a]) a = q; int b = a == 0 ? 1 : 0; for (int q = 0; q < n; q++) if (q != a && W[q] > W[b]) b = q;
+  /* l'herbe mord sur le reste par touffes ; le gravier, lui, s'éparpille */ float fin = 1. - smoothstep(.35, 1.2, g), sens = K[a].g - .5 * (K[a].r + K[a].b) * 1. > K[b].g - .5 * (K[b].r + K[b].b) ? 1. : -1., mord = fin > 0. ? (brS(p * .8) * .5 + brS(p * 3.3) * .5 - .5) * 1.5 * fin : 0., ecart = (W[a] - W[b]) / (W[a] + W[b]) + sens * mord, fondu = max(.85 * g, .16);
+  vec4 net = mix(K[b], K[a], smoothstep(-fondu, fondu, ecart)); return mix(net, lisse, smoothstep(1., 1.7, g));
+}`;
+export const accotement = (image, plaine) => { const mat = new THREE.MeshStandardMaterial({ map: image, vertexColors: true, roughness: .97, side: THREE.DoubleSide }), k = new THREE.Color(plaine); return greffer(mat, 'accotement', s => { s.uniforms.grainS = { value: grainImage() }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPlan;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlan = position.xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPlan;' + SOL + NET).replace('#include <map_fragment>', '').replace('#include <color_fragment>', `vec4 peinture = peindre(map, vMapUv); diffuseColor.rgb = matiereSol(mix(vec3(${k.toArray().map(v => v.toFixed(4)).join()}), peinture.rgb / max(peinture.a, .01), peinture.a), vPlan) * vColor.rgb;`); }); };

@@ -1,0 +1,30 @@
+const MEME = { 'imola/elms': 'imola-wec', 'portimao/elms': 'portimao-wec', 'silverstone/elms': 'silverstone-wec', 'spa/elms': 'spa-wec', 'spa/endurance': 'spa-wec' };
+const PARTIE = { 'bahrein/endurance': 'gp', 'bahrein/paddock': 'gp', 'castellet/1av2': 'elms', 'castellet/1av2s': 'elms', 'castellet/3a': 'elms', 'le-mans/mulsanne': '24h', 'monza/grande': 'gp', 'silverstone/international': 'wec', 'silverstone/national': 'wec' };
+export const PUBLIEE = { 'watkins-glen': 11.6 };
+const RELEVES = ['bahrein-gp', 'bahrein-outer', 'barcelone-elms', 'castellet-1a', 'castellet-elms', 'imola-wec', 'interlagos-gp', 'le-mans-24h', 'monza-gp', 'portimao-wec', 'silverstone-wec', 'spa-wec'], lus = new Map();
+export function coupes(c, t) {
+  const k = MEME[`${c}/${t}`] ?? `${c}-${t}`; if (!RELEVES.includes(k)) return Promise.resolve(null);
+  if (!lus.has(k)) lus.set(k, fetch(`/data/bords/${k}.json`).then(r => r.ok ? r.json() : null).then(d => d?.coupes?.length ? Object.assign(d.coupes, { pose: d.pose }) : null).catch(() => { lus.delete(k); return null; })); return lus.get(k);
+}
+export async function pourMaquette(c, t) { const p = PARTIE[`${c}/${t}`], M = await coupes(c, p ?? t); return M && { M, base: p ?? t, partie: !!p }; }
+const ECHELLE = 111194.9266 / 111319.4907932;
+function chercheur(P, cote = 24) {
+  const R = new Map(); P.forEach((p, i) => { const k = Math.floor(p[0] / cote) + ',' + Math.floor(p[1] / cote); R.has(k) ? R.get(k).push(i) : R.set(k, [i]); });
+  return (x, z, accepte) => { const a = Math.floor(x / cote), b = Math.floor(z / cote); let m = Infinity, r = -1; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const i of R.get((a + u) + ',' + (b + v)) ?? []) { const e = (P[i][0] - x) ** 2 + (P[i][1] - z) ** 2; if (e < m && (!accepte || accepte(i))) { m = e; r = i; } } return r < 0 ? null : [r, Math.sqrt(m)]; };
+}
+export function lecteur(M) {
+  const n = M.length, T = M.map((m, i) => { const a = M[(i + n - 1) % n], b = M[(i + 1) % n], x = b[0] - a[0], z = b[1] - a[1], e = Math.hypot(x, z) || 1; return [-z / e, x / e]; }), pres = chercheur(M);
+  return (x, z, ux, uz, portee = 12) => {
+    const r = pres(x, z, i => T[i][0] * ux + T[i][1] * uz > .6); if (!r || r[1] > portee) return null; const lire = i => { i = (i + n) % n; const m = M[i], [a, b] = T[i], dx = m[0] - x, dz = m[1] - z, c = a * ux + b * uz; return [-dx * uz + dz * ux, dx * ux + dz * uz + m[2] * c, dx * ux + dz * uz, dx * ux + dz * uz - m[3] * c, m[4], m[5], m[6], m[7]]; };
+    const o = [-1, 0, 1].map(k => lire(r[0] + k)); let a = o[0], b = o[1]; if (a[0] * b[0] > 0) { a = o[1]; b = o[2]; } const f = Math.max(0, Math.min(1, a[0] === b[0] ? 0 : a[0] / (a[0] - b[0]))); return a.slice(1).map((v, k) => v + (b[k + 1] - v) * f);
+  };
+}
+export function affiner(piste, M) {
+  const lire = M && lecteur(M), faux = piste.source === 'jeu' && !(piste.repere >= 2);
+  return piste.bandes.map(b => {
+    const l = Math.hypot(b[0] - b[6], b[2] - b[8]) || 1, ux = (b[0] - b[6]) / l, uz = (b[2] - b[8]) / l, g = (b[0] - b[3]) * ux + (b[2] - b[5]) * uz, d = (b[6] - b[3]) * ux + (b[8] - b[5]) * uz;
+    const haut = e => e > g ? b[1] + (b[1] - b[4]) / (g || 1) * (e - g) : e < d ? b[7] + (b[7] - b[4]) / (d || -1) * (e - d) : b[4] + e * ((b[1] - b[4]) * d * d - (b[7] - b[4]) * g * g) / (g * d * (d - g) || 1) + e * e * ((b[7] - b[4]) * g - (b[1] - b[4]) * d) / (g * d * (d - g) || 1);
+    let q = lire?.(b[3], b[5], ux, uz); if (!q) { const s = faux ? (ECHELLE - 1) * (b[3] * ux + b[5] * uz) : 0; q = [g + s, s, d + s, b[9], b[10], b[11] ?? 0, b[12] ?? 0]; if (!s) return [...b.slice(0, 11), q[5], q[6]]; }
+    return [q[0], q[1], q[2]].flatMap(e => [b[3] + ux * e, haut(e), b[5] + uz * e]).concat(q.slice(3));
+  });
+}

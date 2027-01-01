@@ -1,0 +1,7 @@
+import * as THREE from './three/three.module.js';
+let image = null;
+export const grainImage = () => {
+  if (image) return image; const N = 256, d = new Uint8Array(N * N); let s = 4711; for (let i = 0; i < d.length; i++) { s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; d[i] = (s ^ s >>> 13) & 255; }
+  image = new THREE.DataTexture(d, N, N, THREE.RedFormat); image.wrapS = image.wrapT = THREE.RepeatWrapping; image.magFilter = THREE.LinearFilter; image.minFilter = THREE.LinearMipmapLinearFilter; image.generateMipmaps = true; image.needsUpdate = true; return image;
+};
+export const GRAIN = 'uniform sampler2D grainB;\nfloat brB(vec2 p) { vec2 i = floor(p), f = p - i; return texture2D(grainB, (i + f * f * (3. - 2. * f) + .5) / 256.).r; }\n';

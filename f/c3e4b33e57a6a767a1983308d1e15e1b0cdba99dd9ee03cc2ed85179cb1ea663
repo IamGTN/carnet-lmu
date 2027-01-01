@@ -1,0 +1,25 @@
+import * as THREE from '/js/three/three.module.js';
+import { greffer } from './nature.js';
+const COUCHE = 2;
+export function refletsVifs(rendu, scene, { taille = 128 } = {}) {
+  const faire = () => { const t = new THREE.WebGLCubeRenderTarget(taille, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace }); t.texture.internalFormat = 'RGBA8'; t.isXRRenderTarget = true;   return t; };
+  const trois = [faire(), faire(), faire()]; let [A, B, C] = trois, face = 0, frais = false, demi = false; const libre = () => trois.find(t => t !== A && t !== B), U = { vifA: { value: A.texture }, vifB: { value: B.texture }, vifQ: { value: 0 }, vifF: { value: 0 }, vifG: { value: 1 } }, oeil = new THREE.CubeCamera(.6, 9000, C); oeil.layers.set(COUCHE); oeil.coordinateSystem = rendu.coordinateSystem; oeil.updateCoordinateSystem();
+  const poser = l => { oeil.position.copy(l); oeil.position.y += 1.1; oeil.updateMatrixWorld(true); }, prendre = i => { const d = rendu.getRenderTarget(); C.texture.generateMipmaps = i === 5; rendu.setRenderTarget(C, i); rendu.render(scene, oeil.children[i]); rendu.setRenderTarget(d); };
+  return {
+    voir(...sauf) { const S = new Set(sauf.filter(Boolean)), f = o => { if (S.has(o)) return; if (o.isLight || (o.isMesh || o.isInstancedMesh) && !o.isSprite) o.layers.enable(COUCHE); for (const c of o.children) f(c); }; f(scene); },
+    adopter(matieres) {
+      for (const m of new Set(matieres)) { if (!m?.isMeshPhysicalMaterial || m.vif) continue; m.vif = true; greffer(m, 'vif', s => { Object.assign(s.uniforms, U); const vitre = /float verre =/.test(s.fragmentShader);
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform samplerCube vifA, vifB; uniform float vifQ, vifF, vifG;
+vec3 decorVif(vec3 vue, vec3 n) { vec3 r = inverseTransformDirection(reflect(-vue, n), viewMatrix); vec3 c = mix(textureCube(vifA, r).rgb, textureCube(vifB, r).rgb, vifQ); float m = max(c.r, max(c.g, c.b)); return pow(c, vec3(2.2)) * (1. + 5. * smoothstep(.86, 1., m)) * vifG; }`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n#if defined(USE_ENVMAP) && defined(USE_CLEARCOAT)\nif (vifF > 0.) { vec3 dv = decorVif(geometryViewDir, geometryClearcoatNormal); clearcoatRadiance = mix(clearcoatRadiance, dv, vifF);${vitre ? ' radiance = mix(radiance, dv * .3, vifF * verre);' : ''} }\n#endif`); }); m.needsUpdate = true; }
+    },
+    image(lieu, force, gain = 1) {
+      U.vifG.value = gain; if (force <= 0) { U.vifF.value = 0; frais = false; return; } if (!frais) return this.complet(lieu, force, gain); U.vifF.value = Math.min(force, U.vifF.value + .06); U.vifQ.value = (face + (demi ? .5 : 0) + .5) / 6; if (demi = !demi) return;  
+      const e = rendu.shadowMap.autoUpdate, n = rendu.shadowMap.needsUpdate; rendu.shadowMap.autoUpdate = false; rendu.shadowMap.needsUpdate = false; if (!face) poser(lieu); prendre(face); rendu.shadowMap.autoUpdate = e; rendu.shadowMap.needsUpdate = n;
+      if (++face > 5) { face = 0; A = B; B = C; C = libre(); U.vifA.value = A.texture; U.vifB.value = B.texture; U.vifQ.value = 0; }
+    },
+    complet(lieu, force, gain = 1) {
+      const e = rendu.shadowMap.autoUpdate, n = rendu.shadowMap.needsUpdate; rendu.shadowMap.autoUpdate = false; rendu.shadowMap.needsUpdate = false; poser(lieu); for (let i = 0; i < 6; i++) prendre(i); rendu.shadowMap.autoUpdate = e; rendu.shadowMap.needsUpdate = n; A = B = C; C = libre(); U.vifA.value = U.vifB.value = A.texture; face = 0; frais = true; U.vifQ.value = 0; U.vifF.value = force; U.vifG.value = gain;
+    },
+    fin() { for (const t of trois) t.dispose(); },
+  };
+}

@@ -1,0 +1,43 @@
+﻿# Met Carnet LMU à jour : ne télécharge que ce qui a changé, vérifie tout, puis remplace. En cas de souci, l'ancienne version revient.
+param([string]$Ou = (Split-Path $PSScriptRoot), [string]$Adresse, [switch]$Essai)
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+function Empreinte($f) { $s = [IO.File]::OpenRead($f); $h = [Security.Cryptography.SHA256]::Create(); try { [BitConverter]::ToString($h.ComputeHash($s)).Replace('-', '').ToLower() } finally { $s.Dispose(); $h.Dispose() } }
+$temp = "$Ou.maj"; $avant = "$Ou.avant"
+try {
+  if (-not $Adresse) { $Adresse = (Get-Content -LiteralPath "$PSScriptRoot\adresse.txt" -Raw).Trim() }
+  Write-Host "`n  Recherche d'une mise à jour..."
+  $web = New-Object Net.WebClient; $web.Encoding = [Text.Encoding]::UTF8
+  try { $v = $web.DownloadString("$Adresse/version.json?$(Get-Random)") | ConvertFrom-Json } catch { throw 'impossible de joindre la page des mises à jour. Vérifie ta connexion, puis recommence.' }
+  # Une version donnée à la main peut être plus récente que celle en ligne : on ne revient jamais en arrière.
+  $exe = Join-Path $Ou 'Carnet LMU.exe'; if (Test-Path -LiteralPath $exe) { $ici = [version](Get-Item -LiteralPath $exe).VersionInfo.FileVersion; $la = [version]"$($v.version).0"; if ($ici -gt $la) { Write-Host "  Tu as déjà la dernière version ($($ici.ToString(3))).`n"; if (-not $Essai) { Start-Sleep 3 }; exit 0 } }
+  $racine = [IO.Path]::GetFullPath("$Ou\"); $faire = @()
+  foreach ($f in $v.fichiers) {
+    if (-not [IO.Path]::GetFullPath((Join-Path $Ou $f.chemin)).StartsWith($racine) -or $f.sha256 -notmatch '^[0-9a-f]{64}$') { throw 'la liste des fichiers est abîmée.' }
+    $ici = Join-Path $Ou $f.chemin; if (-not (Test-Path -LiteralPath $ici) -or (Empreinte $ici) -ne $f.sha256) { $faire += $f }
+  }
+  if (-not $faire.Count) { Write-Host "  Tu as déjà la dernière version ($($v.version)).`n"; if (-not $Essai) { Start-Sleep 3 }; exit 0 }
+  Write-Host ("  Version {0} : {1} fichier(s), {2:0.0} Mo" -f $v.version, $faire.Count, (($faire | Measure-Object taille -Sum).Sum / 1MB))
+  foreach ($d in $temp, $avant) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+  foreach ($f in $faire) {
+    $la = Join-Path $temp $f.chemin; New-Item -ItemType Directory -Force (Split-Path $la) | Out-Null
+    try { $web.DownloadFile("$Adresse/f/$($f.sha256)", $la) } catch { throw 'le téléchargement s''est coupé. Recommence.' }
+    if ((Empreinte $la) -ne $f.sha256) { throw 'un fichier est arrivé abîmé. Recommence.' }
+  }
+  $ouvert = @(Get-Process 'Carnet LMU' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Ou\*" })
+  foreach ($p in $ouvert) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(15000)) { throw 'ferme Carnet LMU, puis recommence.' } }
+  $poses = @()
+  try {
+    foreach ($f in $faire) {
+      $ici = Join-Path $Ou $f.chemin; $la = Join-Path $avant $f.chemin
+      if (Test-Path -LiteralPath $ici) { New-Item -ItemType Directory -Force (Split-Path $la) | Out-Null; Copy-Item -LiteralPath $ici $la }
+      $poses += $f; New-Item -ItemType Directory -Force (Split-Path $ici) | Out-Null; Copy-Item -LiteralPath (Join-Path $temp $f.chemin) $ici -Force
+    }
+  } catch {
+    foreach ($f in $poses) { $la = Join-Path $avant $f.chemin; if (Test-Path -LiteralPath $la) { Copy-Item -LiteralPath $la (Join-Path $Ou $f.chemin) -Force } }
+    throw
+  }
+  Write-Host "  C'est à jour.$(if ($v.nouveau) { "`n`n  " + $v.nouveau })`n"
+  if (-not $Essai) { Start-Process "$Ou\Carnet LMU.exe"; Start-Sleep 4 }
+} catch { Write-Host "`n  Pas de mise à jour : $($_.Exception.Message)`n  Ton outil et ton carnet n'ont pas changé.`n" -ForegroundColor Yellow; exit 1 }
+finally { foreach ($d in $temp, $avant) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } } }

@@ -1,0 +1,51 @@
+import * as THREE from '/js/three/three.module.js';
+const lisse = t => t * t * (3 - 2 * t), deg = Math.PI / 180, RAYON = 6371008.8;
+export const CAMPAGNE = {
+  'le-mans': [['#7f9a55', '#93a65c', '#6b8748', '#b7a968'], '#3f5e38', 1, 190, .42, .16], silverstone: [['#7ba556', '#8fae5c', '#6a934a', '#bcb06a'], '#46663a', 1, 230, .24, .05], spa: [['#6f9a4b', '#7fa856', '#628b42', '#8aa75c'], '#2f5038', .5, 170, .82, .04],
+  monza: [['#6f8f4e', '#7f9a55', '#8b9a5a', '#a99f6a'], '#3f6038', .35, 130, .42, .5], imola: [['#86985a', '#a39a62', '#6f8f4e', '#8f8a55'], '#4b6b3e', .3, 120, .34, .16], barcelone: [['#8f9160', '#a59b69', '#7b8a53', '#97905f'], '#42603c', .15, 120, .62, .16],
+  castellet: [['#7f8659', '#8f8c62', '#6f7d50', '#a0976b'], '#46623d', 0, 160, .82, .02], portimao: [['#8b8b5b', '#9c9565', '#7a8350', '#a3936a'], '#54703f', 0, 200, .56, .02], cota: [['#97935f', '#a89f69', '#7f8a54', '#8c7a55'], '#566c40', .2, 260, .4, .05],
+  daytona: [['#7f9458', '#8c9a62', '#6f8a4e', '#949462'], '#3f5f3c', 0, 180, .74, .22], sebring: [['#8a9a5c', '#7f9458', '#97a065', '#6f8a4e'], '#4c6b3c', .2, 260, .32, .02], 'road-atlanta': [['#7d9458', '#8a9b5e', '#6f864e', '#93965f'], '#4d6638', 0, 200, .9, .03],
+  'watkins-glen': [['#7f9f55', '#95a35c', '#6b8f48', '#b0a566'], '#4e6b3a', .3, 210, .68, .02], indianapolis: [['#7f9a50', '#8fa257', '#6d8b48', '#a89d63'], '#48683a', .15, 260, .26, .5], 'laguna-seca': [['#b7a066', '#c2ac74', '#a9955c', '#b09a62'], '#56693f', 0, 300, .36, .04],
+  'long-beach': [['#9b9a94', '#b0aba0', '#8a8d8e', '#a59a8c'], '#5d7a48', 0, 70, .05, 1], interlagos: [['#b08f78', '#a89c8e', '#98a068', '#b7a596'], '#4f7a3e', 0, 60, .24, 1], fuji: [['#7a9a52', '#89a35a', '#6b8b48', '#93a05e'], '#35573a', 0, 130, .86, .06],
+  bahrein: [['#d8c092', '#ccb383', '#dfc99e', '#c6ab7b'], '#8f8a58', 0, 900, .01, .03], lusail: [['#d2b88c', '#c9ad80', '#dcc59c', '#bfa477'], '#8f8a58', 0, 900, .01, .04],
+};
+const VILLES = {
+  cota: [[30.2655, -97.744, 900, 260, 26]], interlagos: [[-23.565, -46.65, 2600, 165, 46], [-23.612, -46.697, 1500, 155, 30], [-23.65, -46.712, 1300, 105, 24]], monza: [[45.4845, 9.192, 900, 231, 10], [45.478, 9.156, 300, 209, 3]],
+  lusail: [[25.4215, 51.504, 700, 301, 14], [25.373, 51.545, 1500, 130, 24], [25.322, 51.529, 1200, 300, 34]], bahrein: [[26.24, 50.58, 1600, 240, 26]], 'long-beach': [[34.0505, -118.254, 1000, 310, 24]], daytona: [[29.215, -81.004, 3800, 92, 30]],
+};
+const CENTRES = { cota: [30.134742, -97.6339605], interlagos: [-23.701691, -46.6972845], monza: [45.621611, 9.2887765], lusail: [25.490475, 51.45375075], bahrein: [26.0314879, 50.5144595], 'long-beach': [33.76383005, -118.1907105], daytona: [29.18507215, -81.0687024] };
+export function terrain(L) {
+  const { d, relief } = L, n = d.length, l = d.map(Math.log);
+  return (x, y) => { const r = Math.log(Math.max(d[0], Math.min(d[n - 1], Math.hypot(x, y)))), a = ((Math.atan2(y, x) / Math.PI / 2 * 72) % 72 + 72) % 72, i = Math.floor(a), f = a - i, j2 = (i + 1) % 72; let j = 0; while (j < n - 2 && l[j + 1] < r) j++; const g = (r - l[j]) / (l[j + 1] - l[j]), v = (p, q) => relief[p * n + q]; return (v(i, j) * (1 - f) + v(j2, j) * f) * (1 - g) + (v(i, j + 1) * (1 - f) + v(j2, j + 1) * f) * g; };
+}
+export function silhouettes(c, L, U, R, saison, sansFuji) {
+  const P = [], A = [], I = [], pt = (az, el, plan, h, z) => { const k = 1000; P.push(Math.cos(el) * Math.cos(az) * k, Math.sin(el) * k, Math.cos(el) * Math.sin(az) * k); A.push(plan, h, z); return P.length / 3 - 1; };
+  [...L.plans].reverse().forEach((Q, r) => { const plan = L.plans.length - 1 - r, n = 1440, pas = Q.a.length / n; let avant = null; const bruit = Array.from({ length: 512 }, R), br = u => { const i = Math.floor(u), f = lisse(u - i); return bruit[i & 511] * (1 - f) + bruit[i + 1 & 511] * f - .5; };
+    for (let i = 0; i <= n; i++) { const u = (i % n) * pas, a = Math.floor(u), f = u - a, q = (a + 1) % 360, fuji = sansFuji && Math.abs(((u - 176 + 540) % 360) - 180) < 26; let e = Q.a[a] * (1 - f) + Q.a[q] * f, z = Q.z[a] * (1 - f) + Q.z[q] * f; if (fuji) e = Math.min(e, 2.2); const mont = Math.max(0, e); e += (br(u * 2.1) * .1 + br(u * 5.3 + 70) * .05) * Math.min(1.6, mont) + br(u * 9 + 31 * plan) * .035; const az = u * deg, b = pt(az, -.03, plan, 0, z), h = pt(az, e * deg, plan, 1, z); if (avant != null) I.push(avant, avant + 1, b, b, avant + 1, h); avant = b; } });
+  const [la, lo] = CENTRES[c] ?? [0, 0]; for (const [vla, vlo, etendue, haut, n] of VILLES[c] ?? []) { const x = (vlo - lo) * deg * RAYON * Math.cos(la * deg), y = -(vla - la) * deg * RAYON; for (let i = 0; i < n; i++) { const g = (R() + R() + R()) / 1.5 - 1, g2 = R() * 2 - 1, tx = x + g * etendue, ty = y + g2 * etendue, d = Math.hypot(tx, ty), h = i ? haut * (.28 + .55 * R() * (1 - Math.abs(g) * .6)) : haut, w = (18 + R() * 22) / d, az = Math.atan2(ty, tx), bas = d * d / (2 * RAYON) * .87 / d, e = h / d - bas; if (e < .001) continue; const a = pt(az - w, -.01, 3, 0, h), b = pt(az + w, -.01, 3, 0, h), s = pt(az - w, e, 3, 1, h), t = pt(az + w, e, 3, 1, h); I.push(a, s, b, b, s, t); } }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('loinA', new THREE.Float32BufferAttribute(A, 3)); G.setIndex(I);
+  const neige = { hiver: 1500, printemps: 1900, automne: 2300 }[saison] ?? 2700, foret = new THREE.Color(CAMPAGNE[c]?.[1] ?? '#4b663c');
+  const o = new THREE.Mesh(G, new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, uniforms: { voile: U.voile, brume: U.brume, nuit: U.nuit, foret: { value: foret }, neige: { value: neige } }, vertexShader: 'attribute vec3 loinA; varying vec3 vA; varying vec3 vP; void main(){ vA = loinA; vP = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }', fragmentShader: `varying vec3 vA, vP; uniform float voile, nuit, neige; uniform vec3 brume, foret;
+void main(){ float ville = step(2.5, vA.x), plan = ville > .5 ? .7 : vA.x, haut = max(vP.y, 0.) / 1000.; float az = atan(vP.z, vP.x);
+  float ride = .5 + .28 * sin(az * 61. + sin(haut * 210. + az * 23.) * 1.6) + .22 * sin(az * 173. + haut * 420.); vec3 terre = brume * mix(vec3(.62, .72, .74), foret * 2.6 + .24, .5 - .26 * plan) * (.9 + .16 * ride * (1. - ville));
+  if (ville < .5) terre = mix(terre, brume * vec3(1.02, 1.05, 1.1), .75 * smoothstep(neige - 250., neige + 350., vA.z * vA.y + 160. * (ride - .5)));
+  float k = mix(.1, .46, plan * .9) + .2 * exp(-haut * 90.); vec3 c = mix(terre, brume, clamp(k, 0., .94)); if (ville > .5) c = mix(c, brume * vec3(.8, .86, .95), .5);
+  if (ville > .5 && nuit > .1) { vec2 q = floor(vec2(az * 2600., haut * 5200.)); float r = fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5); c += vec3(1., .78, .45) * step(.72, r) * .5 * nuit; }
+  gl_FragColor = vec4(c, voile);
+#include <colorspace_fragment>
+}` })); o.frustumCulled = false; o.renderOrder = -9; return o;
+}
+export function campagne(c, bruit64) {
+  const [champs, foret, haies, taille, bois, ville] = CAMPAGNE[c] ?? CAMPAGNE.silverstone, t = new THREE.DataTexture(Uint8Array.from(bruit64, v => v * 255), 64, 64, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; const sable = c === 'bahrein' || c === 'lusail';
+  return s => { Object.assign(s.uniforms, { bruitL: { value: t }, champ: { value: champs.map(k => new THREE.Color(k)) }, bosquet: { value: new THREE.Color(foret) }, regle: { value: new THREE.Vector4(taille, haies, bois * .82 + .06, sable ? 1 : ville >= 1 ? 2 : 0) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; varying float vPart; varying vec2 vSolL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = part; vSolL = position.xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying float vPart; varying vec2 vSolL; uniform sampler2D bruitL; uniform vec3 champ[4]; uniform vec3 bosquet; uniform vec4 regle;
+float hL(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float nL(vec2 p) { return texture2D(bruitL, (p.yx + .5) / 64.).r; }`).replace('#include <color_fragment>', `#include <color_fragment>
+if (vPart > .001) { vec2 p = vSolL; float px = length(fwidth(p)) + .01; vec3 k;
+  if (regle.w > .5 && regle.w < 1.5) { float d = nL(p / 420.) * .6 + nL(p / 130. + 9.) * .4; k = mix(champ[0], champ[1], d); k = mix(k, champ[2], smoothstep(.55, .8, nL(p / 260. + 21.))); k *= .93 + .14 * smoothstep(.3, .7, nL(p * vec2(.004, .016) + 3.)); }
+  else { vec2 q = mat2(.94, -.342, .342, .94) * p + 40. * (vec2(nL(p / 300.), nL(p / 300. + 17.)) - .5); q /= regle.x * vec2(1.45, 1.); q.x += floor(q.y) * .37; vec2 i = floor(q), f = fract(q); float h = hL(i), h2 = hL(i + 7.); k = h < .34 ? champ[0] : h < .62 ? champ[1] : h < .88 ? champ[2] : champ[3]; k *= .9 + .2 * h2;
+    float raie = sin((h2 > .5 ? p.x : p.y) * (h > .5 ? .9 : .5)); k *= 1. + .05 * raie * smoothstep(3., .6, px); vec2 b = min(f, 1. - f) * regle.x * vec2(1.45, 1.); float bord = min(b.x, b.y); k = mix(k, regle.w > 1.5 ? vec3(.24, .25, .27) : bosquet * .9, (regle.w > 1.5 ? .7 : regle.y) * smoothstep(5. + px, 2., bord) * smoothstep(60., 12., px)); 
+    float b2 = nL(p / 260. + vec2(31., 7.)) + (nL(p / 60.) - .5) * .12; k = mix(k, bosquet * (.82 + .36 * nL(p / 14.)), smoothstep(regle.z + .02, regle.z - .03, b2)); }
+  diffuseColor.rgb = mix(diffuseColor.rgb, k, vPart); }`); };
+}

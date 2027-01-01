@@ -1,0 +1,88 @@
+import * as THREE from '/js/three/three.module.js';
+import { greffer } from './nature.js';
+const APRES = { profondeur: { value: null }, taille: { value: new THREE.Vector2(1, 1) }, actif: { value: 0 } };
+export const COUCHE_NOMS = 1, AUTOS = 4;
+export const nomNet = mat => greffer(mat, 'net', s => { Object.assign(s.uniforms, { profS: APRES.profondeur, tailleS: APRES.taille, actifS: APRES.actif }); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D profS; uniform vec2 tailleS; uniform float actifS;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (actifS > .5 && texture2D(profS, gl_FragCoord.xy / tailleS).x < gl_FragCoord.z - 1e-7) discard;'); });
+const SOMMET = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const BRUIT = 'float grainE(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }';
+const CREUX = `${BRUIT}
+varying vec2 u; uniform highp sampler2D prof; uniform mat4 inv, invVue, avant; uniform vec2 pas; uniform float ech, force, flou; uniform mat4 versAuto[${AUTOS}], autoAvant[${AUTOS}]; uniform vec3 bas[${AUTOS}], haut[${AUTOS}];
+vec3 lieu(vec2 q, float d) { vec4 v = inv * vec4(vec3(q, d) * 2. - 1., 1.); return v.xyz / v.w; }
+vec3 lieu(vec2 q) { return lieu(q, texture2D(prof, q).x); }
+void main(){
+  float d = texture2D(prof, u).x; vec3 P = lieu(u, d); float loin = -P.z, o = 1.;
+  if (d < 1. && force > 0. && loin < 420.) {
+    vec3 a = lieu(u + vec2(pas.x, 0.)) - P, b = P - lieu(u - vec2(pas.x, 0.)), c = lieu(u + vec2(0., pas.y)) - P, e = P - lieu(u - vec2(0., pas.y));
+    vec3 N = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(c.z) < abs(e.z) ? c : e));
+    float R = .75 + .022 * loin, r = min(R * ech / loin, .11), tour = dot(floor(mod(gl_FragCoord.xy, 4.)), vec2(.25, .0625)) * 6.2832, s = 0.; vec2 forme = vec2(pas.x / pas.y, 1.);
+    for (int i = 0; i < 12; i++) { float k = (float(i) + .5) / 12., g = tour + float(i) * 2.39996; vec2 q = u + vec2(cos(g), sin(g)) * sqrt(k) * r * forme; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) continue; vec3 v = lieu(q) - P; float vv = dot(v, v), f = max(0., 1. - vv / (R * R)); s += f * f * max(0., dot(v, N) - .012 * R - .0009 * loin) / (vv + .012 * R * R) * R; }
+    o = 1. - force * min(.76, s * .165) * (1. - smoothstep(200., 420., loin));
+    /* sous une voiture, la lumière n'entre pas : le noir est au plus près des pneus et s'éteint en quelques dizaines de centimètres */
+    if (loin < 90.) { vec4 M = invVue * vec4(P, 1.); for (int i = 0; i < ${AUTOS}; i++) { if (haut[i].x < 0.) continue; vec3 l = (versAuto[i] * M).xyz; if (l.y > .16 || l.y < -.5) continue; vec2 q = max(abs(l.xz) - vec2(.8, 2.05), 0.); float e = length(q); o *= 1. - force * .62 * pow(max(0., 1. - e / .55), 1.6) * (1. - smoothstep(.05, .16, l.y)); } }
+  }
+  vec2 v = vec2(0.); float auto_ = 0.;
+  if (flou > 0.) {
+    vec4 M = invVue * vec4(P, 1.); vec4 A = avant * M;
+    for (int i = 0; i < ${AUTOS}; i++) { vec3 l = (versAuto[i] * M).xyz; if (all(greaterThan(l, bas[i])) && all(lessThan(l, haut[i]))) { A = autoAvant[i] * vec4(l, 1.); auto_ = 1.; break; } }
+    if (A.w > 0.) v = (u - (A.xy / A.w * .5 + .5)) * flou; float n = length(v); if (n > .011) v *= .011 / n;
+  }
+  gl_FragColor = vec4(o, v, auto_);
+}`;
+const LISSE = 'varying vec2 u; uniform sampler2D img; uniform highp sampler2D prof; uniform vec2 pas; uniform float proche, lointain; float dist(vec2 q) { float d = texture2D(prof, q).x; return proche * lointain / (lointain - d * (lointain - proche)); } void main(){ vec4 c = texture2D(img, u); float d0 = dist(u), o = 0., w = 0.; for (int i = 0; i < 16; i++) { vec2 q = u + pas * (vec2(float(i - (i / 4) * 4), float(i / 4)) - 2.); float k = 1. / (.015 + abs(dist(q) - d0) / d0); o += texture2D(img, q).r * k; w += k; } gl_FragColor = vec4(o / w, c.gba); }';
+const CLAIR = 'varying vec2 u; uniform sampler2D img; uniform vec2 pas; uniform float seuil, nuit; vec3 g(vec2 q) { vec3 c = min(texture2D(img, q).rgb, 1.); float l = mix(dot(c, vec3(.3, .59, .11)), max(c.r, max(c.g, c.b)), nuit); return c * c * smoothstep(seuil, 1., l); } void main(){ gl_FragColor = vec4((g(u + pas * vec2(-1., -1.)) + g(u + pas * vec2(1., -1.)) + g(u + pas * vec2(-1., 1.)) + g(u + pas)) * .25, 1.); }';
+const ETALE = 'varying vec2 u; uniform sampler2D img; uniform vec2 pas; void main(){ vec3 c = texture2D(img, u).rgb * .25; for (int i = 0; i < 4; i++) { vec2 d = vec2(i < 2 ? -1. : 1., i == 0 || i == 2 ? -1. : 1.); c += texture2D(img, u + d * pas * 1.2).rgb * .125; vec2 e = i < 2 ? vec2(i == 0 ? -2. : 2., 0.) : vec2(0., i == 2 ? -2. : 2.); c += texture2D(img, u + e * pas * 1.2).rgb * .0625; } gl_FragColor = vec4(c, 1.); }';
+const LOIN = `${BRUIT}
+varying vec2 u; uniform sampler2D img; uniform highp sampler2D prof; uniform vec2 taille; uniform float proche, lointain, nette, fond;
+float dist(vec2 q) { float d = texture2D(prof, q).x; return proche * lointain / (lointain - d * (lointain - proche)); }
+void main(){ float d0 = dist(u), r = fond * smoothstep(nette * 1.9, nette * 8., d0), g = grainE(gl_FragCoord.xy) * 6.2832; vec4 c = vec4(0.); if (r * taille.y > .5) { vec2 k = vec2(taille.y / taille.x, 1.) * r;
+  for (int i = 0; i < 10; i++) { float a = g + float(i) * 2.39996; vec2 q = u + vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / 10.) * k; float e = smoothstep(nette * 1.5, nette * 2., dist(q)); vec3 t = texture2D(img, q).rgb; e *= 1. + 1.5 * smoothstep(.8, 1., max(t.r, t.g)); c += vec4(t * e, e); } c /= 25.; } gl_FragColor = c; }`;
+const FINALE = `${BRUIT}
+varying vec2 u; uniform sampler2D img, creux, l1, l2, l3; uniform highp sampler2D prof; uniform vec2 pasC, p1, p2, p3, taille; uniform sampler2D loinI; uniform float lueur, part, flou, proche, lointain, nette, fond, relief, chaleur, temps;
+float dist(vec2 q) { float d = texture2D(prof, q).x; return proche * lointain / (lointain - d * (lointain - proche)); }
+vec3 douce(sampler2D t, vec2 p) { return (texture2D(t, u + p * vec2(-.5, -.5)).rgb + texture2D(t, u + p * vec2(.5, -.5)).rgb + texture2D(t, u + p * vec2(-.5, .5)).rgb + texture2D(t, u + p * .5).rgb) * .25; }
+void main(){
+  float d0 = dist(u), o = 0., w = 0.; vec2 uc = u;
+  /* l'air chaud : au loin, l'image tremble à peine ; jamais le ciel, jamais ce qui est près */
+  if (chaleur > .01 && d0 > 140. && d0 < 5000.) { float y = u.y * 210., a = chaleur * smoothstep(140., 620., d0) * (1. - smoothstep(2600., 5000., d0)); vec2 t = vec2(sin(y + temps * 5.1 + 3. * sin(u.x * 41. + temps * 1.3)), sin(y * 1.7 - temps * 6.3 + 2. * sin(u.x * 67.))) * vec2(1., .7) * a * .00052; if (dist(u + t) > 130.) uc += t; }
+  vec4 base = texture2D(img, uc); vec3 c = base.rgb;
+  for (int i = 0; i < 4; i++) { vec2 q = u + pasC * vec2(i < 2 ? -1. : 1., i == 0 || i == 2 ? -1. : 1.); float k = 1. / (.02 + abs(dist(q) - d0) / d0); o += texture2D(creux, q).r * k; w += k; } o /= w;
+  if (flou > 0.) { vec4 m = texture2D(creux, u); vec2 v = m.yz; float n = length(v * taille); if (n > 1.2) { float s = 1., g = grainE(gl_FragCoord.xy) - .5; for (int i = 0; i < 6; i++) { vec2 q = u + v * ((float(i) + .5 + g) / 6. - .5); float k = 1. - abs(texture2D(creux, q).a - m.a); c += texture2D(img, q).rgb * k; s += k; } c /= s; } }
+  /* l'arrière-plan un peu flou, comme avec un vrai objectif ; ce qui est devant reste net */
+  if (fond > 0.) { float r = fond * smoothstep(nette * 1.9, nette * 8., d0) * taille.y; if (r > .6) { vec2 p = 1. / taille, k = vec2(1.2, -1.2); vec4 t = texture2D(loinI, u + p * k.xx) + texture2D(loinI, u + p * k.xy) + texture2D(loinI, u + p * k.yx) + texture2D(loinI, u + p * k.yy); if (t.a > .05) c = mix(c, t.rgb / t.a, smoothstep(.6, 2.2, r)); } }
+  c *= mix(1., o, part); vec3 l = douce(l1, p1) * .5 + douce(l2, p2) * .32 + douce(l3, p3) * .28; c += l * lueur * part * (1. - c * .6);
+  /* couleurs : un peu plus de relief, des ombres à peine bleues, des lumières à peine chaudes, les bords un peu plus sombres */
+  vec3 s = clamp(c, 0., 1.); s = mix(s, s * s * (3. - 2. * s), .13 + relief); float y = dot(s, vec3(.3, .59, .11)); s = mix(vec3(y), s, 1.08); s += (vec3(.012, .004, -.012) * smoothstep(.35, .95, y) + vec3(-.006, 0., .011) * (1. - smoothstep(.0, .4, y))); vec2 b = (u - .5) * vec2(1.05, .95); s *= 1. - .3 * smoothstep(.16, .52, dot(b, b));
+  c = mix(c, s, part) + (grainE(gl_FragCoord.xy + 7.) - .5) / 255.; gl_FragColor = vec4(c, base.a);
+}`;
+export function cinema(rendu, { lueur = 1, vitesse = 1, relief = 0 } = {}) {
+  if (!rendu.extensions.has('EXT_color_buffer_float') && !rendu.extensions.has('EXT_color_buffer_half_float')) return null;
+  const T = new THREE.Vector2(), cible = (l, h, o) => new THREE.WebGLRenderTarget(l, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
+  const I = new THREE.WebGLRenderTarget(4, 4, { samples: 4, colorSpace: THREE.SRGBColorSpace, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); I.texture.internalFormat = 'RGBA8'; I.isXRRenderTarget = true;
+  const G = cible(2, 2, { type: THREE.HalfFloatType }), C = cible(2, 2, { type: THREE.HalfFloatType }), D = cible(2, 2, { type: THREE.HalfFloatType }), L = [0, 1, 2].map(() => cible(2, 2)), E = [0, 1, 2].map(() => cible(2, 2)), v2 = () => ({ value: new THREE.Vector2() }), M4 = n => ({ value: Array.from({ length: n }, () => new THREE.Matrix4()) }), V3 = n => ({ value: Array.from({ length: n }, () => new THREE.Vector3()) });
+  const mat = (f, uniforms) => new THREE.ShaderMaterial({ vertexShader: SOMMET, fragmentShader: f, uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending }), tex = t => ({ value: t });
+  const mC = mat(CREUX, { prof: tex(I.depthTexture), inv: M4(1), invVue: M4(1), avant: M4(1), pas: v2(), ech: { value: 1 }, force: { value: 1 }, flou: { value: 0 }, versAuto: M4(AUTOS), autoAvant: M4(AUTOS), bas: V3(AUTOS), haut: V3(AUTOS) }); for (const k of ['inv', 'invVue', 'avant']) mC.uniforms[k].value = new THREE.Matrix4();
+  const mB = mat(CLAIR, { img: tex(I.texture), pas: v2(), seuil: { value: .9 }, nuit: { value: 0 } }), mE = mat(ETALE, { img: tex(null), pas: v2() });
+  const mF = mat(FINALE, { img: tex(I.texture), creux: tex(D.texture), l1: tex(E[0].texture), l2: tex(E[1].texture), l3: tex(E[2].texture), prof: tex(I.depthTexture), pasC: v2(), p1: v2(), p2: v2(), p3: v2(), taille: v2(), lueur: { value: .1 }, part: { value: 1 }, flou: { value: 0 }, proche: { value: .4 }, lointain: { value: 9e3 }, nette: { value: 10 }, fond: { value: 0 }, relief: { value: relief }, chaleur: { value: 0 }, temps: { value: 0 }, loinI: tex(G.texture) }), mP = mat(LOIN, { img: tex(I.texture), prof: tex(I.depthTexture), taille: v2(), proche: { value: .4 }, lointain: { value: 9e3 }, nette: { value: 10 }, fond: { value: 0 } });
+  const mL = mat(LISSE, { img: tex(C.texture), prof: tex(I.depthTexture), pas: v2(), proche: { value: .4 }, lointain: { value: 9e3 } }), toutes = [mC, mL, mB, mE, mP, mF];
+  const plan = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)).setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2)), mF), S = new THREE.Scene(), O = new THREE.OrthographicCamera(); plan.frustumCulled = false; S.add(plan);
+  const passe = (m, vers) => { plan.material = m; rendu.setRenderTarget(vers); rendu.render(S, O); }, vp = new THREE.Matrix4(), vpAvant = new THREE.Matrix4(), vues = new WeakMap(); let lie = false, vif = 1, l0 = 0, h0 = 0;
+  const caler = () => { rendu.getDrawingBufferSize(T); const l = T.x, h = T.y; if (l === l0 && h === h0) return; l0 = l; h0 = h; lie = false; const d = k => [Math.max(2, Math.ceil(l / k)), Math.max(2, Math.ceil(h / k))]; I.setSize(l, h); C.setSize(...d(2)); G.setSize(...d(2)); mP.uniforms.taille.value.set(l, h); D.setSize(...d(2)); [4, 8, 16].forEach((k, i) => { L[i].setSize(...d(k)); E[i].setSize(...d(k)); }); const U = mF.uniforms, p = (u, t) => u.value.set(1 / t.width, 1 / t.height); p(mC.uniforms.pas, C); p(mL.uniforms.pas, C); p(U.pasC, C); p(U.p1, E[0]); p(U.p2, E[1]); p(U.p3, E[2]); U.taille.value.set(l, h); APRES.taille.value.set(l, h); };
+  return {
+    actif: true,
+    rendre(scene, cam, { part = 1, nuit = 0, autos = [], dt = 0, coupe = false, noms = false, flou = 1, nette = 10, fond = 0, chaleur = 0 } = {}) {
+      if (!this.actif || part <= .001) { APRES.actif.value = 0; lie = false; return rendu.render(scene, cam); }
+      const info = rendu.info.autoReset; rendu.info.autoReset = false; rendu.info.reset(); caler(); APRES.actif.value = 0; const masque = cam.layers.mask; if (noms) cam.layers.disable(COUCHE_NOMS); rendu.setRenderTarget(I); rendu.render(scene, cam); const U = mC.uniforms, F = mF.uniforms;
+      vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (dt > 0) vif += (Math.min(1.2, .005 / dt) - vif) * .3; const f = lie && dt > 0 && !coupe ? vif * vitesse * flou * part : 0; U.flou.value = F.flou.value = f; U.avant.value.copy(vpAvant); U.inv.value.copy(cam.projectionMatrixInverse); U.invVue.value.copy(cam.matrixWorld); U.ech.value = cam.projectionMatrix.elements[5] / 2; U.force.value = part;
+      for (let i = 0; i < AUTOS; i++) { const g = autos[i]; if (!g) { U.bas.value[i].setScalar(1); U.haut.value[i].setScalar(-1); continue; } const m = g.matrixWorld, a = vues.get(g); U.bas.value[i].set(-1.25, .035, -2.75); U.haut.value[i].set(1.25, 1.75, 2.75); U.versAuto.value[i].copy(m).invert(); U.autoAvant.value[i].multiplyMatrices(vpAvant, a ?? m); if (a) a.copy(m); else vues.set(g, m.clone()); }
+      vpAvant.copy(vp); lie = true; passe(mC, C); mL.uniforms.proche.value = cam.near; mL.uniforms.lointain.value = cam.far; passe(mL, D);
+      mB.uniforms.seuil.value = .93 - .38 * nuit; mB.uniforms.nuit.value = nuit; mB.uniforms.pas.value.set(1 / l0, 1 / h0); passe(mB, L[0]); for (let i = 0; i < 3; i++) { mE.uniforms.img.value = (i ? E[i - 1] : L[0]).texture; mE.uniforms.pas.value.set(1 / (i ? E[i - 1] : L[0]).width, 1 / (i ? E[i - 1] : L[0]).height); passe(mE, L[i] === L[0] ? E[0] : L[i]); if (i) { mE.uniforms.img.value = L[i].texture; mE.uniforms.pas.value.set(1 / L[i].width, 1 / L[i].height); passe(mE, E[i]); } }
+      F.lueur.value = (.16 + .6 * nuit) * lueur; F.part.value = part; F.chaleur.value = chaleur * part; F.temps.value = (F.temps.value + dt) % 628; F.nette.value = nette; F.fond.value = fond; F.proche.value = cam.near; F.lointain.value = cam.far; if (fond > 0) { for (const k of ['nette', 'fond', 'proche', 'lointain']) mP.uniforms[k].value = F[k].value; passe(mP, G); } passe(mF, null);
+      if (noms) { const e = rendu.shadowMap.autoUpdate, c = rendu.autoClear, k = scene.background; rendu.shadowMap.autoUpdate = false; rendu.autoClear = false; scene.background = null; rendu.clearDepth(); cam.layers.set(COUCHE_NOMS); APRES.profondeur.value = I.depthTexture; APRES.actif.value = 1; rendu.render(scene, cam); APRES.actif.value = 0; rendu.shadowMap.autoUpdate = e; rendu.autoClear = c; scene.background = k; }
+      cam.layers.mask = masque; rendu.info.autoReset = info;
+    },
+    couper() { lie = false; },
+    async pret() { for (const m of toutes) { plan.material = m; await rendu.compileAsync(S, O).catch(() => {}); } },
+    fin() { for (const t of [I, G, C, D, ...L, ...E]) t.dispose(); I.depthTexture?.dispose(); for (const m of toutes) m.dispose(); plan.geometry.dispose(); if (APRES.profondeur.value === I.depthTexture) APRES.profondeur.value = null; },
+  };
+}
+export const proches = (premiere, autres, oeil) => [premiere, ...autres.filter(g => g !== premiere && g.visible).map(g => [g.position.distanceToSquared(oeil), g]).filter(x => x[0] < 8100).sort((a, b) => a[0] - b[0]).map(x => x[1])].filter(Boolean).slice(0, AUTOS);

@@ -1,0 +1,72 @@
+import * as THREE from '/js/three/three.module.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+const RB = ['#d5323b', '#f7f5f0'], VB = ['#35a877', '#f7f5f0'], NEUTRE = ['#8d929b', '#f1efe9'], TRICOLORE = { fond: '#35a877' };
+const LIEUX = {
+  castellet: { eau: '#3f7f86', sol: '#5d7350', plaine: '#6b7657', essence: 'pin', vibreur: RB, partout: true },
+  monza: { recul: 24, eau: '#4f8a93', sol: '#4f6b3f', plaine: '#4b663c', essence: 'feuillu', vibreur: RB, bouts: [[.095, .13, RB, TRICOLORE], [.305, .335, RB, TRICOLORE], [.63, .672, RB, TRICOLORE]] },
+  imola: { eau: '#86a58c', sol: '#6f8f4e', plaine: '#66854a', essence: 'feuillu', vibreur: VB },
+  spa: { recul: 20, eau: '#4f7f8a', sol: '#4f7a42', plaine: '#47703c', essence: [['sapin', .72], ['feuillu', .28]], vibreur: ['#dc3b36', '#f3c33f'] },
+  cota: { eau: '#4b5f63', sol: '#8f8d5c', plaine: '#8f8f5e', essence: 'chene', vibreur: ['#d84b46', '#d84b46', '#d84b46', '#f7f5f0'], ext: ['#2f8f96', '#f7f5f0'] },
+  'le-mans': { recul: 26, eau: '#4d7688', sol: '#6f8a4e', plaine: '#6a8349', essence: [['pin', .6], ['feuillu', .4]], vibreur: ['#f7f5f0', '#66717b'], partout: true, pres: .55, arche: .1082 },
+  fuji: { mont: true, eau: '#5d8f86', sol: '#6f8f4e', plaine: '#5c7c45', essence: [['sapin', .5], ['cerisier', .5]], vibreur: RB, signature: 'printemps' },
+  barcelone: { eau: '#5b8a80', sol: '#8d8d5c', plaine: '#8b8c5b', essence: [['pin', .6], ['chene', .4]], vibreur: RB, ext: RB, fondExt: '#3dbb6c' },
+  daytona: { eau: '#4f6f78', sol: '#92a066', plaine: '#8c9a62', essence: [['palmier', .6], ['chene', .4]], vibreur: ['#f0c132', '#f0c132'], soir: true },
+  indianapolis: { eau: '#5c7f86', sol: '#6f8f4e', plaine: '#688749', essence: 'feuillu', vibreur: ['#3a5f9e', '#f7f5f0'], recul: 10 },
+  'laguna-seca': { eau: '#5f8f84', sol: '#b39c62', plaine: '#b09a61', essence: 'chene', vibreur: RB, ext: ['#3fa595', '#3fa595'] },
+  'long-beach': { eau: '#2f6f8f', sol: '#8d8f8c', plaine: '#858885', essence: [['palmier', .8], ['chene', .2]], vibreur: NEUTRE },
+  portimao: { eau: '#3d6670', sol: '#8a8a59', plaine: '#888957', essence: 'chene', vibreur: RB, ext: RB, fondExt: '#4f97a5' },
+  'road-atlanta': { recul: 18, eau: '#5a7f78', sol: '#7d9458', plaine: '#6f864e', essence: [['feuillu', .7], ['pin', .3]], vibreur: ['#f0c132', '#f7f5f0'], signature: 'automne' },
+  sebring: { eau: '#4f7b84', sol: '#92a066', plaine: '#8c9a62', essence: [['palmier', .5], ['chene', .5]], vibreur: NEUTRE },
+  'watkins-glen': { recul: 18, eau: '#4f7f8a', sol: '#5f9a4a', plaine: '#578f44', essence: [['feuillu', .8], ['sapin', .2]], vibreur: ['#f0c132', '#e2783f'], signature: 'automne' },
+  bahrein: { eau: '#3f9fb0', sol: '#d9bd8c', plaine: '#cfb281', essence: [['palmier', 1, 13], ['chene', 1, 6.5]], vibreur: NEUTRE, recul: 8, dore: true, tentes: true, tour: [-292, -444, 17, 46] },
+  lusail: { eau: '#4f97a5', sol: '#d6b98f', plaine: '#ccae84', essence: [['palmier', 1, 13], ['chene', 1, 6.5]], vibreur: NEUTRE, recul: 8, soir: true },
+  silverstone: { eau: '#5b8290', sol: '#6f8f4e', plaine: '#688749', essence: 'feuillu', vibreur: NEUTRE },
+  interlagos: { eau: '#2f5f5c', sol: '#7a9148', plaine: '#71883f', essence: [['feuillu', .8], ['palmier', .2]], vibreur: ['#e6d84a', '#f7f5f0'], recul: 10 },
+};
+export const vibreursInconnus = Object.keys(LIEUX).filter(c => LIEUX[c].vibreur === NEUTRE);
+const FEUILLES = { printemps: ['#8fbf55', '#a6cc66', '#76ad4e'], ete: ['#4d8743', '#5f9a4a', '#3f7540'], automne: ['#d08a35', '#b9582c', '#dda843', '#8f8f42', '#a8472c'], hiver: ['#8d7a68', '#7b6b5c', '#9a8874'] }, TOUJOURS = { pin: ['#3f6a46', '#527a4b', '#35593f', '#63854f'], sapin: ['#28503d', '#315c42', '#234838', '#3b6748'], chene: ['#5b7a45', '#4c6b3d', '#6c8650', '#567046'], palmier: ['#6b9a4c', '#7daa55', '#5d8a45'] }, CERISIERS = ['#f3a9c4', '#f9c4d8', '#ee8fb3', '#fbd8e5'];
+export const feuillage = (e, s) => TOUJOURS[e] ?? (e === 'cerisier' && s === 'printemps' ? CERISIERS : FEUILLES[s]);
+export function saison(c) { const d = C.trier(D.sessions().filter(s => s.circuit === c && s.date))[0]?.date; if (!d) return LIEUX[c]?.signature ?? 'ete'; const j = +d.slice(5, 7) * 100 + +d.slice(8, 10); return j < 321 || j >= 1221 ? 'hiver' : j < 621 ? 'printemps' : j < 921 ? 'ete' : 'automne'; }
+const gardes = new Map(); let repere = null, loinTous = null;
+const lointain = () => loinTous ??= fetch('/data/horizon.json').then(r => r.ok ? r.json() : {}).catch(() => (loinTous = null, {})), abords = c => fetch(`/data/abords/${c}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+const barrieresDe = c => fetch(`/data/barrieres/${c}.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+const reperes = () => repere ??= fetch('/data/decor/reperes.json').then(r => r.ok ? r.json() : {}).catch(() => (repere = null, {}));
+const degager = (A, anneaux) => { if (!anneaux) return A; const pris = new Set(); for (const p of anneaux) for (let i = 0; i + 3 < p.length; i += 2) for (let k = 0, n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 4) || 1; k < n; k++) { const x = p[i] + (p[i + 2] - p[i]) * k / n, y = p[i + 1] + (p[i + 3] - p[i + 1]) * k / n; for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) if (a * a + b * b < 32) pris.add(Math.round(x / 4) + a + ',' + (Math.round(y / 4) + b)); } const r = []; for (let i = 0; i < A.length; i += 2) if (!pris.has(Math.round(A[i] / 4) + ',' + Math.round(A[i + 1] / 4))) r.push(A[i], A[i + 1]); return r; };
+export async function decorVrai(c, net = false) {
+  const L = LIEUX[c]; if (!L) return null;
+  const cle = net ? `net/${c}` : c; if (!gardes.has(cle)) gardes.set(cle, Promise.all([fetch(`/data/decor/${c}.json`).then(r => r.ok ? r.json() : Promise.reject(new Error('décor absent'))), fetch(`/data/decor/${cle}.png`).then(r => r.blob()).then(b => createImageBitmap(b, { imageOrientation: 'flipY' })), reperes(), lointain(), abords(c), barrieresDe(c)]).catch(e => { console.warn(e); gardes.delete(cle); return null; }));
+  const r = await gardes.get(cle); if (!r) return null; const s = saison(c), [{ arbres: tous, toits, ...plus0 }, image, R, H, B, W] = r, vrais = R[c] ?? {}, libres = [...(vrais.emblemes?.senna ? [[...vrais.emblemes.senna.slice(0, 2), 13]] : []), ...(vrais.emblemes?.drapeaux ?? []).map(p => [p[0], p[1], 8]), ...(vrais.emblemes?.roues ?? []).map(p => [p[0], p[1], 18]), ...(vrais.emblemes?.hotel ? [[...vrais.emblemes.hotel.slice(0, 2), 42]] : [])], garde = degager(tous, vrais.anneaux), arbres = libres.length ? garde.filter((_, i) => { const j = i - i % 2; return !libres.some(([x, y, r]) => Math.hypot(garde[j] - x, garde[j + 1] - y) < r); }) : [...garde]; let plus = plus0, rangees = 0;
+  const sol = new THREE.Texture(image); sol.flipY = false; sol.colorSpace = THREE.SRGBColorSpace; sol.anisotropy = 16; sol.generateMipmaps = true; sol.minFilter = THREE.LinearMipmapLinearFilter; sol.needsUpdate = true;
+  if (B.rangs) { const J = c === 'long-beach' ? 16 : 9; for (const p of B.rangs) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), n = Math.max(1, Math.round(d / J)); for (let k = 0; k < n; k++) { arbres.push(p[i] + (p[i + 2] - p[i]) * k / n, p[i + 1] + (p[i + 3] - p[i + 1]) * k / n); rangees++; } } if (plus.especes) plus = { ...plus, especes: plus.especes + '0'.repeat(rangees) }; }
+  return { lieu: c, ...L, ...plus, ...vrais, loin: H[c], abords: B, barrieres: W, ...(B.gradins ? inedits(plus.gradins ?? [], B.gradins) : {}), image: sol, arbres, toits: toits.split(','), saison: s, essences: Array.isArray(L.essence) ? L.essence : [[L.essence, 1]] };
+}
+export const lumiere = (A, T) => T ? { ...A, sol: [T.plaine, T.sol], ...(T.soir ? { soleil: '#ffcf9a', force: 3, vers: [-1, .5, -.4], ciel: '#c3ccff', bas: '#55506a', diffus: 1.45 } : T.dore ? { soleil: '#ffd7a3', force: 3.5, vers: [-1, .58, .35], ciel: '#d9dcff', bas: '#7a6552', diffus: 1.35 } : { soleil: '#fff0da', force: 3.3, ciel: '#e4ecff', bas: '#6d6a55', diffus: 1.55 }), courbe: [1, 1, 1], traitFin: .07, mur: '#ece6da', lumieres: 0, vie: T.saison === 'automne' && T.essences.some(([e]) => e === 'feuillu') ? 'feuilles' : A.vie === 'petales' && T.saison !== 'printemps' || A.vie === 'feuilles' ? null : A.vie } : A;
+const peindre = (g, c) => { const n = g.attributes.position.count, t = new Float32Array(3 * n), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(t, 3 * i); g.setAttribute('color', new THREE.BufferAttribute(t, 3)); g.deleteAttribute('uv'); return g; };
+export function arbre(essence, fusionner, hiver, forme = 0) {
+  const boule = (r, x, y, z, a = 1) => peindre(new THREE.IcosahedronGeometry(r, 0).scale(1, a, 1).translate(x, y, z), '#ffffff'), tronc = (h, r) => peindre(new THREE.CylinderGeometry(r * .7, r, h, 5, 1, true).toNonIndexed().translate(0, h / 2, 0), '#8a6a50');
+  const cone = (r, h, y) => peindre(new THREE.ConeGeometry(r, h, 7, 1).toNonIndexed().translate(0, y, 0), '#ffffff');
+  if (essence === 'buisson') return fusionner([boule(.34, 0, .24, 0, .75), boule(.25, .3, .17, .1, .75), boule(.22, -.24, .15, .16, .8)]);
+  const branche = (x, z, h) => peindre(new THREE.CylinderGeometry(.012, .028, h, 4, 1, true).toNonIndexed().translate(0, h / 2, 0).rotateZ(-x).rotateX(z).translate(0, .42, 0), '#8a6a50');
+  if (forme) {
+    if (essence === 'sapin') return fusionner(forme === 1 ? [tronc(.18, .04), cone(.2, .4, .34), cone(.17, .36, .54), cone(.13, .32, .74), cone(.08, .26, .93)] : [tronc(.24, .055), cone(.34, .62, .46), cone(.22, .52, .8)]);
+    if (essence === 'palmier') return fusionner([tronc(forme === 1 ? 1 : .6, .035), ...Array.from({ length: forme === 1 ? 8 : 6 }, (_, i) => peindre(new THREE.ConeGeometry(.085, forme === 1 ? .36 : .5, 3, 1).toNonIndexed().scale(1, 1, .3).rotateX(Math.PI / 2 + (i % 2 ? .75 : .15)).translate(0, forme === 1 ? 1 : .6, .17).rotateY(i * Math.PI * 2 / (forme === 1 ? 8 : 6)), '#ffffff'))]);
+    if (essence === 'pin') return fusionner(forme === 1 ? [tronc(.82, .045), boule(.3, 0, .9, 0, .42), boule(.2, -.2, .76, .08, .45), boule(.17, .2, .68, -.1, .45)] : [tronc(.5, .055), boule(.31, 0, .62, 0, .72), boule(.22, .1, .84, -.05, .7), boule(.17, -.18, .5, .1, .7)]);
+    if (hiver) return fusionner(forme === 1 ? [tronc(.55, .045), branche(.5, .2, .5), branche(-.55, .1, .45), branche(.1, .55, .5), branche(.05, -.5, .45), boule(.2, 0, .86, 0, 1.2)] : [tronc(.5, .05), boule(.17, .15, .66, .05, 1), boule(.18, -.13, .74, -.06, 1.1), boule(.13, .02, .92, .06, 1)]);
+    return fusionner(forme === 1 ? [tronc(.35, .045), boule(.2, 0, .48, 0, 1.35), boule(.19, .02, .78, .02, 1.45), boule(.12, 0, 1.04, 0, 1.3)] : [tronc(.42, .07), boule(.28, .2, .56, .06, .8), boule(.29, -.18, .6, .12, .8), boule(.26, .02, .62, -.22, .8), boule(.25, .02, .82, .02, .8)]);
+  }
+  if (essence === 'sapin') return fusionner([tronc(.2, .05), cone(.3, .5, .4), cone(.23, .42, .66), cone(.15, .32, .9)]);
+  if (essence === 'palmier') return fusionner([tronc(.8, .045), ...Array.from({ length: 7 }, (_, i) => peindre(new THREE.ConeGeometry(.09, .46, 3, 1).toNonIndexed().scale(1, 1, .3).rotateX(Math.PI / 2 + .42).translate(0, .8, .2).rotateY(i * Math.PI * 2 / 7), '#ffffff'))]);
+  return fusionner(essence === 'pin' ? [tronc(.62, .055), boule(.36, 0, .72, 0, .5), boule(.24, .2, .6, .12, .5)] : hiver ? [tronc(.6, .05), boule(.26, 0, .68, 0, 1.1)] : [tronc(.4, .06), boule(.36, 0, .6, 0, .85), boule(.25, .17, .45, .14, .85)]);
+}
+export function rayures(couleurs, fond) {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 64; const x = c.getContext('2d'); couleurs.forEach((k, i) => { x.fillStyle = k; x.fillRect(0, i * 64 / couleurs.length, 32, 64 / couleurs.length); }); if (fond) { x.fillStyle = fond; x.fillRect(20, 0, 12, 64); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
+}
+function inedits(deja, B) {
+  const tour = g => { const P = []; for (let i = 2; i + 1 < g.length; i += 2) P.push([g[i], g[i + 1]]); const n = P.length / 2; return [P.slice(0, n), P.slice(n)]; };
+  const dans = ([x, y], Q) => { let r = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) { const a = Q[i], b = Q[j]; if (a[1] > y !== b[1] > y && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) r = !r; } return r; };
+  const formes = deja.map(g => { const [a, b] = tour(g); return [...a, ...b.reverse()]; });
+  const neufs = B.filter(g => { const [a, b] = tour(g), P = a.flatMap((p, i) => [.1, .5, .9].map(f => [p[0] + (b[i][0] - p[0]) * f, p[1] + (b[i][1] - p[1]) * f])); return P.filter(p => formes.some(Q => dans(p, Q))).length < P.length * .3; });
+  return { gradins: [...deja, ...neufs], neufs };
+}

@@ -1,0 +1,87 @@
+import * as THREE from '/js/three/three.module.js';
+import { mergeGeometries } from '/js/three/BufferGeometryUtils.js';
+import { teinte, boite } from './monuments.js';
+import { barre } from './emblemes.js';
+const B = (l, h, p, c, x = 0, y = 0, z = 0) => boite(l, h, p, c).translate(x, y, z);
+export const ALLURES = {
+  bahrein: { mur: '#e9dcc2', bande: '#b3202c', toit: 'toile', haut: '#fbf7ec', bord: '#d9c7a3', lames: '#d8c49c', pas: 4, podium: '#b3202c', etages: 1 },
+  barcelone: { mur: '#f0eeea', bande: '#23262d', toit: 'aile', haut: '#5d636b', bord: '#23262d', etages: 1, panneaux: '#23262d', podium: '#1f3f8c', compteur: [30, '#1f3f7a'] },
+  castellet: { mur: '#e6dfcc', bande: '#ddd5c0', toit: 'plat', haut: '#e9e3d3', bord: '#c9c0a8', etages: 1, podium: '#2a5fc0', drapeaux: ['#e8641b', '#5b3fa8', '#f4f4f2'], compteur: [17, '#23262d'] },
+  cota: { mur: '#eae9e5', bande: '#2a3038', toit: 'aile', haut: '#fbfaf7', bord: '#c8202c', etages: 2, podium: '#c8202c' },
+  daytona: { mur: '#e2e6eb', bande: '#1c3f94', toit: 'plat', haut: '#1f56b8', bord: '#f4f4f2', podium: '#c8202c', tentes: ['#2f6fd0', '#f4f4f2', '#8fc0ea', '#1c3f94', '#f4f4f2'], rangee: true, compteur: [38, '#1a1d26'] },
+  fuji: { mur: '#cfd2d5', bande: '#5a6069', toit: 'plat', haut: '#aeb4bb', bord: '#e9ebed', fond: 1.5, etages: 2, podium: '#c8202c', tour: [24, '#d9dcdf'] },
+  imola: { mur: '#efe9dc', bande: '#c8202c', toit: 'plat', haut: '#f7f5ef', bord: '#1f8a5b', podium: '#c8202c' },
+  indianapolis: { mur: '#c9c8c2', bande: '#2a2f38', toit: 'plat', haut: '#d6d9dc', bord: '#e9e9e6', tentes: ['#f4f4f2', '#c8202c', '#f4f4f2', '#23262f'], rangee: true, gradin: '#8b9097' },
+  interlagos: { mur: '#ece2c8', bande: '#1f7a3d', toit: 'plat', haut: '#efece2', bord: '#e9b92c', podium: '#1f7a3d', tour: [19, '#ece2c8'] },
+  'laguna-seca': { mur: '#dccdae', bande: '#44614f', toit: 'plat', haut: '#4c6b58', bord: '#e9e2cf' },
+  'le-mans': { mur: '#f2f1ec', bande: '#0f6b46', toit: 'plat', haut: '#fbfaf6', bord: '#eef0f1', panneaux: '#0f6b46', gradin: '#c9a227', podium: '#14418b', drapeaux: ['#1f56c4', '#f4f4f2', '#d5232f', '#f1c232', '#1f8a4c'], tour: [27, '#aeb2b6', 'ronde'] },
+  'long-beach': { mur: '#efeee9', bande: '#1f6f9c', toit: 'plat', haut: '#f4f4f2', bord: '#1f6f9c', tentes: ['#f4f4f2', '#d5232f', '#f4f4f2', '#1f6f9c', '#23262f'] },
+  lusail: { mur: '#ecdcc3', bande: '#7a1e3c', toit: 'vague', haut: '#f4e9d6', bord: '#d9bd8f', lames: '#dcc295', pas: 2.4, podium: '#7a1e3c', tour: [30, '#f1ece2'] },
+  monza: { mur: '#b9bdc1', bande: '#0f6b46', toit: 'aile', haut: '#82888f', bord: '#c9cdd1', fond: 1.6, vitres: '#26333d', podium: '#c8202c' },
+  portimao: { mur: '#f3f2ee', bande: '#20242c', toit: 'aile', haut: '#f7f7f4', bord: '#c8202c', etages: 1, podium: '#c8202c', tour: [22, '#f3f2ee'] },
+  'road-atlanta': { mur: '#e8e2d4', bande: '#1c3f94', toit: 'plat', haut: '#c9ccd0', bord: '#e9b92c', tentes: ['#f4f4f2', '#1c3f94', '#c8202c', '#f4f4f2', '#23262f', '#3f7fd0'] },
+  sebring: { mur: '#f1efe7', bande: '#1f5fa8', toit: 'plat', haut: '#e4e2da', bord: '#c8202c', etages: 1 },
+  silverstone: { mur: '#e9ebee', bande: '#14305f', toit: null, haut: '#fbfaf6', bord: '#14305f', podium: '#14305f' },
+  spa: { mur: '#c9ced3', bande: '#c8202c', toit: 'plat', haut: '#3b414b', bord: '#f1c232', lames: '#565e69', pas: 6, podium: '#c8202c', tour: [18, '#c9ced3'] },
+  'watkins-glen': { mur: '#edf0f2', bande: '#2f6fb0', toit: 'plat', haut: '#2f6fb0', bord: '#f4f4f2' },
+};
+export const facade = (b, nx, ny, u, toit) => { const x = b.x + ny * u, y = b.y - nx * u; for (let w = b.D / 2 + .4; w > -b.D / 2; w -= .5) if (toit(x + nx * w, y + ny * w) > -Infinity) return w; return null; };
+export function habillerStands({ lieu, mur, nx, ny, prof, e, toit, haut, hasard, garages = true, principal = true, boxes = [] }) {
+  const A = ALLURES[lieu]; if (!A) return null; const { L, D, vide } = mur, tx = ny, ty = -nx, cap = Math.atan2(nx, ny), n = Math.max(3, Math.round(L / 8)), m = L / n, F = [], gens = [], av = garages ? prof : .4, avance = Math.max(av + .6, Math.min(vide - 11, av + 2.2 * (A.fond ?? 1)));
+  const sol = (u, f) => haut(mur.x + tx * u + nx * (f + av), mur.y + ty * u + ny * (f + av)), cime = (u, f) => { const z = toit2(u, f), s = sol(u, f);   return mur.h && z - s > mur.h + 4 ? s + mur.h : z; }, toit2 = (u, f) => toit(mur.x + tx * u + nx * (f - 1.2), mur.y + ty * u + ny * (f - 1.2));
+  const poser = (g, u, z, w) => { F.push(g.rotateY(cap).translate(mur.x + tx * u + nx * w, z, mur.y + ty * u + ny * w)); }, h0 = 3.25 * e; let podium = Math.floor(n / 2), hauts = 0, max = 0;
+  const Z = Array.from({ length: n }, (_, i) => { const u = (i + .5) * m - L / 2, face = facade(mur, nx, ny, u, toit); return [face, face == null ? 0 : sol(u, face), face == null ? -Infinity : cime(u, face)]; });
+  const pente = (i, q) => { const a = Z[i - 1]?.[q] ?? NaN, b = Z[i][q], c = Z[i + 1]?.[q] ?? NaN, d = [b - a, c - b].filter(x => Math.abs(x) < 1.6); return d.length ? d.reduce((x, y) => x + y, 0) / d.length / m : 0; };
+  for (let i = 0; i < n; i++) {
+    const u = (i + .5) * m - L / 2, [face, z0, z1] = Z[i], ps = Math.atan(pente(i, 1)), pt = Math.atan(pente(i, 2)); if (z1 === -Infinity || z1 - z0 < 3.6 || (z1 - z0 > 15 && lieu !== 'silverstone')) continue; const H = z1 - z0, l = m + .05, grand = H > 6.4; hauts++; max = Math.max(max, H);
+    poser(B(l, .75, .16, A.bande).rotateZ(ps), u, z0 + h0 + .28, face + av + .1); if (A.bord !== A.bande) poser(B(l, .12, .18, A.bord).rotateZ(ps), u, z0 + h0 + .72, face + av + .1);
+    if (!boxes.some(b => Math.hypot(b[0] - (mur.x + tx * u + nx * face), b[1] - (mur.y + ty * u + ny * face)) < m * .5 + 3.4)) {
+      poser(B(m - .7, 2.75 * e, .14, '#3b4047').rotateZ(ps), u, z0 + 1.42 * e, face + .1); for (let k = 0; k < 4; k++) poser(B(m - .8, .05, .05, '#5a6068').rotateZ(ps), u, z0 + (.5 + k * .62) * e, face + .19); poser(B(.5, 3 * e, .3, A.mur), u - m / 2, z0 + 1.5 * e, face + .12); }
+    if (grand) {
+      if (av > 1.4) { poser(B(l, .14, av + .1, '#cfd2d6').rotateZ(ps), u, z0 + h0, face + av / 2); poser(B(l, .06, .08, '#e9ecef').rotateZ(ps), u, z0 + h0 + 1.65, face + av - .05); poser(B(.06, 1, .06, '#aab1b9'), u - m / 2, z0 + h0 + 1.2, face + av - .05); poser(B(.06, 1, .06, '#aab1b9'), u, z0 + h0 + 1.2, face + av - .05); if (hasard() < .8) for (let k = 0; k < 3; k++) if (hasard() < .7) { const a = u + (hasard() - .5) * m, w = face + av - .5 - hasard() * Math.max(0, av - 1.6); gens.push([mur.x + tx * a + nx * w, z0 + h0 + .1, mur.y + ty * a + ny * w, cap + (hasard() - .5)]); } }
+      const et = Math.min(A.etages ?? 0, Math.floor((H - h0 - 2.2) / 2.9)); for (let k = 1; k <= et; k++) { const y = z0 + h0 + k * (H - h0) / (et + 1); poser(B(l, .22, 1.9, '#f4f3ef'), u, y, face + .95); poser(B(l, .06, .06, '#e9ecef'), u, y + 1.1, face + 1.85); poser(B(.06, 1.1, .06, '#aab1b9'), u - m / 2, y + .55, face + 1.85); }
+      if (A.panneaux) for (let k = 0; k <= et; k++) { const y = z0 + h0 + 1.7 + k * (H - h0) / (et + 1), w = k ? face + 1.95 : face + Math.max(av, .4); poser(B(l, .95, .1, A.panneaux).rotateZ(ps), u, y, w); if (i % 2) poser(B(m * .62, .34, .04, '#f2efdf').rotateZ(ps), u, y, w + .07); }
+      if (A.vitres) { const h = H - h0 - .5, p = .24;   poser(B(l, h, .12, A.vitres).rotateX(p), u, z0 + h0 + .4 + h / 2, face + .5 + av * .35); for (const q of [-.5, 0]) poser(B(.13, h + .1, .2, '#aeb4ba').rotateX(p), u + q * m, z0 + h0 + .4 + h / 2, face + .54 + av * .35); for (const q of [-.5, 0, .5]) poser(B(l, .14, .2, '#c3c8cc'), u, z0 + h0 + .4 + h * (.5 + q * .98), face + .54 + av * .35 + q * h * Math.sin(p)); }
+      if (A.lames) { const q = Math.max(1, Math.round(m / A.pas)); for (let k = 0; k < q; k++) poser(B(.22, H - h0 - .9, .85, A.lames), u - m / 2 + (k + .5) * m / q, z0 + h0 + .5 + (H - h0) / 2, face + .42); }
+    }
+    if (A.gradin && D > 12) {
+      const sur = A.toit === 'plat' ? 3.6 : 0; for (let k = 0; k < 4; k++) { poser(B(l, .5, 1.5, '#d9dadb').rotateZ(pt), u, z1 + .3 + k * .55, face - 1.2 - k * 1.4); poser(B(l - .4, .36, .5, A.gradin).rotateZ(pt), u, z1 + .72 + k * .55, face - 1.4 - k * 1.4); for (let j = 0; j < 4; j++) if (hasard() < .5) { const a = u + (j - 1.5) * m / 4, w = face - 1.1 - k * 1.4; gens.push([mur.x + tx * a + nx * w, z1 + .55 + k * .55, mur.y + ty * a + ny * w, cap]); } } poser(B(.22, 6.2, .22, '#e4e6e8'), u - m / 2, z1 + 3, face - 7); }
+    const la = avance + Math.min(D * .5, 9), c = face + avance - la / 2, zt = z1 + (A.gradin && D > 12 ? 5 : 0); if (A.drapeaux && i % 2) { const k = A.drapeaux[(i >> 1) % A.drapeaux.length]; poser(B(.09, 4.6, .09, '#d9dce0'), u, zt + 3.2, face - 1); poser(B(1.15, 2.6, .05, k), u + .6, zt + 4.1, face - 1); }
+    if (A.toit === 'plat') { poser(B(l, .34, la, A.haut).rotateZ(pt), u, zt + .95, c); poser(B(l, .5, .14, A.bord).rotateZ(pt), u, zt + .95, face + avance); }
+    else if (A.toit === 'aile') { const g = B(l, .3, la + .8, A.haut).rotateX(-.13).rotateZ(pt); poser(g, u, z1 + 1.5, c); poser(B(l, .42, .16, A.bord).rotateZ(pt), u, z1 + 1.5 + (la + .8) / 2 * .13, face + avance + .4); }
+    else if (A.toit === 'vague') { const k = q => .9 + 1.5 * Math.sin(q / n * Math.PI * 3), a = k(i), b = k(i + 1), g = B(Math.hypot(m, b - a) + .1, .32, la, A.haut).rotateZ(Math.atan2(b - a, m)); poser(g, u, z1 + 1 + (a + b) / 2, c); poser(B(Math.hypot(m, b - a) + .1, .5, .16, A.bord).rotateZ(Math.atan2(b - a, m)), u, z1 + 1 + (a + b) / 2, face + avance); }
+    else if (A.toit) { const g = new THREE.ConeGeometry(m * .74, 3, 4, 1, true).rotateY(Math.PI / 4).scale(1, 1, Math.max(.6, (la + .6) / m * .97)); poser(teinte(g, A.haut), u, z1 + 2.5, c); poser(B(.12, 4.6, .12, A.bord), u, z1 + 2.7, c); }
+    if (A.toit && A.toit !== 'toile' && i) { const b = Math.min(H - h0 - .6, 3.4); if (grand && !A.gradin) poser(barre([0, 0, 0], [0, b + .6, avance - .3], .09, '#dfe2e6', 5), u - m / 2, z1 - b + .5, face); } else if (A.toit === 'toile') poser(B(.16, 2.2, .16, '#e4e6ea'), u - m / 2, z1 + .2, face + avance * .5);
+    if (principal && A.podium && i === podium && grand && av > 1.4) {
+      const y = z0 + h0 + .1; poser(B(9.5, 3, .3, A.podium), u, y + 1.6, face + .3); poser(B(9.5, .3, .34, '#ffffff'), u, y + 3.1, face + .3); for (const [x, h] of [[-2, .55], [0, .9], [2, .35]]) poser(B(1.9, h, 1.1, '#ffffff'), u + x, y + h / 2, face + av * .5);
+    }
+  }
+  if (principal && A.tour) {
+    const [H, k, genre] = A.tour, u = -L / 2 + 6, f = facade(mur, nx, ny, u, toit) ?? D / 2, z = sol(u, f), w = Math.min(9, D * .8), c = f - w / 2 + .3; if (genre === 'ronde' && facade(mur, nx, ny, u, toit) != null) {
+      const rond = (r0, r1, h, y, c2) => poser(teinte(new THREE.CylinderGeometry(r1, r0, h, 26), c2), u, z + y, f - 5); rond(6.4, 6.4, H * .42, H * .21, k); for (let q = 0; q < 3; q++) { const y = H * .42 + q * H * .2, r = 6.6 + q * .75; rond(r, r + .7, H * .13, y + H * .075, '#2c3a45'); rond(r + .9, r + .9, H * .055, y + H * .165, k); for (let a = 0; a < 13; a++) { const t = a / 13 * Math.PI * 2; poser(barre([Math.cos(t) * (r + .05), 0, Math.sin(t) * (r + .05)], [Math.cos(t) * (r + .75), H * .13, Math.sin(t) * (r + .75)], .07, '#8d949b', 4), u, z + y + H * .01, f - 5); } } rond(8.2, 8.2, .5, H * 1.03, '#d5d8db'); poser(B(.14, 8, .14, '#c9ccd2'), u, z + H * 1.03 + 4, f - 5);
+    } else if (facade(mur, nx, ny, u, toit) != null) { poser(B(8.5, H, w, k), u, z + H / 2, c); for (let y = 6; y < H - 5; y += 3.3) poser(B(8.7, 1.7, w + .2, '#33465a'), u, z + y, c); poser(B(10.6, 3.1, w + 2.2, '#2b3c4e'), u, z + H - 1.2, c); poser(B(11.2, .45, w + 2.8, k), u, z + H + .55, c); poser(B(11.2, .35, w + 2.8, A.bande), u, z + H - 2.9, c); poser(B(.14, 7, .14, '#c9ccd2'), u + 2, z + H + 4, c); }
+  }
+  return hauts ? { g: mergeGeometries(F.map(g => { g = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(a)) g.deleteAttribute(a); return g; })), gens, haut: max } : null;
+}
+export const tente = P => {
+  const pneus = (x, z, n) => Array.from({ length: n }, (_, i) => teinte(new THREE.CylinderGeometry(.34, .34, .3, 12), i % 2 ? '#26282d' : '#1b1d21').translate(x, .16 + i * .31, z)), poteau = (x, z) => B(.12, 2.75, .12, '#d5d8de', x, 1.37, z), net = L => L.map(g => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; });
+  const base = [B(6.3, .06, P, '#4a4e56', 0, .05), ...[[-3, -1], [3, -1], [-3, 1], [3, 1]].map(([x, s]) => poteau(x, s * (P / 2 - .15))),
+    B(2.7, 1.15, 1.1, '#c3c8ce', -1.35, .65, -P / 2 + .9), B(2.6, .08, 1.5, '#e9ebee', -1.35, 2.15, -P / 2 + 1), ...[-2.1, -1.35, -.6].map(x => B(.66, .42, .05, '#10151c', x, 1.6, -P / 2 + 1)), ...[-2.1, -1.35, -.6].map(x => B(.6, .36, .02, '#5fa8e0', x, 1.6, -P / 2 + 1.04)), B(1.1, 1.05, .6, '#c8202c', 1, .57, -P / 2 + .6), B(1.12, .06, .62, '#23262d', 1, 1.12, -P / 2 + .6),
+    ...pneus(2.3, -P / 2 + .8, 4), ...pneus(2.3, -P / 2 + 1.6, 4), ...pneus(2.3, -P / 2 + 2.4, 3), cylindre2(.42, 1.5, '#e4e6ea').translate(-2.65, 1.75, P / 2 - .6), B(.1, 1, .1, '#8d949b', -2.65, .5, P / 2 - .6)];
+  const toit = [teinte(new THREE.ConeGeometry(1, 1.05, 4, 1).rotateY(Math.PI / 4), '#ffffff').scale(3.2 * Math.SQRT2, 1, (P / 2 + .1) * Math.SQRT2).translate(0, 3.4, 0), B(6.36, .42, .05, '#ffffff', 0, 2.72, P / 2 + .08), B(6.36, .42, .05, '#ffffff', 0, 2.72, -P / 2 - .08), B(.05, .42, P, '#ffffff', 3.18, 2.72, 0), B(.05, .42, P, '#ffffff', -3.18, 2.72, 0)];
+  return [net(base), net(toit)];
+};
+const cylindre2 = (r, h, c) => teinte(new THREE.CylinderGeometry(r, r, h, 14), c);
+export function rangee({ lieu, P, e, prof, libre, haut, hasard }) {
+  const A = ALLURES[lieu], F = [], gens = [], sol = [], l0 = 6.4 * e, D = 9, H = 6.4, ok = P.map(([x, y, nx, ny]) => [4.5, 0, -4.5].every(w => libre(x - nx * (prof / 2 + 5.5 + D / 2 + w), y - ny * (prof / 2 + 5.5 + D / 2 + w))));
+  P.forEach(([x, y, nx, ny], i) => {
+    if (!ok[i] || !(ok[i - 1] || ok[i + 1])) return; const cap = Math.atan2(nx, ny), w0 = -(prof / 2 + 5.5 + D / 2), X = x + nx * w0, Y = y + ny * w0, z = haut(X, Y), ecart = [P[i - 1], P[i + 1]].filter(Boolean).map(q => Math.hypot(q[0] + q[2] * w0 - X, q[1] + q[3] * w0 - Y)).filter(d => d < l0 * 1.9), l = Math.max(l0 * .8, ...ecart), poser = (g, u, h, w) => F.push(g.rotateY(cap).translate(X + ny * u + nx * w, z + h, Y - nx * u + ny * w)); sol.push([X, Y]);
+    poser(B(l + .1, H + 1, D, A.mur), 0, H / 2 - .5, 0); poser(B(l - .5, 2.1, .1, '#33424f'), 0, 1.5, D / 2 + .05); poser(B(l + .1, 2, .1, '#2b3a47'), 0, 4.6, D / 2 + .05); for (const u of [-.5, -.17, .17]) poser(B(.12, 2, .16, '#e6e8ea'), u * l, 4.6, D / 2 + .08); poser(B(l + .1, .7, .16, A.bande), 0, 3.15, D / 2 + .1);
+    if (A.gradin) { for (let k = 0; k < 5; k++) { poser(B(l + .05, .5, 1.5, '#b9bcc0'), 0, H + .25 + k * .5, D / 2 - 1 - k * 1.5); poser(B(l - .4, .34, .5, A.gradin), 0, H + .66 + k * .5, D / 2 - 1.2 - k * 1.5); for (let j = 0; j < 5; j++) if (hasard() < .55) { const u = (j - 2) * l / 5, w = D / 2 - .9 - k * 1.5; gens.push([X + ny * u + nx * w, z + H + .52 + k * .5, Y - nx * u + ny * w, cap]); } } poser(B(l + .05, .07, .07, '#e9ecef'), 0, H + 1.1, D / 2); } else { poser(B(l + .1, .35, D + 3.4, A.haut).rotateX(.05), 0, H + 1.5, 1); poser(B(l + .1, .5, .14, A.bord), 0, H + 1.42, D / 2 + 2.7); poser(B(.16, 1.6, .16, '#d9dce0'), -l / 2, H + .7, D / 2); }
+  });
+  return F.length ? { g: mergeGeometries(F.map(g => { g = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(a)) g.deleteAttribute(a); return g; })), gens, sol } : null;
+}
+export function compteur(H, fond) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 1024; const x = c.getContext('2d'); x.fillStyle = fond; x.fillRect(0, 0, 128, 1024); x.fillStyle = '#0e1218'; x.fillRect(8, 60, 112, 950); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 34px Archivo, "Arial Black", sans-serif'; x.fillStyle = '#ffffff'; x.fillText('LAP', 64, 32); const N = [7, 51, 8, 12, 50, 6, 38, 83, 5, 20, 15, 36, 93, 94, 35, 2, 99, 63, 88, 21]; N.forEach((n, i) => { const y = 84 + i * 47; x.fillStyle = '#ffd23a'; x.fillText(i + 1, 36, y); x.fillStyle = '#ffffff'; x.fillText(n, 88, y); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const l = Math.max(2.2, H * .1), G = new THREE.BoxGeometry(l, H, l * .8), noir = new THREE.MeshStandardMaterial({ color: fond, roughness: .7 }), m = new THREE.MeshStandardMaterial({ map: t, roughness: .6, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: .3 }), tour = new THREE.Mesh(G.translate(0, H / 2, 0), m), chapeau = new THREE.Mesh(new THREE.BoxGeometry(l + .5, .7, l * .8 + .5).translate(0, H + .3, 0), noir), o = new THREE.Group(); tour.castShadow = true; o.add(tour, chapeau); return o;
+}

@@ -1,0 +1,105 @@
+import * as D from './donnees.js';
+import PALETTE from './palette.js';
+import { PILOTE } from './identite.js';
+import { $, $$ } from './ui.js';
+const R = () => D.etat.carnet.reglages ??= {};
+export const perso = () => R().perso ?? {};
+export const changer = f => { f(R().perso ??= {}); };
+export const slug = t => (t ?? '').replaceAll(PILOTE, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/s(?=-|$)/g, '').replace(/^-|-$/g, '').replace(/^ecart-d.*/, 'ecart').slice(0, 40);
+const NOMS = new Map();
+export function ranger(cles, ordre = []) {
+  const l = ordre.filter(k => cles.includes(k)); cles.forEach((k, i) => { if (!l.includes(k)) l.splice(i ? l.indexOf(cles[i - 1]) + 1 : 0, 0, k); }); return l;
+}
+export const nomOnglet = i => perso().noms?.[i] || NOMS.get(i) || '';
+let DORIGINE = null;
+export function poserOnglets() {
+  const nav = $('#barre nav'), A = new Map($$('[data-nav]', nav).map(a => [a.dataset.nav, a])); DORIGINE ??= [...A.keys()]; if (!NOMS.size) A.forEach((a, i) => NOMS.set(i, a.textContent));
+  const l = ranger(DORIGINE, perso().onglets); if (l.some((k, i) => nav.children[i] !== A.get(k))) nav.append(...l.map(k => A.get(k)));
+  A.forEach((a, i) => { const n = nomOnglet(i); if (a.textContent !== n) a.textContent = n; });
+}
+export const nomDorigine = i => NOMS.get(i);
+export const ongletsDansLordre = () => ranger(DORIGINE, perso().onglets);
+export const pageDepart = () => { const p = perso().depart; return p && p !== 'accueil' && D.onglet(p) && NOMS.has(p) ? `#/${p}` : null; };
+export const POLICES = { archivo: ['Archivo', 'Archivo'], segoe: ['Segoe UI', '"Segoe UI"'], bahn: ['Bahnschrift', 'Bahnschrift'], trebuchet: ['Trebuchet', '"Trebuchet MS"'], verdana: ['Verdana', 'Verdana'], georgia: ['Georgia', 'Georgia'], consolas: ['Consolas', 'Consolas'] };
+export const BASES = { fond: '#04060c', carte: '#070a14', texte: '#f4f6ff', bouton: '#ffffff', gagne: '#46d39a', perdu: '#ff5c66', or: '#f4c04e' };
+const lire = c => { if (c[0] === '#') { const x = c.slice(1), t = x.length < 5 ? [...x].map(q => q + q).join('') : x; return [0, 2, 4].map(i => parseInt(t.slice(i, i + 2), 16)).concat(t.length === 8 ? parseInt(t.slice(6), 16) / 255 : 1); } const n = c.match(/[\d.]+/g).map(Number); return [...n.slice(0, 3), n[3] ?? 1]; };
+export const clarte = c => { const [r, g, b] = lire(c).map(v => { const x = v / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+export const contraste = (a, b) => { const [x, y] = [clarte(a), clarte(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const vue = ([r, g, b]) => (.2126 * r + .7152 * g + .0722 * b) / 255, meler = (a, b, k) => a.slice(0, 3).map((v, i) => v + (b[i] - v) * Math.max(0, Math.min(1, k))), ecrire = (c, a = 1) => `rgb(${c.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(255, v)))).join(' ')} / ${+a.toFixed(3)})`;
+let posees = [];
+export function poserStyle() {
+  const s = perso().style ?? {}, r = document.documentElement, V = {}, c = k => lire(s[k] ?? BASES[k]), touche = k => s[k] && s[k] !== BASES[k];
+  const F = c('fond'), T = c('texte'), K = c('carte'), poser = (f, g) => { for (const [n, v] of Object.entries(PALETTE[f])) V[`--${n}`] = g(lire(v)); };
+  if (touche('fond')) { V['--fond'] = s.fond; poser('fond', q => ecrire(F, q[3])); V['--bleu-nuit'] = `color-mix(in srgb,var(--brume) 60%,${s.fond})`; }
+  if (touche('carte') || touche('texte') || touche('fond')) { const base = touche('carte') ? K : touche('fond') ? meler(F, T, .035) : K; poser('carte', q => ecrire(meler(base, T, (vue(q) - .035) * 1.2), q[3])); V['--carte'] = `color-mix(in srgb,color-mix(in srgb,var(--brume) 10%,${ecrire(base)}) 88%,transparent)`; }
+  if (touche('texte') || touche('fond')) { V['--blanc'] = ecrire(T); poser('texte', q => ecrire(meler(F, T, .12 + .9 * vue(q)))); poser('voile', q => ecrire(T, q[3])); V['--doux'] = ecrire(meler(F, T, .74)); }
+  if (touche('bouton')) { const B = c('bouton'); poser('bouton', q => ecrire(meler(F, B, vue(q)), q[3])); poser('sur', () => clarte(s.bouton) > .3 ? '#070b18' : '#ffffff'); }
+  for (const [k, v] of [['gagne', '--vert'], ['perdu', '--rouge'], ['or', '--or']]) if (touche(k)) { const U = c(k), y = vue(lire(BASES[k])); V[v] = s[k]; poser(k, q => { const d = vue(q) - y; return ecrire(meler(U, d > 0 ? [255, 255, 255] : [0, 0, 0], Math.abs(d)), q[3]); }); }
+  if (s.titres && POLICES[s.titres]) V['--titres'] = POLICES[s.titres][1]; if (s.corps && POLICES[s.corps]) V['--corps'] = POLICES[s.corps][1];
+  if (s.droit) V['--penche'] = 'normal'; if (s.coin != null) V['--coin'] = s.coin;
+  if (s.photo) { V['--photo'] = `url("/images/${encodeURIComponent(s.photo)}")`; V['--photo-voile'] = `${s.voile ?? 60}%`; }
+  for (const n of posees) if (!(n in V)) r.style.removeProperty(n); for (const [n, v] of Object.entries(V)) r.style.setProperty(n, v); posees = Object.keys(V);
+  r.classList.toggle('titres-choisis', !!V['--titres']); r.classList.toggle('avec-photo', !!s.photo); r.classList.toggle('clair', !!s.fond && clarte(s.fond) > .35); r.classList.toggle('page-large', !!s.large); r.classList.toggle('sans-anim', s.anim === 'aucune');
+}
+export const immobile = () => matchMedia('(prefers-reduced-motion: reduce)').matches || !!perso().style?.anim;
+const ZONES = { '.accueil': 'accueil', '.contenu': 'pile', '.x-corps': 'pile', '.x-seance': 'pile', '.n-corps': 'pile', '.z-corps': 'pile', '.e-fiche': 'pile', '.deux': 'pile', '.deux-s': 'pile', '.x-duo': 'pile', '.chiffres dl': 'case', '.bandeau': 'case', '.tuiles': 'case', '.grands': 'case', '.temps-forts': 'case', '.records': 'case', '.x-retenir>div': 'case', '.x-cartes': 'case', '.x-gros': 'case', '.par-pays': 'case' };
+const SEL = Object.keys(ZONES).join(), HORS = '.fond,.generique,.final,.sortir,.a-tour,.retour,header,.tete,nav:not(.parc),.actions,.mention,.t-place,.puces,.filtres,.alertes,.n-source,.monde,.z-ranger,.difference,.versions,.onglets,.actions-s,.exemple-s,.cr-suite,.vide,input,script,style,dialog,button,.bouton', FIXES = '.scene-session,.piste,.salle,.presentoir,.haut';
+const GENERIQUES = new Set('tuile x-famille large doublon or carte record fort victoire training course endurance qualif absolu deux deux-s x-duo creer detail prochaine charge vivante prete pret'.split(' ')), PAR_COURSE = '.cc-course';
+const NOMS_BLOCS = { chiffres: 'Tes chiffres', scene: 'Le circuit', recentes: 'Dernières sessions', bandeau: 'Les cartes', 'scene-session': 'L\'en-tête', 'ma-course': 'La course', 'mes-chiffres': 'Les chiffres', 'setup-session': 'Le setup', 'x-gros': 'Les chiffres', 'cq-verdict': 'La phrase', 'par-pays': 'Les pays', 'classes-temps': 'Les catégories', liste: 'La liste', grands: 'Les chiffres', 'temps-forts': 'Les temps forts', parc: 'Les voitures', reussite: 'Réussite', piste: 'La voiture', salle: 'La salle', etagere: 'Les coupes', presentoir: 'Le casque', 'e-equipe': 'L\'équipe', 'e-passes': 'Anciens coéquipiers', 'e-fiche': 'La fiche', 'e-duel': 'Le duel', haut: 'La maquette et les records', deux: 'Les deux colonnes', agenda: 'Le calendrier', 'z-scene': 'La voiture', 'z-suite': 'Les anciens', 'z-historique': 'Les courses', 'n-tete': 'En bref', 'co-haut': 'En bref', 'co-virages': 'Le circuit', 'co-fiche': 'Le virage', 'c-tour': 'Le tour en 3D', 'cc-dessin': 'L\'explication', 'cr-face': 'La comparaison', 'cc-vitesse': 'La comparaison', 'x-departs': 'Les départs', 'x-liste': 'La liste', 'x-dix': 'Les courses', 'strat-grille': 'La stratégie', 'cc-secteurs': 'Les circuits', 'cc-duo': 'Tes essais', 'x-phrase': 'L\'explication', images: 'Les images', galerie: 'Les images' };
+const texte = e => (e?.childNodes ? [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' ').trim() || e.textContent.trim() : '') || '';
+const entete = e => $(':scope>h2,:scope>h3,:scope>header h2,:scope>header h3', e), libelle = e => texte($(':scope>span,:scope>dt,:scope>div>span', e) ?? $(':scope>b,:scope>strong,:scope>header b', e));
+function cleDe(e, type) {
+  if (e.id && !/^\w{8}-/.test(e.id)) return e.id; if (e.matches('.x-retenir a,.x-cartes a')) return slug(e.getAttribute('href').split('?')[0].slice(2));
+  const cl = [...e.classList].filter(c => !GENERIQUES.has(c) && !c.startsWith('pz-') && c !== 'vise-neuf'), t = entete(e); if (cl.length && !(type === 'case')) return cl[0];
+  return slug(t ? texte(t) : libelle(e)) || cl[0] || [...e.classList].find(c => !c.startsWith('pz-')) || e.tagName.toLowerCase();
+}
+const nomDe = (e, k) => { const t = e.matches('.rangs') ? 'DR et SR' : e.tagName === 'H2' ? texte(e) : NOMS_BLOCS[k] ?? (texte(entete(e)) || libelle(e)); return (t || 'Bloc').replace(/\s+/g, ' ').slice(0, 42); };
+export function blocsDe(z, type) {
+  const l = [], vus = new Map(), ajouter = (els, k) => { const n = (vus.get(k) ?? 0) + 1; vus.set(k, n); const cle = n > 1 ? `${k}~${n}` : k; l.push({ cle, nom: nomDe(els[0], k), els, fixe: els[0].matches(FIXES), groupe: els.length > 1 }); };
+  const E = [...z.children].filter(e => !(type === 'case' ? e.matches('details,script') : e.matches(HORS)) && !e.matches(PAR_COURSE) && !e.matches('.marque-neuf'));
+  for (let i = 0; i < E.length; i++) {
+    const e = E[i], k = e.dataset.pzCle; if (e.tagName !== 'H2') { ajouter([e], k ?? cleDe(e, type)); if (!k) e.dataset.pzCle = l.at(-1).cle.replace(/~\d+$/, ''); continue; }
+    const suite = [e], s = E[i + 1]; if (s && e.nextElementSibling === s && s.tagName !== 'H2' && s.tagName !== 'SECTION') { suite.push(s); i++; while (E[i + 1]?.tagName === s.tagName && s.classList[0] === E[i + 1].classList[0] && s.classList[0]) suite.push(E[++i]); }
+    const c = k ?? (slug(texte(e)) || 'titre'); if (!k) e.dataset.pzCle = c; ajouter(suite, c);
+  }
+  return l;
+}
+export function cleDePage(vue, id) {
+  if (['affiche', 'souvenir', 'stand', 'reglages', 'seance', 'completer', 'analyse'].includes(vue)) return null; if (!vue) return 'accueil';
+  if (vue === 'course' || vue === 'coach') return id && !id.includes('~') ? `${vue}/${id}` : vue; return id && ['sessions', 'circuits', 'strategie'].includes(vue) ? `${vue}/fiche` : vue;
+}
+function* zonesDe(page) { const vues = new Map(); for (const e of $$(SEL, page)) { const [sel, type] = Object.entries(ZONES).find(([q]) => e.matches(q)), b = e.closest('[data-pz-cle]'), k = `${sel}${b && b !== e ? `@${b.dataset.pzCle}` : ''}`, n = (vues.get(k) ?? 0) + 1; vues.set(k, n); yield { e, type, cle: n > 1 ? `${k}~${n}` : k }; } }
+const LARGES = { entier: 12, 'deux-tiers': 8, moitie: 6, tiers: 4 };
+let ici = null, enEdition = false, zones = [];
+export const edition = v => v === undefined ? enEdition : (enEdition = v, document.documentElement.classList.toggle('pz-edition', v), observer());
+export const pageIci = () => ici;
+export const zonesIci = () => zones;
+const conf = () => perso().blocs?.[ici];
+export function reglerZone(zone, f, page = ici) { changer(p => { const B = p.blocs ??= {}, g = B[page] ??= {}, z = g[zone] ??= {}; f(z); for (const k of Object.keys(z)) if (z[k] == null || (typeof z[k] === 'object' && !Object.keys(z[k]).length)) delete z[k]; if (!Object.keys(z).length) delete g[zone]; if (!Object.keys(g).length) delete B[page]; }); }
+const TROIS = { chiffres: 'minmax(15rem,1fr)', scene: 'minmax(30rem,2.1fr)', recentes: 'minmax(21rem,1.25fr)', bandeau: 'minmax(15rem,1fr)' };
+function poserAccueil(z, l, cache) {
+  const v = l.filter(b => enEdition || !cache.has(b.cle)), bas = l.at(-1), haut = v.filter(b => b !== bas), a = i => `z${i}`; if (!haut.length) return;
+  z.style.gridTemplate = `"${haut.map(() => 'a').join(' ')}" auto "${haut.map((_, i) => a(i)).join(' ')}" 1fr "${haut.map(() => 'b').join(' ')}" auto / ${haut.map(b => TROIS[b.cle] ?? '1fr').join(' ')}`;
+  l.forEach(b => { b.els[0].style.gridArea = b === bas ? 'b' : v.includes(b) ? a(haut.indexOf(b)) : ''; b.els[0].classList.toggle('pz-en-bas', b === bas && b.cle !== 'bandeau'); b.els[0].classList.toggle('pz-de-cote', b !== bas && b.cle === 'bandeau'); });
+}
+export function poserBlocs() {
+  const page = $('#page'), C = conf(); for (const e of $$('[data-pz]', page)) { delete e.dataset.pz; e.style.order = e.style.gridColumn = e.style.gridTemplate = e.style.gridArea = e.style.zoom = ''; e.classList.remove('pz-pile', 'pz-cache', 'pz-en-bas', 'pz-de-cote'); }
+  zones = []; if (!C && !enEdition) return; let large = false;
+  for (const z of zonesDe(page)) {
+    const c = C?.[z.cle], l = blocsDe(z.e, z.type); if (l.length < 2 && !c) { if (l.length) zones.push({ ...z, blocs: l }); continue; } if (!c) { zones.push({ ...z, blocs: l }); continue; }
+    const cles = l.map(b => b.cle), ordre = ranger(cles, c.ordre), B = new Map(l.map(b => [b.cle, b])), cache = new Set(c.cache), range = ordre.map(k => B.get(k)); zones.push({ ...z, blocs: range }); z.e.dataset.pz = '';
+    if (z.type === 'accueil') { if (c.ordre || c.cache) { poserAccueil(z.e, range, cache); large = true; } }
+    else if (z.type === 'pile' && (c.ordre || c.larg)) { const deux = z.e.matches('.deux'), avant = new Set(range.flatMap(b => b.els)); let vu = false; z.e.classList.add('pz-pile'); for (const e of z.e.children) { if (avant.has(e)) vu = true; else { e.dataset.pz = ''; e.style.order = vu ? 9999 : 0; } } range.forEach((b, i) => b.els.forEach(e => { e.style.order = i + 1; const w = LARGES[c.larg?.[b.cle]] ?? (deux || z.e.matches('.deux-s,.x-duo') ? (l.length === 2 ? deux ? (b === l[0] ? 7 : 5) : 6 : 6) : 12); if (c.larg) large = true; e.style.gridColumn = w === 12 ? '1/-1' : `span ${w}`; })); }
+    else { range.forEach((b, i) => b.els.forEach(e => { if (c.ordre) e.style.order = i + 1; const w = c.larg?.[b.cle]; if (w) { large = true; e.style.gridColumn = w === 'entier' ? '1/-1' : 'span 2'; } })); if (c.ordre) for (const e of z.e.children) if (e.matches('details')) { e.dataset.pz = ''; e.style.order = 9999; } }
+    for (const b of l) for (const e of b.els) { e.dataset.pz = ''; if (cache.has(b.cle)) e.classList.add('pz-cache'); const t = c.taille?.[b.cle]; if (t) { e.style.zoom = t; large = true; } }
+    for (const [k, t] of Object.entries(c.titres ?? {})) { const b = B.get(k), e = b && (b.els[0].tagName === 'H2' ? b.els[0] : entete(b.els[0])); if (e) { const n = [...e.childNodes].find(x => x.nodeType === 3 && x.data.trim()); if (n && n.data !== t) n.data = t; } }
+  }
+  if (large && !poserBlocs.prevu) { poserBlocs.prevu = true; requestAnimationFrame(() => { dispatchEvent(new Event('resize')); dispatchEvent(new Event('blocs-deplaces')); poserBlocs.prevu = false; }); }
+}
+let obs = null;
+function observer() {
+  obs?.disconnect(); obs = null; if (!conf() && !enEdition) return;
+  obs = new MutationObserver(L => { if (L.some(m => m.target.id === 'page' || m.target.matches?.(SEL) || [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches(SEL) || n.querySelector(SEL))))) poserBlocs(); }); obs.observe($('#page'), { childList: true, subtree: true });
+}
+export function poserPage(vue, id) { ici = cleDePage(vue, id); poserBlocs(); observer(); }
+export const reposer = () => { poserBlocs(); observer(); };

@@ -1,0 +1,62 @@
+import { grainImage, GRAIN } from './grain.js';
+import * as THREE from '/js/three/three.module.js';
+import { greffer } from './nature.js';
+const BRUIT = `
+float alS(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+uniform sampler2D grainS; float brS(vec2 p) { vec2 i = floor(p), f = p - i; return texture2D(grainS, (i + f * f * (3. - 2. * f) + .5) / 256.).r; } /* lu dans une petite image, au lieu d'être recalculé à chaque point */`;
+export function cielVrai({ temps, brume, zenith, vers, dore = 0, beau = false }) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, transparent: true, defines: beau ? { BEAU: 1 } : {}, uniforms: { grainB: { value: grainImage() }, eclat: { value: 1 }, op: { value: 1 }, couvert: { value: 0 }, dore: { value: dore }, temps, b: { value: brume }, z: { value: new THREE.Color(zenith) }, v: { value: vers } }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 p; uniform vec3 b, z, v; uniform float eclat, dore, temps, op, couvert;
+float al(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float br(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(al(i), al(i + vec2(1., 0.)), f.x), mix(al(i + vec2(0., 1.)), al(i + 1.), f.x), f.y); }
+${GRAIN}float nuee(vec2 q) { q += .7 * vec2(brB(q * .6), brB(q * .6 + 9.)); return brB(q * .8) * .5 + brB(q * 1.9) * .26 + brB(q * 4.3) * .14 + brB(q * 11.) * .1; }
+void main(){ vec3 n = normalize(p); float h = max(n.y, 0.), s = max(dot(n, v), 0.); vec3 c = mix(b, z, 1. - pow(1. - smoothstep(0., .72, h), 1.7)); c = mix(c, z * .72, smoothstep(.45, 1., h) * .6);
+  c += b * .16 * exp(-h * 14.) * eclat; c += vec3(1., .5, .22) * dore * eclat * exp(-h * 7.) * (.1 + .5 * pow(s, 5.));
+#ifdef BEAU
+  if (n.y > .01) { vec2 q = n.xz / (n.y + .16) * 1.25 + temps * .0025, e = normalize(v.xz + 1e-4) * .16; float g = nuee(q), w = smoothstep(.5, .72, g) * smoothstep(.012, .16, n.y), o = clamp((nuee(q + e) - g) * 3.2 + .32, 0., 1.), epais = smoothstep(.55, .95, g);
+    vec3 clair = mix(vec3(.93, .935, .94), vec3(1.05, .8, .6), dore) * (1. + .2 * pow(s, 8.)), noir = mix(z * .55 + b * .42, vec3(.5, .4, .48), dore * .7); c = mix(c, mix(clair, noir, clamp(o * .75 + epais * .35, 0., 1.)) * mix(.12, 1., eclat), w * mix(.35, .92, eclat)); vec2 h2 = n.xz / (n.y + .3) * vec2(1.4, 4.) + 30.; c = mix(c, vec3(1.) * eclat, .2 * eclat * smoothstep(.55, .9, brB(h2) * .6 + brB(h2 * 2.6) * .4) * (1. - w) * smoothstep(.1, .4, n.y)); }
+#else
+  if (n.y > .03) { vec2 q = n.xz / (n.y + .12) * vec2(1.1, 2.6) + temps * .002; q += .5 * br(q * .7); float w = br(q) * .5 + br(q * 2.3) * .28 + br(q * 5.1) * .15 + br(q * 11.) * .07; w = smoothstep(.5, .86, w) * smoothstep(.03, .22, n.y) * eclat; c = mix(c, vec3(1.) * mix(vec3(1.), vec3(1., .8, .66), dore) * (.86 + .3 * pow(s, 6.)), w * .55); }
+#endif
+  if (couvert > 0.) { vec2 q = n.xz / (n.y + .25) * 1.6 + temps * .012; float w = br(q) * .55 + br(q * 2.7) * .3 + br(q * 6.) * .15; vec3 g = mix(b * 1.05, b * .62, smoothstep(.02, .7, h)) * (.78 + .5 * w); c = mix(c, g, couvert); }
+  c += (1. - couvert) * vec3(1., .86, .62) * mix(.25, 1., eclat) * (.1 * pow(s, 5.) + .3 * pow(s, 28.) + 1.6 * smoothstep(.9991, .9996, s));
+  if (eclat < .5 && n.y > .02) { vec2 q = vec2(atan(n.x, n.z) * 90., n.y * 130.), i = floor(q); float r = al(i); if (r > .982) c += vec3(.85, .9, 1.) * (1. - 2. * eclat) * smoothstep(.3, .04, length(fract(q) - .5)) * (r - .982) * 52. * smoothstep(.02, .2, n.y); }
+  gl_FragColor = vec4(c, op);
+#include <colorspace_fragment>
+}` })); m.renderOrder = -10; m.frustumCulled = false; return m;
+}
+export function grainRoute() {
+  let graine = 11; const R = () => (graine = graine * 16807 % 2147483647) / 2147483647, c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
+  x.fillStyle = '#5b5e66'; x.fillRect(0, 0, 512, 512); for (let i = 0; i < 26000; i++) { const v = 62 + R() * 74 | 0; x.fillStyle = `rgba(${v},${v + 2},${v + 8},.5)`; x.fillRect(R() * 512, R() * 512, 1 + R() * 2, 1 + R() * 2); } for (let i = 0; i < 22; i++) { x.fillStyle = `rgba(20,21,26,${.03 + R() * .05})`; x.fillRect(R() * 512, 0, 4 + R() * 26, 512); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+export const routeVraie = (mat, file) => greffer(mat, 'route-vraie', s => {
+  s.uniforms.file = file; s.uniforms.grainS = { value: grainImage() }; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 bande; varying vec3 vBande3; ${s.vertexShader.includes('attribute vec2 trace') ? '' : 'attribute vec2 trace;'} varying vec2 vT; attribute vec2 sable; varying vec2 vSable;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvBande3 = bande; vT = trace; vSable = sable;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vBande3; varying vec2 vT, vSable; uniform float file;${BRUIT}`).replace('#include <map_fragment>', `
+  { vec2 q = vT / 7., gx = dFdx(q), gy = dFdy(q); gy.y = (gy.y < 0. ? -1. : 1.) * max(abs(gy.y), file); diffuseColor.rgb = textureGrad(map, q, gx, gy).rgb;
+    float e = min(vBande3.x - vT.x, vT.x + vBande3.y), px = fwidth(e) + 1e-4, u = vT.y, L = vBande3.x + vBande3.y;
+    diffuseColor.rgb *= (.95 + .07 * sin(u * .017 + 1.) * sin(u * .005) + .04 * sin(u * .066)) * mix(1.16, .98, smoothstep(.2, 1.7, e));
+    float g = 0.; for (int i = 0; i < 2; i++) { float d = (vT.x - vBande3.z - (i == 0 ? .82 : -.82)) / .34; g += exp(-d * d); } diffuseColor.rgb *= 1. - .34 * min(g, 1.) * (.7 + .5 * brS(vec2(vT.x * 2., u * .06)));
+    float j = abs(vT.x - (vBande3.x - vBande3.y) * .5); diffuseColor.rgb *= 1. - .22 * (1. - smoothstep(.02, .02 + px, j)) * smoothstep(.12, .0, px);
+    float b = smoothstep(.06 - px, .06 + px, e) * (1. - smoothstep(.22 - px, .22 + px, e)); if (b > 0.) { float use = brS(vec2(vT.x * 9., u * .7)) * .6 + brS(vT * vec2(21., 3.)) * .4; b *= 1. - .5 * smoothstep(.62, .9, use) * smoothstep(.2, .02, px); } diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .86, .89) * (.9 + .13 * brS(vT * 3.)) * (1. - .16 * brS(vec2(u * .05, vT.x > 0. ? 3. : 8.))), b);
+    /* hors de la trajectoire : les billes de gomme, et le gravier ramené par ceux qui sont sortis */
+    float hors = smoothstep(2.1, 3.6, abs(vT.x - vBande3.z)) * smoothstep(-.1, .5, e), net = 1. - smoothstep(.02, .09, px), sale = (vT.x > 0. ? vSable.x : vSable.y) * (1. - smoothstep(.1, 2.6, e)); if (sale > .01) { sale *= smoothstep(.35, .7, brS(vec2(u * .07, vT.x > 0. ? 1. : 5.)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .36, .24), sale * .34 * (.4 + .9 * brS(vT * vec2(1.6, .35)))); }
+    if (net > 0. && hors + sale > 0.) { vec2 k = vT * vec2(15., 9.), i = floor(k), f = fract(k) - .5; float r = alS(i), d = length(f - .5 * (vec2(alS(i + 7.), alS(i + 19.)) - .5)), v = (1. - smoothstep(.1, .24, d)) * net; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.018), v * step(1. - .11 * hors, r) * .85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .42, .3) * (.7 + .6 * alS(i + 3.)), v * step(r, .3 * sale)); } }`);
+});
+export const bitumeAPlat = mat => greffer(mat, 'bitume-plat', s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPl = position.xz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPl;').replace('#include <map_fragment>', 'diffuseColor.rgb *= texture2D(map, vPl / 7.).rgb;');
+});
+export const SOL = `${BRUIT}
+vec3 matiereSol(vec3 c, vec2 p) {
+  float px = length(fwidth(p)), pres = 1. - smoothstep(.05, .32, px), loin = 1. - smoothstep(.9, 5., px);
+  float m = max(c.r, max(c.g, c.b)) + 1e-4, vert = smoothstep(.02, .14, (c.g - max(c.r, c.b * 1.1)) / m), sable = smoothstep(.22, .5, (c.r - c.b) / m) * (1. - vert), dur = (1. - vert) * (1. - sable);
+  /* de loin : des prés plus clairs et plus secs par endroits, et les bandes laissées par la tonte sur l'herbe entretenue */
+  float n1 = brS(p * .0085 + 3.), n2 = brS(p * .027), n3 = brS(p * .083 + 11.), G = n1 * .5 + n2 * .3 + n3 * .2 - .5, clair = vert * smoothstep(.16, .24, c.g);
+  /* deux prés voisins ne sont jamais de deux verts opposés ; l'eau d'un bassin n'est pas un aplat */ c *= mix(1., .17 / max(dot(c, vec3(.3, .59, .11)), .02), vert * .6); c = mix(c, vec3(.135, .215, .068), vert * .38); float bleu = smoothstep(.45, .65, (c.b - c.r) / m); if (bleu > 0.) c = mix(c, c * vec3(.35, .62, .72) * (.8 + .5 * brS(p * .5 + 2. * brS(p * .21))), bleu);
+  c *= 1. + G * (vert * .62 + sable * .22 + dur * .16); c = mix(c, c * vec3(1.3, 1.08, .74), vert * smoothstep(.08, .3, (1. - n2) * .55 + n1 * .2 + n3 * .25 - .42) * .55);
+  if (clair > 0.) { float u = dot(p, vec2(.83, .56)) / 5.5, d = fwidth(u), b = smoothstep(.5 - .06 - d, .5 + .06 + d, abs(fract(u) - .5) * 2.); c *= 1. + clair * (b - .5) * .17 * (1. - smoothstep(.25, .8, d)) * smoothstep(.3, .5, 1. - n1); }
+  if (loin <= 0.) return c; float a = brS(p * .16) * .55 + brS(p * .61 + 7.) * .45 - .5, h = 0., g = 0.; if (pres > 0.) { h = brS(p * vec2(6.5, 5.) + 3. * brS(p * 1.3)) - .5; g = alS(floor(p * 11.)) - .5; }
+  vec3 o = c * (1. + loin * a * (vert * .42 + sable * .2 + dur * .1)); o = mix(o, o * vec3(1.12, 1.02, .8), vert * loin * smoothstep(.12, .42, a) * .7);
+  return o * (1. + pres * (vert * h * .5 + sable * (g * .3 + .1 * sin(p.x * 5. + 2. * brS(p * .4))) + dur * g * .12));
+}`;

@@ -1,0 +1,39 @@
+const borne = (a, b, x) => Math.max(a, Math.min(b, x)), tour = x => Math.atan2(Math.sin(x), Math.cos(x)), CLE = 'camera-3d';
+const BORNES = { suivre: { z: [.42, 20], m: [-.12, 1.5] }, autour: { z: [.42, 20], m: [-.12, 1.5] }, dessus: { z: [.25, 12], m: [-.5, 1.3] }, bord: { z: [.45, 1.3], m: [-.45, .5], t: 1.9 }, tele: { z: [.3, 3], m: [0, 0] } };
+const lire = () => { try { return JSON.parse(localStorage.getItem(CLE)) ?? {}; } catch { return {}; } };
+export function camera({ cadre, nom, cam, vue, loin, direct = () => false, actif = () => true, lacher = null, change = () => {} }) {
+  const poses = {}, neuve = v => { const z = borne(...(BORNES[v] ?? BORNES.suivre).z, lire()[`${nom} ${v}`] ?? 1); return { tourne: 0, monte: 0, zoom: z, recul: z, pan: [0, 0, 0] }; };
+  const P = () => poses[vue()] ??= neuve(vue()), B = () => BORNES[vue()] ?? BORNES.suivre;
+  const hausse = r => { if (r <= 1 || !/suivre|autour/.test(vue())) return 0; const x = Math.min(1, Math.log(r) / Math.log(12)); return .42 * x * x * (3 - 2 * x); };
+  const garder = () => { const v = vue(), l = lire(), z = P().zoom; if (Math.abs(z - 1) < .02) delete l[`${nom} ${v}`]; else l[`${nom} ${v}`] = +z.toFixed(3); try { localStorage.setItem(CLE, JSON.stringify(l)); } catch {   } };
+  const zoomer = f => { const p = P(); p.zoom = borne(...B().z, p.zoom * f); garder(); change(); };
+  let tenu = null, arme = false, ecran = [0, 0];
+  cadre.addEventListener('pointerdown', e => { if (!actif() || e.target.closest?.('a,button') || e.button > 2) return; tenu = { x: e.clientX, y: e.clientY, decale: e.button > 0 || e.shiftKey, loin: 0 }; if (e.button === 1) e.preventDefault(); try { cadre.setPointerCapture(e.pointerId); } catch {   } });
+  cadre.addEventListener('pointermove', e => {
+    if (Math.hypot(e.screenX - ecran[0], e.screenY - ecran[1]) > 3) { arme = true; ecran = [e.screenX, e.screenY]; } if (!tenu || !actif()) return;
+    const dx = e.clientX - tenu.x, dy = e.clientY - tenu.y; if (vue() === 'tele') { if (Math.hypot(dx, dy) < 5) return; if (!lacher) return; const q = lacher(); if (!q) return; attraper(q); }
+    tenu.x = e.clientX; tenu.y = e.clientY; const p = P(), b = B();
+    if (tenu.decale && vue() !== 'bord') {
+      const k = 2 * loin() * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, cadre.clientHeight), m = cam.matrixWorld.elements, c = Math.cos(p.cap ?? 0), s = Math.sin(p.cap ?? 0), X = -(m[0] * dx - m[4] * dy) * k, Y = -(m[1] * dx - m[5] * dy) * k, Z = -(m[2] * dx - m[6] * dy) * k;
+      const q = [p.pan[0] + X * c - Z * s, p.pan[1] + Y, p.pan[2] + X * s + Z * c], n = Math.hypot(...q), f = Math.min(1, 150 / (n || 1)); p.pan = q.map(x => x * f);
+    } else { p.tourne = tour(p.tourne - dx * .006); if (b.t) p.tourne = borne(-b.t, b.t, p.tourne); const h = hausse(p.recul); p.monte = borne(b.m[0] - h, b.m[1] - h, p.monte + (vue() === 'dessus' ? -1 : 1) * dy * .004); }
+    change();
+  });
+  const fin = () => { tenu = null; }; cadre.addEventListener('pointerup', fin); cadre.addEventListener('pointercancel', fin); cadre.addEventListener('pointerleave', () => { arme = false; });
+  cadre.addEventListener('contextmenu', e => { if (actif() && !e.target.closest?.('a,button')) e.preventDefault(); });
+  cadre.addEventListener('wheel', e => { if (!actif()) return; if (!direct() && !e.ctrlKey && !arme) { ecran = [e.screenX, e.screenY]; return; } e.preventDefault(); zoomer(Math.exp(borne(-240, 240, e.deltaY * (e.deltaMode === 1 ? 33 : 1)) * .0016)); }, { passive: false });
+  addEventListener('scroll', function d() { if (!cadre.isConnected && cadre.parcouru) return removeEventListener('scroll', d); cadre.parcouru = true; arme = false; }, { passive: true });
+  cadre.addEventListener('dblclick', e => { if (actif() && !e.target.closest?.('a,button')) raz(); });
+  cadre.addEventListener('keydown', e => { const f = { '+': .85, '=': .85, '-': 1 / .85 }[e.key]; if (!f || e.ctrlKey || !actif()) return; e.preventDefault(); zoomer(f); });
+  const raz = () => { const p = P(); Object.assign(p, { tourne: 0, monte: 0, zoom: 1, pan: [0, 0, 0] }); garder(); change(); };
+  const attraper = q => { const p = P(), b = B(), l = Math.hypot(q.dx, q.dy, q.dz) || 1, r = borne(...b.z, l * q.angle / q.base); p.zoom = p.recul = r; p.pan = [0, 0, 0]; p.tourne = tour(Math.atan2(-q.dx, -q.dz) - q.cap); const h = hausse(r); p.monte = borne(-h, b.m[1] - h, Math.asin(borne(-1, 1, q.dy / l - q.haut * r ** .7 / (q.base * r))) - h); };
+  return {
+    get tourne() { return P().tourne; }, get monte() { const p = P(); return Math.min(B().m[1], p.monte + hausse(p.recul)); }, get recul() { return P().recul; }, get touchee() { const p = P(); return !!(p.tourne || p.monte || p.zoom !== 1 || p.pan.some(Boolean)); }, raz, zoomer,
+    oublier() { for (const k in poses) delete poses[k]; },
+    avancer(dt) { const p = P(), e = Math.log(p.zoom / p.recul); if (!e) return false; p.recul = Math.abs(e) < .002 ? p.zoom : p.recul * Math.exp(e * (1 - Math.exp(-dt * 13))); return true; },
+    decaler(oeil, cible, cap) { const p = P(); p.cap = cap; const [x, y, z] = p.pan; if (!x && !y && !z) return; const c = Math.cos(cap), s = Math.sin(cap), X = x * c + z * s, Z = z * c - x * s; for (const o of [oeil, cible]) { o.x += X; o.y += y; o.z += Z; } },
+    tete(oeil, cible) { const p = P(); if (!p.tourne && !p.monte) return; const x = cible.x - oeil.x, y = cible.y - oeil.y, z = cible.z - oeil.z, l = Math.hypot(x, z), h = Math.atan2(x, z) - p.tourne, v = Math.atan2(y, l) + p.monte, L = Math.hypot(l, y); cible.x = oeil.x + Math.sin(h) * Math.cos(v) * L; cible.y = oeil.y + Math.sin(v) * L; cible.z = oeil.z + Math.cos(h) * Math.cos(v) * L; },
+    objectif(f) { const r = P().recul; return r === 1 || !/bord|tele/.test(vue()) ? f : Math.min(105, 2 * Math.atan(Math.tan(f * Math.PI / 360) * r) * 180 / Math.PI); },
+    get ampleur() { const v = vue(), r = P().recul; return /bord|tele/.test(v) ? 1 : v === 'dessus' ? r > 4 ? 4 : r > 1.8 ? 2 : 1 : r > 8 ? 4 : r > 3 ? 2 : 1; }
+  };
+}

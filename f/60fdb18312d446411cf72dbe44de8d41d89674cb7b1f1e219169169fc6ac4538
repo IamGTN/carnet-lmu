@@ -1,0 +1,47 @@
+import { greffer } from './nature.js';
+import { herbes } from './foret.js';
+import { grainImage, GRAIN } from './grain.js';
+const BRUIT = `
+${GRAIN}float alB(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float hB = 0.;
+vec3 bosseB(vec3 n, vec3 v, float h, float f) { vec3 a = dFdx(v), b = dFdy(v), r = cross(b, n), s = cross(n, a); float d = dot(a, r) * f; return normalize(abs(d) * n - sign(d) * (dFdx(h) * r + dFdy(h) * s)); }`;
+export function bitume(mat, env, force = .55) {
+  mat.envMap = mat.envBase = env; mat.envMapIntensity = mat.envForce = force; mat.roughness = 1;
+  return greffer(mat, 'bitume-beau', s => { s.uniforms.grainB = { value: grainImage() };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${BRUIT}\nfloat poliB = 0.;`).replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 q = vMapUv * 7.; float px = length(fwidth(q)), pres = 1. - smoothstep(.006, .035, px), moyen = 1. - smoothstep(.1, .9, px);
+  float plaque = brB(q * vec2(.13, .021)) * .6 + brB(q * vec2(.31, .07) + 9.) * .4, trainee = brB(vec2(q.x * 4.2, q.y * .035)) * .6 + brB(vec2(q.x * 11., q.y * .09)) * .4, tache = brB(q * .75) * .5 + brB(q * 2.7) * .5;
+  float grain = 0.; if (pres > 0.) { vec2 g = q * 62.; grain = alB(floor(g)) * .6 + alB(floor(g * .47 + 3.)) * .4 - .5; }
+  float joint = abs(fract(q.x / 4.6 + .31) - .5) * 4.6;
+  float fil = (1. - smoothstep(.012, .012 + px * 1.4 + .008, joint)) * smoothstep(.3, .55, brB(vec2(3., q.y * .22))) * moyen;
+  float gomme = smoothstep(.5, .86, trainee) * moyen;
+  diffuseColor.rgb *= vec3(.76, .745, .72) * (.66 + .52 * plaque + .12 * (tache - .5) * moyen) * (1. - .3 * gomme) * (1. - .34 * fil) * (1. + .62 * grain * pres);
+  poliB = clamp(.35 * gomme + .75 * fil + .4 * (1. - plaque), 0., 1.); hB = (grain * .0013 + tache * .0012) * pres; }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.92, .56, poliB);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = bosseB(normal, -vViewPosition, hB, faceDirection);');
+  });
+}
+export const solBeau = (mat, lieu = 'vPlan') => greffer(mat, 'sol-beau', s => { s.uniforms.grainB = { value: grainImage() };
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${BRUIT}
+vec3 cailloux(vec2 p) { vec2 i = floor(p), f = fract(p); float d = 9., k = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), o = vec2(alB(i + g), alB(i + g + 17.)); float e = length(g + .15 + .7 * o - f); if (e < d) { d = e; k = alB(i + g + 5.); } } return vec3(d, k, 0.); }`).replace('#include <roughnessmap_fragment>', `{ vec2 p = ${lieu}; vec3 c = diffuseColor.rgb; float px = length(fwidth(p)), pres = 1. - smoothstep(.02, .11, px), mi = 1. - smoothstep(.25, 2.2, px), m = max(c.r, max(c.g, c.b)) + 1e-4;
+  float vert = smoothstep(.02, .14, (c.g - max(c.r, c.b * 1.1)) / m), sable = smoothstep(.16, .42, (c.r - c.b) / m) * (1. - vert), dur = (1. - vert) * (1. - sable), l = dot(c, vec3(.3, .59, .11));
+  float large = brB(p * .035) * .55 + brB(p * .11 + 7.) * .45, fin = brB(p * .8) * .6 + brB(p * 2.6 + 3.) * .4, brins = 0.; vec3 k = vec3(1., .5, 0.);
+  if (pres > 0.) { if (vert > .02) brins = brB(p * vec2(26., 9.) + 4. * fin) * .6 + brB(p * vec2(11., 31.) - 3. * fin) * .4 - .5; if (sable > .02) k = cailloux(p * 17.); }
+  vec3 h = mix(vec3(.4, .8, .16), vec3(.66, .92, .26), smoothstep(.3, .75, large)); h = mix(h, vec3(1.05, .98, .46), smoothstep(.62, .88, large * .55 + fin * .45) * .6); vec3 herbe = h * l * 1.42 * (.8 + .4 * mix(.5, fin, mi)) * (1. + brins * .95 * pres);
+  vec3 grav = c * (.86 + .24 * large) * (.88 + .24 * mix(.5, fin, mi)) * mix(vec3(1.), vec3(.84 + .3 * k.y) * (1. - .34 * smoothstep(.34, .66, k.x)), pres);
+  vec3 sec = c * (.84 + .3 * large) * (.92 + .16 * mix(.5, fin, mi));
+  diffuseColor.rgb = herbe * vert + grav * sable + sec * dur; hB = pres * (vert * brins * .03 - sable * .009 * smoothstep(.1, .62, k.x)) + mi * fin * .02 * (vert + sable); }\n#include <roughnessmap_fragment>`)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = bosseB(normal, -vViewPosition, hB, faceDirection);');
+});
+export function pelouse({ M, V, surPiste, U }) {
+  const lieu = (x, z) => {
+    const l = surPiste.lire(x, z); let y = null, X = x, Z = z; if (l) { if (l.t >= 0 && l.t <= 1) return null; const k = l.t < 0 ? 0 : 1, w = (k ? l.t - 1 : -l.t) * l.large, q = V.A(l.j); if (w < Math.max(q.vib[k], q.bitume[k]) + .3) return null; y = V.dehors(l.j, k, w); if (w < 7) { X += q.dehors[k][0] * (7 - w); Z += q.dehors[k][1] * (7 - w); }   }
+    const c = M.nature.couleur(X, Z); if (!(c[1] > c[0] * 1.02 && c[1] > c[2] * 1.12)) return null; const g = .3 * c[0] + .59 * c[1] + .11 * c[2]; return [g * .66, g * .94, g * .27, (y ?? M.haut(x, z)) - .02];
+  }; lieu.haut = M.haut; return herbes(lieu, U, 42, .5, .36);
+}
+const patine = mat => greffer(mat, 'patine', s => { s.uniforms.grainB = { value: grainImage() };
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPat;').replace('#include <project_vertex>', '{ vec4 pp = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\npp = instanceMatrix * pp;\n#endif\nvPat = (modelMatrix * pp).xyz; }\n#include <project_vertex>');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPat;${BRUIT}`).replace('#include <roughnessmap_fragment>', `{ vec3 nf = normalize(cross(dFdx(vPat), dFdy(vPat))), c = diffuseColor.rgb; float px = length(fwidth(vPat)), mi = 1. - smoothstep(.12, 1.1, px), mur = 1. - smoothstep(.45, .75, abs(nf.y)), M = max(c.r, max(c.g, c.b)) + 1e-4, gris = 1. - smoothstep(.16, .34, (M - min(c.r, min(c.g, c.b))) / M), l = abs(nf.x) > abs(nf.z) ? vPat.z : vPat.x; vec2 q = mix(vPat.xz, vec2(l, vPat.y), mur);
+  float t = brB(q * .31) * .5 + brB(q * 1.3 + 5.) * .3 + brB(q * 5.3) * .2, coule = brB(vec2(q.x * 2.3, q.y * .16)) * .6 + brB(vec2(q.x * 7.1, q.y * .3)) * .4; vec2 j = abs(fract(q / vec2(4., 2.5) + .5) - .5) * vec2(4., 2.5); float joint = 1. - smoothstep(.012, .03 + px, min(j.x, j.y));
+  diffuseColor.rgb *= 1. + mi * ((t - .5) * mix(.14, .42, gris) - mur * gris * .3 * smoothstep(.5, .8, coule) - mur * gris * .22 * joint); hB = mi * (t * .012 - joint * mur * gris * .01); }\n#include <roughnessmap_fragment>`);
+});
+export function vieillir(g, sauf) { const S = new Set(sauf), vus = new Set(); g.traverse(o => { if (!o.isMesh) return; for (const m of [o.material].flat()) { if (vus.has(m) || S.has(m) || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest || m.map) continue; vus.add(m); patine(m); } }); }

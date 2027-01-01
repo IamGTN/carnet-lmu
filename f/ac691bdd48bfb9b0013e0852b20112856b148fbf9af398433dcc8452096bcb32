@@ -1,0 +1,58 @@
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as P from './pro-calculs.js';
+import { soigner } from './duel-donnees.js';
+import { cleAuto, mesSeances } from './chiffres.js';
+import { h, $, $$ } from './ui.js';
+const LAT = 111194.9266, LON = LAT / 2, PAS = 5;
+export const pourDuel = L => soigner(L.map(p => [p[0], p[1], p[2], p[3], p[5], p[6] * LON, (p[7] - 60) * LAT, null, null, null, null, p[4], p[8] ?? 0]));
+export const chronoPro = t => t.exact ? C.chrono(Math.round(t.ms)) : `≈ ${C.chrono(Math.round(t.ms / 100) * 100).slice(0, -2)}`;
+export function tourDuPro(cal, chronos = []) {
+  const t = cal.tours.filter(t => t.ms && t.l[0] && t.l[0].length > 8).sort((a, b) => a.ms - b.ms)[0]; if (!t) return null;
+  const vrai = [...chronos].filter(c => Math.abs(c.ms - t.ms) < 150).sort((a, b) => b.exact - a.exact || Math.abs(a.ms - t.ms) - Math.abs(b.ms - t.ms))[0], e = vrai ? vrai.ms / t.ms : 1; const l = []; for (let i = 0; i < t.l.length; i++) { const p = t.l[i]; if (!p) return null; l.push([(p[0] - t.l[0][0]) / 1000 * e, p[1], Math.round(p[2]), Math.round(p[3]), p[4], p[6], p[7], p[8], p[9]]); } return { ms: vrai?.ms ?? t.ms, exact: !!vrai?.exact, points: pourDuel(l) };
+}
+export function surLaPiste(L, bandes) {
+  const n = bandes.length, X = bandes.map(b => [b[3], b[5]]), S = []; let s = null;
+  const pres = (p, de, a) => { let r = [1e9, 0]; for (let j = de; j <= a; j++) { const q = X[(j % n + n) % n], w = X[((j + 1) % n + n) % n], x = w[0] - q[0], y = w[1] - q[1], l = x * x + y * y; if (!l) continue; const u = Math.max(0, Math.min(1, ((p[5] - q[0]) * x + (p[6] - q[1]) * y) / l)), e = Math.hypot(p[5] - q[0] - u * x, p[6] - q[1] - u * y); if (e < r[0]) r = [e, j + u]; } return r; };
+  for (let i = 0; i < L.length; i++) { const k = s == null ? null : Math.floor(s), [e, x] = k == null ? pres(L[i], -(n >> 1), n >> 1) : pres(L[i], k - 1, k + 8); if (e > 25) return null; s = S.length && x <= S.at(-1)[0] + .01 ? s : x; if (s === x) S.push([x, i]); }
+  if (S.length < L.length * .9 || S.at(-1)[0] - S[0][0] < n * .97) return null;
+  const points = []; let k = 0; for (let j = 0; j <= n; j++) {
+    while (k < S.length - 2 && S[k + 1][0] < j) k++; const [a, i] = S[k], [b, q] = S[k + 1], f = (j - a) / (b - a), A = L[i], B = L[q], g = Math.max(-1, Math.min(2, f)), proche = f < .5 ? A : B;  
+    points.push(A.map((v, c) => v == null ? null : c === 4 ? proche[4] : c === 2 || c === 3 ? Math.max(0, Math.min(100, v + (B[c] - v) * g)) : v + (B[c] - v) * g));
+  }
+  const t0 = points[0][0]; for (const p of points) p[0] -= t0; let der = 0; for (const p of points) der = p[0] = Math.max(der, p[0]);
+  const ou = m => { const i = m / PAS; let j = S.findIndex(q => q[1] >= i); if (j < 0) j = S.length - 1; if (!j) return S[0][0] * PAS; const [a, p] = S[j - 1], [b, q] = S[j]; return (a + (b - a) * (i - p) / (q - p)) * PAS; };
+  return { points, ou };
+}
+const mesurable = L => ({ de: 0, a: (L.length - 1) * PAS, l: L.map(p => [p[0] * 1000, p[1], p[2], p[3], p[11], 0, p[4]]) });
+export function virages(V, A, B) {
+  const a = mesurable(A), b = mesurable(B), bout = Math.min(a.a, b.a), l = [...V].sort((x, y) => x.m - y.m);
+  return l.map((v, k) => {
+    const z = v.z ?? { de: Math.max(k ? l[k - 1].m + 50 : 0, v.m - 200), a: Math.min(l[k + 1] ? l[k + 1].m - 40 : bout, v.m + 180), m: v.m }, q = { m: v.m, de: Math.ceil(Math.max(0, z.de) / 10) * 10, a: Math.floor(Math.min(z.a, bout) / 10) * 10 }, r = q.a - q.de < 40 ? null : [P.mesurer(a, q), P.mesurer(b, q)]; if (!r || !r[0] || !r[1]) return null;
+    const fin = x => x.fond == null ? q.a : x.fond; return { i: v.i, n: k + 1, nom: v.nom, m: v.m, de: q.de / PAS, a: q.de / PAS, b: q.a / PAS, bout: Math.round(Math.min(Math.max(...r.map(fin)), q.a) / PAS), repere: null, lent: null, loin: 0, perte: r[0].temps - r[1].temps, pertes: [], freins: r.map(x => x.frein), creux: r.map(x => [x.ou, x.vmin]), fonds: r.map(x => x.fond), lents: r.map(x => [x.ou / PAS, x.vmin]), avant: r.map(x => x.frein == null ? null : { debut: x.frein, texte: `${Math.round(v.m - x.frein)} m` }) };
+  }).filter(Boolean);
+}
+export function ranger(modele, toi, suivi, V) {
+  const inverse = suivi === 'modele', l = inverse ? [modele, toi] : [toi, modele], Z = virages(V, toi.points, modele.points), n = Math.min(...l.map(t => t.points.length)) - 1, tourner = x => inverse ? [x[1], x[0]] : x;
+  return { inverse, qui: toi.nom, tours: l.map(t => ({ ...t, garder: true })), noms: l.map(t => t.nom), modeles: l.map(t => t.auto), robes: l.map(t => t.robe ?? null), cadre: [0, n], zone: 0, zones: Z.map(z => ({ ...z, bout: Math.min(z.bout, n), freins: tourner(z.freins), creux: tourner(z.creux), fonds: tourner(z.fonds), lents: tourner(z.lents), avant: tourner(z.avant) })), heure: null };
+}
+export async function pisteDe(g) {
+  const ordre = await D.api('GET', 'jeu/pistes').catch(() => []), ici = new Set((await mesSeances()).filter(r => r.ou.c === g.c && r.ou.t === g.t).map(r => r.fichier)), l = ordre.filter(f => ici.has(f));
+  for (const f of l.slice(0, 3)) { const d = await J.face(await J.course(f)).catch(() => null); if (d?.piste?.bandes?.length) return d.piste; } return null;
+}
+export const nomAuto = g => { const s = D.sessions().find(x => x.voiture && cleAuto(D.nomVoiture(x.voiture)) === g.k); return s ? D.nomVoiture(s.voiture) : g.k; };
+export const sans3D = zone => { $('.f-duel', zone)?.remove(); zone.classList.add('sans-3d'); };
+export async function scene(zone, g, vaut, { lire, carte }) {
+  const cadre = $('.f-duel', zone); cadre.innerHTML = h`<p class="d-attente" aria-live="polite">Lecture de la piste dans le jeu…</p>`; const long = setTimeout(() => { const p = $('.d-attente', cadre); if (p) p.textContent = 'Première lecture de cette piste dans le jeu : une minute au plus, une seule fois…'; }, 4000), piste = await pisteDe(g); clearTimeout(long); if (!vaut()) return null; if (!piste) { sans3D(zone); return null; }
+  const { ouvrir } = await import('./duel.js'); let D3 = null, suivi = 'modele', ici = null, x = null; try { D3 = await ouvrir(cadre, { d: { piste }, s: { circuit: g.c, trace: g.t }, quand: () => {}, sobre: true }); } catch (e) { console.warn(e); } if (!vaut()) return null; if (!D3) { sans3D(zone); return null; }
+  const choix = document.createElement('div'); choix.className = 'c-suivre'; choix.setAttribute('role', 'group'); choix.setAttribute('aria-label', 'La voiture à suivre'); $('.d-ranger', cadre).before(choix);
+  const marquer = () => { const q = lire(); zone.classList.toggle('inverse', suivi === 'modele'); choix.innerHTML = h`<span>Suivre</span>${[['modele', q.modele.nom], ['toi', q.toi.nom]].map(([k, n]) => h`<button type="button" class="${k === 'toi' ? 'toi' : 'lui'}" data-suivre="${k}" aria-pressed="${k === suivi}">${n}</button>`)}`; };
+  const poses = new WeakMap(), poser = t => { if (!poses.has(t.points)) poses.set(t.points, surLaPiste(t.points, piste.bandes)); return poses.get(t.points); };
+  const montrer = () => { const z = ici == null ? null : x.zones.find(z => z.i === ici); D3.coacher(z ? { cadre: [Math.max(0, z.de - 16), Math.min(x.cadre[1], z.b + 8)], html: carte(ici) } : null); };
+  let voulu = 0; const changer = async (garder = false) => { const c = D3.ctl, avant = garder && x ? [c.place, c.joue, c.vitesse] : null; const n = ++voulu, q = lire(); marquer(); const M = poser(q.modele), T = poser(q.toi); if (!M || !T) throw new Error('Ce tour ne suit pas la piste.'); const dist = q.distances ? poser(q.distances).ou : T.ou;
+    x = ranger({ ...q.modele, points: M.points }, { ...q.toi, points: T.points }, suivi, q.V.map(v => ({ ...v, m: dist(v.m), z: v.z && { de: dist(v.z.de), a: dist(v.z.a), m: dist(v.m) } }))); await D3.charger(x).catch(e => { if (vaut()) console.warn(e); }); if (n !== voulu || !vaut()) return; montrer();   if (avant) { c.allure(avant[2]); c.aller(avant[0]); if (!avant[1]) c.jouer(false); D3.accorder(); } };
+  const suivre = k => { if (k && k !== suivi) { suivi = k; changer(true); } };
+  cadre.addEventListener('click', e => { const b = e.target.closest('[data-suivre]'), p = e.target.closest('.d-pilote.p1'); if (!b && !p) return; e.stopPropagation(); suivre(b ? b.dataset.suivre : suivi === 'toi' ? 'modele' : 'toi'); }, true);
+  await changer(); zone.dataset.pret = 1; return { voir(i) { ici = i; montrer(); }, changer: () => changer(), get ctl() { return D3.ctl; } };
+}

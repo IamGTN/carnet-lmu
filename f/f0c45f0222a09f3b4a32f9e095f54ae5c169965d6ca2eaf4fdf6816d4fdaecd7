@@ -1,0 +1,116 @@
+import { DE_PILOTE, NOM_PILOTE, PILOTE } from './identite.js';
+import * as C from './calculs.js';
+import * as D from './donnees.js';
+import * as J from './jeu.js';
+import * as M from './mesures.js';
+import { relier } from './courbes.js';
+import { pedales } from './pedales.js';
+import { face } from './face.js';
+import { film } from './film.js';
+import { contacts } from './contacts.js';
+import { prises } from './depassements.js';
+import { h, $, fondCircuit } from './ui.js';
+const s_ = n => n > 1 ? 's' : '', virgule = (v, n) => Math.abs(v).toFixed(n).replace('.', ','), signe = (v, n) => { const t = virgule(v, n); return /[1-9]/.test(t) ? (v > 0 ? '+' : '−') + t : t; };
+const tuile = (n, v, note = '') => h`<div class="tuile"><span>${n}</span><b>${v}</b>${note ? h`<small>${note}</small>` : ''}</div>`;
+const chronoAxe = v => C.chrono(Math.round(v)).slice(0, -2);
+export async function analyse(page, id, params) {
+  const s = D.session(id), c = D.circuit(s.circuit), vue = ['tours', 'pedales', 'face', 'contacts', 'depassements'].includes(params.get('vue')) ? params.get('vue') : 'course', course = C.estCourse(s);
+  page.innerHTML = h`<section class="contenu analyse">${fondCircuit(c)}<a class="retour" href="#/sessions/${s.id}">${s.nom || c.nom}</a>
+    <header class="tete"><h1>Analyse</h1><p>${s.nom || c.nom} · ${C.dateLongue(s.date)}</p></header>
+    <div class="onglets"><a href="#/analyse/${s.id}" class="${vue === 'course' ? 'actif' : ''}">${course ? 'La course' : `Tours ${DE_PILOTE}`}</a><a href="#/analyse/${s.id}?vue=tours" class="${vue === 'tours' ? 'actif' : ''}">Où je perds du temps</a><a href="#/analyse/${s.id}?vue=pedales" class="${vue === 'pedales' ? 'actif' : ''}">Frein et accélérateur</a>${course ? h`<a id="onglet-face" href="#/analyse/${s.id}?vue=face" class="${vue === 'face' ? 'actif' : ''}" ${vue === 'face' ? '' : 'hidden'}>Duel 3D</a><a id="onglet-contacts" href="#/analyse/${s.id}?vue=contacts" class="${vue === 'contacts' ? 'actif' : ''}" ${vue === 'contacts' ? '' : 'hidden'}>Contacts en 3D</a><a id="onglet-depassements" href="#/analyse/${s.id}?vue=depassements" class="${vue === 'depassements' ? 'actif' : ''}" ${vue === 'depassements' ? '' : 'hidden'}>Dépassements en 3D</a>` : ''}</div>
+    <div id="analyse" aria-live="polite"><p class="vide">Lecture des données du jeu…</p></div></section>`;
+  const z = $('#analyse', page), ici = () => z.isConnected;
+  try {
+    const t = await J.trouver(s); if (!ici()) return;
+    if (course && t.fichier) J.comparables().then(async l => { if (!l.has(t.fichier) || !ici()) return; const o = $('#onglet-face', page), k = $('#onglet-contacts', page); if (o) o.hidden = false; const rc = await J.course(t.fichier), f = film(rc), q = $('#onglet-depassements', page); if (q && ici() && prises(rc).length) q.hidden = false; if (k && ici() && f?.suivi && f.evts.some(e => e.k === 'contact')) k.hidden = false; }).catch(() => {});
+    if (vue === 'tours') await comparer(z, s, params, ici); else if (t.fichier && vue === 'pedales') await pedales(z, s, t.fichier, ici); else if (t.fichier && vue === 'face') await face(z, s, t.fichier, ici); else if (t.fichier && vue === 'contacts') await contacts(z, s, t.fichier, params, ici); else if (t.fichier && vue === 'depassements') await contacts(z, s, t.fichier, params, ici, true); else if (t.fichier) await maCourse(z, s, t, ici, () => analyse(page, id, params)); else choisir(z, s, t, () => analyse(page, id, params));
+  } catch (e) { console.error(e); if (ici()) z.innerHTML = h`<p class="vide">${e.message}</p>`; }
+  if (ici()) z.dataset.pret = vue;
+}
+function choisir(z, s, t, refaire) {
+  z.innerHTML = !t.choix.length ? h`<p class="vide">${t.raison === 'date' ? 'Ajoute la date de cette session pour retrouver ses tours dans le jeu.' : 'Le jeu n\'a pas gardé les résultats de cette session.'}</p>`
+    : h`<h2>Quelle séance du jeu correspond à cette session ?</h2><p class="aide">Choisis-la une fois, c'est retenu. Rien d'autre ne change dans ta session.</p><div class="seances">${t.choix.map(x => h`<button data-f="${x.fichier}" class="${x.fichier === s.jeu ? 'actif' : ''}"><small>${J.NATURES[x.nature]} à ${x.debut.replace(':', 'h')}</small><b>${x.tours} tour${s_(x.tours)}</b><span class="chrono">${C.chrono(x.meilleur)}</span></button>`)}${s.jeu ? h`<button data-f="aucune"><b>Aucune</b><span>de ces séances</span></button>` : ''}</div>`;
+  z.onclick = e => { const f = e.target.closest('[data-f]')?.dataset.f; if (f) { if (f === 'aucune') delete s.jeu; else s.jeu = f; D.enregistrer(); refaire(); } };
+}
+async function maCourse(z, s, t, ici, refaire) {
+  const r = await J.course(t.fichier); if (!ici()) return;
+  const moi = r.voitures.find(v => v.moi), miens = M.mesTours(moi), b = M.resume(moi, miens), course = r.nature === 'R', seul = moi.relais.length < 2;
+  const equipe = [...new Set(moi.relais.filter(q => !q.moi).map(q => q.nom))].map(nom => ({ nom: nom.replace(/(^|[\s-])\p{L}/gu, x => x.toUpperCase()), tours: moi.tours.filter(x => M.pilote(moi, x[M.N])?.nom === nom) })).filter(q => q.tours.length);
+  const autres = r.voitures.filter(v => v !== moi && v.tours.some(x => x[M.MS] > 0)), premier = moi.place === 1 ? autres.find(v => v.place === 2) : autres.find(v => v.place === 1);
+  const nomV = v => v.relais.length > 1 ? [...new Set(v.relais.map(q => q.nom))].join(' / ') : v.nom, tousPropres = M.toursPropres(moi, miens);
+  z.innerHTML = h`<div class="tuiles simples">${tuile('Meilleur tour', C.chrono(b.meilleur))}${tuile('Tour moyen', C.chrono(b.moyenne))}${tuile('Régularité', b.regularite == null ? C.VIDE : `± ${virgule(b.regularite / 1000, 2)} s`, 'plus c\'est petit, mieux c\'est')}${course ? tuile('Places gagnées', moi.grille && moi.place ? h`${C.position(moi.grille)} → ${C.position(moi.place)}` : C.VIDE, 'du départ à l\'arrivée') : ''}</div>
+    <figure id="g-tours"></figure>
+    ${equipe.length ? h`<h2>Dans la voiture</h2><div class="defile-x"><table class="duel"><thead><tr><th>Pilote</th><th>Tours</th><th>Tour moyen</th><th>Meilleur tour</th></tr></thead><tbody>${[{ nom: NOM_PILOTE, tours: miens }, ...equipe].map(q => { const x = M.resume(moi, q.tours); return h`<tr><td>${q.nom}</td><td>${x.n}</td><td class="chrono">${C.chrono(x.moyenne)}</td><td class="chrono">${C.chrono(x.meilleur)}</td></tr>`; })}</tbody></table></div>` : ''}
+    <details class="detail" id="plus-loin"><summary>Plus de détails</summary>
+      <div class="tuiles">${tuile('Tour idéal', C.chrono(b.ideal), b.ideal ? 'les 3 meilleurs secteurs réunis' : '')}${b.vmax ? tuile('Vitesse max', `${Math.round(b.vmax)} km/h`) : ''}</div>
+      ${course && autres.length ? h`<label class="champ rival"><span>Face à</span><select id="rival">${autres.map(v => h`<option value="${r.voitures.indexOf(v)}" ${v === premier ? h`selected` : ''}>${C.position(v.place)} · ${nomV(v)} · ${v.modele}</option>`)}</select></label><figure id="g-ecart"></figure>` : ''}
+      <div class="defile-x"><table class="duel"><thead><tr><th>Tour</th><th>Temps</th><th>Secteur 1</th><th>Secteur 2</th><th>Secteur 3</th><th></th></tr></thead><tbody>${miens.map(x => h`<tr><td>${x[M.N]}</td><td class="chrono ${x[M.VALIDE] && x[M.MS] === b.meilleur ? 'plus' : ''}">${x[M.MS] ? C.chrono(x[M.MS]) : C.VIDE}</td>${[5, 6, 7].map(i => h`<td>${x[i] ? virgule(x[i] / 1000, 3) : C.VIDE}</td>`)}<td>${x[M.STAND] ? 'Stand' : x[M.VALIDE] ? '' : 'Non validé'}</td></tr>`)}</tbody></table></div></details>
+    <p class="mention">Résultats du jeu : ${J.NATURES[r.nature].toLowerCase()} du ${C.dateLongue(r.debut.slice(0, 10))} à ${r.debut.slice(11).replace(':', 'h')}.${t.choix.length > 1 || s.jeu ? h` <button class="lien" id="autre">Ce n'est pas la bonne séance</button>` : ''}</p>`;
+  const points = l => l.filter(x => x[M.MS] > 0).map((x, i, a) => [x[M.N], x[M.MS], { creux: !x[M.VALIDE], coupe: i > 0 && a[i - 1][M.N] !== x[M.N] - 1 }]);
+  const tracer = () => {
+    const v = r.voitures[+$('#rival', z)?.value] ?? null, series = [{ nom: NOM_PILOTE, classe: 'sa', points: points(miens), ronds: miens.length < 60 }, ...equipe.slice(0, 1).map(q => ({ nom: q.nom, classe: 'sc', points: points(q.tours) }))].filter(x => x.points.length);
+    if (!series.length) { $('#g-tours', z).remove(); return; }
+    const vus = [...tousPropres, ...equipe.flatMap(q => M.toursPropres(moi, q.tours))].map(x => x[M.MS]), bas = vus.length ? Math.min(...vus) : 0, haut = vus.length ? Math.max(...vus) : 0;
+    const zones = [$('#g-tours', z)], options = [{ titre: `Tours ${DE_PILOTE}`, hauteur: 340, inverse: true, haut: 'plus rapide', bas: 'plus lent', series, y: vus.length > 1 ? [bas - (haut - bas) * .06, haut + (haut - bas) * .06] : null, fx: x => x, lireX: x => `Tour ${x}`, fy: chronoAxe, lireY: p => C.chrono(p[1]) }];
+    if (course) {
+      const e = v ? M.ecarts(moi, v).map(([n, d]) => [n, -d]) : [];
+      const ge = $('#g-ecart', z); if (ge) { ge.hidden = !e.length; if (e.length) { zones.push(ge); options.push({ titre: `Écart avec ${v.nom}`, note: `En haut, ${seul ? 'je suis' : 'notre voiture est'} devant.`, hauteur: 230, zero: true, haut: 'devant', bas: 'derrière', series: [{ nom: '', classe: 'sa', points: e }], fx: x => x, lireX: x => `Tour ${x}`, fy: y => `${signe(y, Math.abs(y) < 10 ? 1 : 0)} s`, lireY: q => `${signe(q[1], 1)} s` }); } }
+    }
+    relier(options, zones);
+  };
+  tracer(); z.onchange = e => { if (e.target.id === 'rival') tracer(); };
+  z.onclick = e => { if (e.target.id === 'autre') choisir(z, s, t, refaire); };
+}
+async function comparer(z, s, params, ici) {
+  const l = await J.toursComparables(s); if (!ici()) return;
+  const tous = l.flatMap(g => g.tours.map(t => ({ ...t, g }))), valides = tous.filter(t => t.valide);
+  if (tous.length < 2) { z.innerHTML = h`<p class="vide">Pas assez de tours enregistrés sur ce tracé. Le jeu garde la vitesse et les pédales seulement pour les tours complets.</p>`; return; }
+  const rapide = a => a.reduce((m, t) => !m || t.ms < m.ms ? t : m, null), trouve = k => tous.find(t => t.cle === params.get(k));
+  const ici1 = l.filter(g => g.session.id === s.id && g.nature !== 'Qualif').flatMap(g => g.tours.filter(t => t.valide)); let A = trouve('a') ?? tous.find(t => t.cle === rapide(ici1)?.cle) ?? rapide(valides) ?? tous[0], B = trouve('b') ?? rapide(valides.filter(t => t.cle !== A.cle)) ?? tous.find(t => t.cle !== A.cle);
+  const nomG = g => `${g.nature} du ${C.dateCourte(g.session.date)}${g.session.nom ? `, ${g.session.nom}` : C.estCourse(g.session) && g.session.arrivee ? `, ${C.position(g.session.arrivee)}` : ''}`, choix = x => l.map(g => { const m = rapide(g.tours.filter(t => t.valide)); return h`<optgroup label="${nomG(g)}">${g.tours.map(t => h`<option value="${t.cle}" ${t.cle === x.cle ? h`selected` : ''}>${C.chrono(t.ms)} · tour ${t.n}${t === m ? ' · le meilleur' : t.valide ? '' : ' · non validé'}</option>`)}</optgroup>`; });
+  z.innerHTML = h`<div class="face"><label class="champ"><span>Tour ${DE_PILOTE}</span><select id="ta">${choix(A)}</select><small id="na"></small></label><b class="contre">face à</b><label class="champ"><span>Tour de référence</span><select id="tb">${choix(B)}</select><small id="nb"></small></label></div><div id="duel"></div>`;
+  let tour = 0;
+  const montrer = async () => {
+    const n = ++tour, d = $('#duel', z); d.classList.add('charge'); $('#na', z).textContent = nomG(A.g); $('#nb', z).textContent = nomG(B.g);
+    try { const [a, b] = await Promise.all([J.trace(A), J.trace(B)]); if (n !== tour || !ici()) return; duel(d, A, B, { ...a, ms: A.ms }, { ...b, ms: B.ms }); }
+    catch (e) { console.error(e); if (n === tour) d.innerHTML = h`<p class="vide">${e.message}</p>`; }
+    if (n === tour) { d.classList.remove('charge'); d.dataset.pret = `${A.cle}|${B.cle}`; }
+  };
+  z.onchange = e => { const t = tous.find(x => x.cle === e.target.value); if (e.target.id === 'ta') A = t; else if (e.target.id === 'tb') B = t; else return; montrer(); };
+  z.onclick = null; await montrer();
+}
+const COURBES = ['vitesse', 'frein', 'gaz'];
+function duel(d, A, B, a, b) {
+  if (A.cle === B.cle) { d.innerHTML = h`<p class="vide">Choisis deux tours différents.</p>`; return; }
+  const x = M.aligner(a, b), V = M.zones(x), p = M.plan(x.B), total = (A.ms - B.ms) / 1000, m = 60;
+  const cl = v => Math.abs(v) < .02 ? 'egal' : v < 0 ? 'gagne' : 'perdu', dit = q => Math.abs(q.delta) < .02 ? 'Pareil' : `${virgule(q.delta, 2)} s ${q.delta < 0 ? 'gagnées' : 'perdues'}`, troncon = (i, j) => 'M' + p.pts.slice(i, j + 1).map(q => q.map(k => k.toFixed(1)).join(' ')).join('L');
+  const pourquoi = q => {
+    if (Math.abs(q.delta) < .02) return 'Les deux tours se valent ici.'; const f = q.frein ?? 0, v = q.va - q.vb, fm = Math.abs(Math.round(f)), vk = Math.abs(Math.round(v)), l = [];
+    if (q.delta > 0) { if (f <= -10) l.push(`freinage ${fm} m trop tôt`); else if (f >= 10 && v <= -2) l.push(`freinage ${fm} m trop tard`); if (v <= -2) l.push(`passage ${vk} km/h moins vite`); return `${majuscule(l.join(' et ') || 'temps perdu à la relance ou en ligne droite')}.`; }
+    if (f >= 10) l.push(`freinage ${fm} m plus tard`); if (v >= 2) l.push(`passage ${vk} km/h plus vite`); return `${majuscule(l.join(' et ') || 'temps gagné à la relance ou en ligne droite')}.`;
+  };
+  const pertes = V.filter(q => q.delta >= .02).sort((q, r) => r.delta - q.delta).slice(0, 3), max = Math.max(...V.map(q => Math.abs(q.delta)), .05);
+  d.innerHTML = h`<div class="deux carte-duel"><figure class="survol"><svg viewBox="${-m} ${-m} ${p.l + 2 * m} ${p.h + 2 * m}" role="img" aria-label="Le circuit : en vert où je gagne du temps, en rouge où j'en perds"><path class="dessous" d="${troncon(0, p.pts.length - 1)}Z"/>${V.map(q => h`<path class="${cl(q.delta)}" data-v="${q.n}" d="${troncon(q.de, q.a)}"/>`)}${V.map(q => { const P = p.pts, n = P.length, [X, Y] = P[q.bas], [a0, b0] = P[(q.bas - 14 + n) % n], [a1, b1] = P[(q.bas + 14) % n], dx = X - (a0 + a1) / 2, dy = Y - (b0 + b1) / 2, l = Math.hypot(dx, dy) || 1; return h`<text data-v="${q.n}" x="${X + dx / l * 38}" y="${Y + dy / l * 38 + 9}" text-anchor="middle">${q.n}</text>`; })}<circle r="13" visibility="hidden"/></svg><figcaption><span><i class="perdu">je perds du temps</i><i class="gagne">j'en gagne</i><i class="egal">pareil</i></span></figcaption></figure>
+      <div class="cote"><div class="verdict"><span>${total > 0 ? 'Je perds' : total < 0 ? 'Je gagne' : 'Égalité parfaite'}</span><b class="chrono">${virgule(total, 3)} s</b><small>${C.chrono(A.ms)} face à ${C.chrono(B.ms)}</small></div>
+        ${pertes.length ? h`<h2>${pertes.length > 1 ? 'À travailler en premier' : 'À travailler'}</h2><ol class="pires">${pertes.map(q => h`<li><button data-zoom="${q.n}"><b>Virage ${q.n}</b><span class="perdu">${dit(q)}</span><small>${pourquoi(q)}</small></button></li>`)}</ol>` : h`<p>Aucun virage où ${PILOTE} perd du temps.</p>`}</div></div>
+    <h2>Virage par virage</h2><div class="barres" role="group" aria-label="Temps gagné ou perdu à chaque virage">${V.map(q => h`<button data-zoom="${q.n}" class="${cl(q.delta)}" aria-label="Virage ${q.n}, ${dit(q)}"><span style="--t:${Math.abs(q.delta) / max}"><i></i><em>${Math.abs(q.delta) < .02 ? '=' : signe(-q.delta, 2)}</em></span><b>${q.n}</b></button>`)}</div><p id="explication" aria-live="polite"></p>
+    <details class="detail" id="courbes"><summary>Voir les courbes</summary>${COURBES.map(k => h`<figure id="g-${k}"></figure>`)}</details>
+    <p class="mention">Les virages sont comptés aux ralentissements : leur numéro peut différer du numéro officiel.</p>`;
+  const rond = $('.survol circle', d), suivre = q => { const k = q == null ? null : p.pts[Math.round(q / 5)]; rond.setAttribute('visibility', k ? 'visible' : 'hidden'); if (k) { rond.setAttribute('cx', k[0]); rond.setAttribute('cy', k[1]); } };
+  let choisi = 0;
+  const regarder = n => {
+    choisi = n; const z = V.find(q => q.n === n) ?? null, i0 = z?.de ?? 0, i1 = z?.a ?? x.d.length - 1, bout = l => l.slice(i0, i1 + 1).map((v, k) => [x.d[i0 + k], v]);
+    d.querySelectorAll('.barres [data-zoom]').forEach(b => { b.classList.toggle('actif', +b.dataset.zoom === n); b.setAttribute('aria-pressed', +b.dataset.zoom === n); }); d.querySelectorAll('.survol [data-v]').forEach(e => e.classList.toggle('loin', !!z && +e.dataset.v !== n));
+    $('#explication', d).innerHTML = z ? h`<b class="${cl(z.delta)}">Virage ${n} : ${dit(z)}.</b> ${pourquoi(z)} <button class="lien" data-zoom="0">Revoir tout le tour</button>` : 'Clique sur un virage pour savoir pourquoi.';
+    const deux = (l, m) => [{ nom: `Tour ${DE_PILOTE}`, classe: 'sa', points: bout(l) }, { nom: 'Référence', classe: 'sb', points: bout(m) }], col = (P, j) => P.map(q => q[j]);
+    const commun = { depuis: z ? x.d[i0] : null, fx: z ? q => `${Math.round(q - x.d[i0])} m` : q => `${nombreKm(q)} km`, lireX: q => { const v = V.find(r => q <= x.d[r.a]) ?? V.at(-1); return v ? `Virage ${v.n}` : ''; }, reperes: z ? null : V.map(q => ({ x0: x.d[q.de], x1: x.d[q.a], nom: q.n })) };
+    relier([
+      { titre: 'Vitesse', note: 'La couleur du dessus roule plus vite. Chaque creux est un virage.', hauteur: 270, series: deux(col(x.A, 1), col(x.B, 1)), fy: v => `${Math.round(v)} km/h` },
+      { titre: 'Frein', note: 'Chaque bosse est un freinage. La première couleur à monter freine le plus tôt.', hauteur: 170, y: [-6, 106], series: deux(col(x.A, 3), col(x.B, 3)), fy: v => `${Math.round(v)} %` },
+      { titre: 'Accélérateur', note: 'En haut, pied à fond. La première couleur à remonter relance le plus tôt.', hauteur: 170, y: [-6, 106], series: deux(M.sansCoupures(x.A), M.sansCoupures(x.B)), fy: v => `${Math.round(v)} %` },
+    ].map(o => ({ ...commun, ...o })), COURBES.map(k => $('#g-' + k, d)), suivre);
+  };
+  d.onclick = e => { const b = e.target.closest('[data-zoom], .survol [data-v]'); if (!b) return; const n = +(b.dataset.zoom ?? b.dataset.v); regarder(n === choisi ? 0 : n); if (b.closest('.cote, .survol')) $('.barres', d).scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  regarder(0);
+}
+const majuscule = t => t[0].toUpperCase() + t.slice(1), nombreKm = m => (m / 1000).toFixed(1).replace('.', ',');

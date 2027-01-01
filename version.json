@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
-  "nouveau": "Tu peux personnaliser tout l'outil : ordre des onglets et des blocs, couleurs, police, fond, chiffres de l'accueil. C'est dans Réglages, « Personnaliser l'outil ». Si tu n'y touches pas, rien ne change.",
+  "version": "2.11.0",
+  "nouveau": "Les circuits en 3D ont changé : vraies barrières, stands, arbres, public, ombres. Tu peux revoir en 3D tes duels, tes contacts et tes dépassements, et placer la caméra où tu veux : molette pour zoomer, clic gauche pour tourner, clic droit pour décaler.",
   "fichiers": [
     {
       "chemin": "Accessibility.dll",
@@ -9,17 +9,17 @@
     },
     {
       "chemin": "Carnet LMU.deps.json",
-      "sha256": "98abbc84c2bb7bae0b9048acef66c52edddd3e3211590097a8e8690732540b70",
-      "taille": 37812
+      "sha256": "9d775a2ff4347dd856d2dc32987b284a6a75105c5aea3e35abfd4a744a8016c7",
+      "taille": 37819
     },
     {
       "chemin": "Carnet LMU.dll",
-      "sha256": "a48bdbdff1f066d2e36e4b3c94ef555d396ffe5ce4a75e96675e4cda4d7d9ccb",
+      "sha256": "ee27b53b32cf25635136872d800422e1cdf44b1eee75c92284ea0a6957f403ee",
       "taille": 32256
     },
     {
       "chemin": "Carnet LMU.exe",
-      "sha256": "894f21ba528140cb3f75a59f72eac39197760f6d8d4cc81ce3d6915b48f8720b",
+      "sha256": "1f0c7960f9e3eda44c65e42c081275bfee7269d97cdc89d895d76700bbd2b62a",
       "taille": 161280
     },
     {
@@ -29,8 +29,8 @@
     },
     {
       "chemin": "Carnet.Core.dll",
-      "sha256": "2b805d0f29fb05be0e5875b6d7562e5bf96a423ab77489485752cc93a227c1bf",
-      "taille": 329728
+      "sha256": "f9b3b0b3c63af7d238f3abdad81bd31dead87ae9aa2e6168b38bd8fd99896551",
+      "taille": 338944
     },
     {
       "chemin": "clretwrc.dll",
@@ -1339,8 +1339,8 @@
     },
     {
       "chemin": "outils\\maj.ps1",
-      "sha256": "61dff9361efcb671d621b7872b30e62d4825af1f8d09ae21de83aa7ec45da4f0",
-      "taille": 3581
+      "sha256": "7b62e351ca5a0541932b61fe96976c4f62086823aed85fc7ff738ff3467242b3",
+      "taille": 4018
     },
     {
       "chemin": "runtimes\\win-x64\\native\\WebView2Loader.dll",
@@ -1359,18 +1359,28 @@
     },
     {
       "chemin": "web\\css\\style.css",
-      "sha256": "3c411e24b872a173f618d032b7732305a4212b0140fd49521a87bcac5592b5c5",
-      "taille": 262636
+      "sha256": "5df46a3fee93c6d33e0e7b6bce21b9606993b017e6b71cc1176ff140d5526b04",
+      "taille": 268017
     },
     {
       "chemin": "web\\data\\circuits.json",
-      "sha256": "0e72fcecd614bd4fb6216c27b90bfb90ff2cff3448f5753da200485690d24cee",
-      "taille": 6353
+      "sha256": "4a5387ba486b658fe3769173b8793008e62243a1078adc455a46afb4a61f69b3",
+      "taille": 6773
     },
     {
       "chemin": "web\\data\\depart.json",
       "sha256": "5ff258f329292b6030df53d515ee0b4b0f82595c5bdb3f61930dc684e6bc1b26",
       "taille": 1453
+    },
+    {
+      "chemin": "web\\data\\equilibrage.json",
+      "sha256": "ca99b2663dfbf5b1f5b68d9a4467d60d28efd7276d2370d3174d3feab2a7e283",
+      "taille": 32460
+    },
+    {
+      "chemin": "web\\data\\horizon.json",
+      "sha256": "f9adb424d4f9da108a3e41b7254ee657769da64c17d02400b24ae3e88cd47dec",
+      "taille": 199748
     },
     {
       "chemin": "web\\data\\numeros.json",
@@ -1389,13 +1399,273 @@
     },
     {
       "chemin": "web\\data\\virages.json",
-      "sha256": "0b37cda6ea01a938af04a049b2f7e52f2990fe99c33f48b3dae7f4983d12195f",
-      "taille": 9280
+      "sha256": "4b020f4ba9dafb902927f60f0b46453a241d7ea580228cbc5d151449acae1f80",
+      "taille": 9311
     },
     {
       "chemin": "web\\data\\voitures.json",
       "sha256": "74eb6908b1343fd2ca690bbd235861acab83d3b8ea2c267ab535fc47446c6d22",
       "taille": 2311
+    },
+    {
+      "chemin": "web\\data\\abords\\bahrein.json",
+      "sha256": "10ff721daca3cc696f4b7358a613b2f3e73208c1eac695b753f54058627987ed",
+      "taille": 20303
+    },
+    {
+      "chemin": "web\\data\\abords\\barcelone.json",
+      "sha256": "eccaa89eda1d10378bb369e75596ff4b2e365dd7ce1c75152f120cdb61270a4b",
+      "taille": 55117
+    },
+    {
+      "chemin": "web\\data\\abords\\castellet.json",
+      "sha256": "9f7062b16c6e59e87242510a7c2aa92de3d2be42d7e7740d6e817e80fa20b144",
+      "taille": 56280
+    },
+    {
+      "chemin": "web\\data\\abords\\cota.json",
+      "sha256": "38615e687b46e971f05f61f8ad37671fbf14e4ad16be5000e9c212f8393c93b2",
+      "taille": 59177
+    },
+    {
+      "chemin": "web\\data\\abords\\daytona.json",
+      "sha256": "5883283ce39a3736cffd71525c6b8ce179b177cc9062acb81c2611b8339c343a",
+      "taille": 91694
+    },
+    {
+      "chemin": "web\\data\\abords\\fuji.json",
+      "sha256": "39b86847bb50b86cf650821a4bca47851d212e199f79d5ea2eb860d5eddea337",
+      "taille": 49556
+    },
+    {
+      "chemin": "web\\data\\abords\\imola.json",
+      "sha256": "fc933530b07e8dca58bcdd926f021dd06fe4edd2a485bbf2f3bf13c3cfedbb95",
+      "taille": 83886
+    },
+    {
+      "chemin": "web\\data\\abords\\indianapolis.json",
+      "sha256": "8bfa4b4040a2238ec9282e80644fd1493318663e79990df9981da33d1becb65c",
+      "taille": 54857
+    },
+    {
+      "chemin": "web\\data\\abords\\interlagos.json",
+      "sha256": "7f3d6c6486a0583ad71da5f0137932213151467185869ce27e8d777a37e06857",
+      "taille": 35391
+    },
+    {
+      "chemin": "web\\data\\abords\\laguna-seca.json",
+      "sha256": "00ab15968611d99e452c9861f94d3fa972c7f6264a9fc5deac989f41dc1b6dd0",
+      "taille": 71255
+    },
+    {
+      "chemin": "web\\data\\abords\\le-mans.json",
+      "sha256": "a7e1b31256b15360d23465e8920f1bd472953007621ed4ccd05f7fd3a5109291",
+      "taille": 167896
+    },
+    {
+      "chemin": "web\\data\\abords\\long-beach.json",
+      "sha256": "a90df598002fc4c121ba61b0b96e15cf86f3786602f11d3b19b307b31b40bbf9",
+      "taille": 58331
+    },
+    {
+      "chemin": "web\\data\\abords\\lusail.json",
+      "sha256": "fcd8a46aeece446fc23753ed07368e3666609778d869636f1e0477db98a54a70",
+      "taille": 15104
+    },
+    {
+      "chemin": "web\\data\\abords\\monza.json",
+      "sha256": "38cb97657c6fd1ddaaade5f5b5243796360846f39105d687c818f14e66d1c7e8",
+      "taille": 57164
+    },
+    {
+      "chemin": "web\\data\\abords\\portimao.json",
+      "sha256": "a53b89d5ee8ccafad3e3190c97789aa01cd22cfd632029ecc694e106a2f5d69a",
+      "taille": 45503
+    },
+    {
+      "chemin": "web\\data\\abords\\road-atlanta.json",
+      "sha256": "8eaf7abbed62f61bd11cab6bf72f5bf948d1d371b8878c2698107240f620e3f7",
+      "taille": 31831
+    },
+    {
+      "chemin": "web\\data\\abords\\sebring.json",
+      "sha256": "88b9e75f373e402859c53439a8d374d899108265eda93ac67bcb8d457400f1b6",
+      "taille": 10063
+    },
+    {
+      "chemin": "web\\data\\abords\\silverstone.json",
+      "sha256": "0cdd5298994f8750dd0a8b9b5910077875cabb229cd53741fec4e51ea5b18474",
+      "taille": 22243
+    },
+    {
+      "chemin": "web\\data\\abords\\spa.json",
+      "sha256": "765378d25184afa5b0056ab1d40ac54a793957f832bfcdf93485d79dee0f591d",
+      "taille": 62137
+    },
+    {
+      "chemin": "web\\data\\abords\\watkins-glen.json",
+      "sha256": "5b83eeacff8ea14520433994d3a7ee2e471d41910e320ed7093ddb92f06401c1",
+      "taille": 20913
+    },
+    {
+      "chemin": "web\\data\\barrieres\\bahrein.json",
+      "sha256": "15368507b00611fcb62d80cde24d28aed8cb6562f88f0b4ca9a9cddcebe29133",
+      "taille": 11604
+    },
+    {
+      "chemin": "web\\data\\barrieres\\barcelone.json",
+      "sha256": "a6bb1987a6ef7a26d44386b11fa6e68ac167f67e7e34ee50c2f8bcde289d6ba5",
+      "taille": 9128
+    },
+    {
+      "chemin": "web\\data\\barrieres\\castellet.json",
+      "sha256": "4db02f4a80addb4a19809715b2eef53117a8a7dc5325fec14231aa832f75dc30",
+      "taille": 11863
+    },
+    {
+      "chemin": "web\\data\\barrieres\\cota.json",
+      "sha256": "ee99e0809e375a448246dd3f7155d408b51fd4de29d299a2ec0cee033a45cad3",
+      "taille": 10455
+    },
+    {
+      "chemin": "web\\data\\barrieres\\daytona.json",
+      "sha256": "8078fda567adb19533eb56cc50631fae67b325b80ece8677e7fdafe091985d30",
+      "taille": 8346
+    },
+    {
+      "chemin": "web\\data\\barrieres\\fuji.json",
+      "sha256": "fea38b09a5735c28d08d707c70d9e1524c06f79639d29eba7fefaf35432fc4bc",
+      "taille": 7750
+    },
+    {
+      "chemin": "web\\data\\barrieres\\imola.json",
+      "sha256": "13e7f771a8114c63d1c4c0953515f26c5519820a82d543c04b2c0e9ba6e9bdb4",
+      "taille": 7357
+    },
+    {
+      "chemin": "web\\data\\barrieres\\indianapolis.json",
+      "sha256": "1a864c1df284d92d385ed2345b825e8ece7d21e5b0045f6730ed567a28252f07",
+      "taille": 9648
+    },
+    {
+      "chemin": "web\\data\\barrieres\\interlagos.json",
+      "sha256": "496cb9b371a41423eb8a9fbb68b43b29616c1330597d721e01bba06ddb112ada",
+      "taille": 8178
+    },
+    {
+      "chemin": "web\\data\\barrieres\\laguna-seca.json",
+      "sha256": "7f0171b1e92e28deb69fce2be1d02e168cf01a401fdd1dc34ca40903dca37612",
+      "taille": 7338
+    },
+    {
+      "chemin": "web\\data\\barrieres\\le-mans.json",
+      "sha256": "26251f14ef9460341890d036297c213b990a0834bc68370ab417775c7d875d9c",
+      "taille": 21998
+    },
+    {
+      "chemin": "web\\data\\barrieres\\long-beach.json",
+      "sha256": "adf1bf934501626b7d091d74fea637e4b081dfccb8bfc979a0a279b987a0b595",
+      "taille": 3895
+    },
+    {
+      "chemin": "web\\data\\barrieres\\lusail.json",
+      "sha256": "bb5b74e80718cf0a23016d99ce29538a6113712e51e1864dc1e779adfd74bf60",
+      "taille": 12925
+    },
+    {
+      "chemin": "web\\data\\barrieres\\monza.json",
+      "sha256": "4fb0035d7a676d9ada89af96b4a9370943e43dc8e444c3eaadfa876cf3627667",
+      "taille": 7581
+    },
+    {
+      "chemin": "web\\data\\barrieres\\portimao.json",
+      "sha256": "d538aecb574bf6b66fcfc8ba115b9cb0f42a3425d4c950d7ce022b013a1958c4",
+      "taille": 8474
+    },
+    {
+      "chemin": "web\\data\\barrieres\\road-atlanta.json",
+      "sha256": "359012fcd4920894ad33a6775a2473baa4194d6d77100de125f34b5e4ac72eba",
+      "taille": 8534
+    },
+    {
+      "chemin": "web\\data\\barrieres\\sebring.json",
+      "sha256": "677aeb517ab5e354a86e7c6e9804801f528d6c7087bf123fe859aa11acb06d8c",
+      "taille": 7942
+    },
+    {
+      "chemin": "web\\data\\barrieres\\silverstone.json",
+      "sha256": "59e30408a5b053c7dec3b479153586db6847135dd2fcfe16aa9c11975631f5a9",
+      "taille": 13530
+    },
+    {
+      "chemin": "web\\data\\barrieres\\spa.json",
+      "sha256": "c3d1487cfe655011ae2b15db17563e99603a71d9a7633bf1abb1c4b63674e60f",
+      "taille": 12688
+    },
+    {
+      "chemin": "web\\data\\barrieres\\watkins-glen.json",
+      "sha256": "a867a1c24c1c86dd9a4c2e747fef2b0a4731188bdf7f95c100092d4caf6bf0dd",
+      "taille": 8578
+    },
+    {
+      "chemin": "web\\data\\bords\\bahrein-gp.json",
+      "sha256": "d2aef2bcadcfb8b3c41c65b8da0c3dc2b84fda3e6d09eb523cfaafa02eeb4ac1",
+      "taille": 45867
+    },
+    {
+      "chemin": "web\\data\\bords\\bahrein-outer.json",
+      "sha256": "44aa1c7179c2e5e0e18a03c2ee52ef5c366b6b9580e6c8c705c1f1c2e870450a",
+      "taille": 30233
+    },
+    {
+      "chemin": "web\\data\\bords\\barcelone-elms.json",
+      "sha256": "c53c05043dcc3aaf8da9459c574492959caa96c90028c20d83f4ebf73642b11b",
+      "taille": 40238
+    },
+    {
+      "chemin": "web\\data\\bords\\castellet-1a.json",
+      "sha256": "f1a0993a85c252420731f95ac7d35e7dfaa79444e3d42c920c68470b7a35aeff",
+      "taille": 48833
+    },
+    {
+      "chemin": "web\\data\\bords\\castellet-elms.json",
+      "sha256": "2a20d89d9d23c1a4dd29bf98ce980025d49fedf71acaea46d09984d46593afe4",
+      "taille": 50437
+    },
+    {
+      "chemin": "web\\data\\bords\\imola-wec.json",
+      "sha256": "38c3edd2cc8edca86846f0fc6e281aeae47ecf8609d546f315abf9a28b786041",
+      "taille": 42179
+    },
+    {
+      "chemin": "web\\data\\bords\\interlagos-gp.json",
+      "sha256": "b4ebd93b64ab979005446fe3d4e2419b56e1af85cf0828e1c6d28ffbcf9c5d1e",
+      "taille": 36176
+    },
+    {
+      "chemin": "web\\data\\bords\\le-mans-24h.json",
+      "sha256": "344dc086159568cdad8766896f386b1f4a30af20ff58573bfa532ed24fd5ff8c",
+      "taille": 118930
+    },
+    {
+      "chemin": "web\\data\\bords\\monza-gp.json",
+      "sha256": "60d9d2ef79a056826fc392a00c005c423cbed603621315909d27e6acccf31d89",
+      "taille": 49304
+    },
+    {
+      "chemin": "web\\data\\bords\\portimao-wec.json",
+      "sha256": "4456372bcc08fc04dad390035d64edc659f80ac4baaae7c536b12776a723f22e",
+      "taille": 39151
+    },
+    {
+      "chemin": "web\\data\\bords\\silverstone-wec.json",
+      "sha256": "e60910aff63cae33d2fe33c141fea9091f5bf2af2656a921ad03a9f0ad422382",
+      "taille": 49731
+    },
+    {
+      "chemin": "web\\data\\bords\\spa-wec.json",
+      "sha256": "638a04650cfcea9c392e1669b759089518581fb817b160a5090abf5099323bcc",
+      "taille": 60072
     },
     {
       "chemin": "web\\data\\decor\\bahrein.json",
@@ -1414,8 +1684,8 @@
     },
     {
       "chemin": "web\\data\\decor\\barcelone.png",
-      "sha256": "3768d3d824d3ac8274796adb141a9323f97b40c07e56f309101fae6d6844d9ef",
-      "taille": 519794
+      "sha256": "c7e55ef02560926465dde6f48a628f4731fcf0d8f77cb9549953a489c6de736a",
+      "taille": 503633
     },
     {
       "chemin": "web\\data\\decor\\castellet.json",
@@ -1424,8 +1694,8 @@
     },
     {
       "chemin": "web\\data\\decor\\castellet.png",
-      "sha256": "181861563b101bb904e899626d7c3c12a5ba54869489811a30130104697f4ab4",
-      "taille": 966323
+      "sha256": "2c33247c7aed6144bd425a12b5deb94cfaae5d0197425a6ffbd8e6f0c4fcd5ca",
+      "taille": 989588
     },
     {
       "chemin": "web\\data\\decor\\cota.json",
@@ -1434,8 +1704,8 @@
     },
     {
       "chemin": "web\\data\\decor\\cota.png",
-      "sha256": "95d46774a7cc0c2c12bf190606b1c9ed08a18615278435db9b2a3773739961bd",
-      "taille": 626699
+      "sha256": "f8f5fc988fb3ec1476653772359e5666588dcd073546a963fd950568d50431e7",
+      "taille": 614281
     },
     {
       "chemin": "web\\data\\decor\\daytona.json",
@@ -1444,8 +1714,8 @@
     },
     {
       "chemin": "web\\data\\decor\\daytona.png",
-      "sha256": "eafba6cf46ad8b5c74a1af4ff01abf6c7a4a98c7ce26503127ffd10278295baf",
-      "taille": 431920
+      "sha256": "c4714e4b081bf72d9870315630f4450b7f09502e2e309911fa645888b70afb00",
+      "taille": 419643
     },
     {
       "chemin": "web\\data\\decor\\fuji.json",
@@ -1454,8 +1724,8 @@
     },
     {
       "chemin": "web\\data\\decor\\fuji.png",
-      "sha256": "9675a042c5efbb5afd91b642d0cc273ff6569c57f11a08569c70afc78b48c7f2",
-      "taille": 422230
+      "sha256": "f1642ab496afd11d4ccba223370fa98c74a1524dce0893ddb43533d3eecadc66",
+      "taille": 403086
     },
     {
       "chemin": "web\\data\\decor\\imola.json",
@@ -1464,8 +1734,8 @@
     },
     {
       "chemin": "web\\data\\decor\\imola.png",
-      "sha256": "fba62be47bb774dc84bb0871e4b2493ff9a9d47ee957b61ec70882807d54129b",
-      "taille": 638864
+      "sha256": "cadc24cf479230216ea83b8362def69b0515e3c86afe5fda1d7d3519b2df5938",
+      "taille": 614673
     },
     {
       "chemin": "web\\data\\decor\\indianapolis.json",
@@ -1479,8 +1749,8 @@
     },
     {
       "chemin": "web\\data\\decor\\interlagos.json",
-      "sha256": "e2648da99d3f775041b6e9192ffa81a690a033ffac89d7b13857b2a75f5f7144",
-      "taille": 225579
+      "sha256": "4d13e728afc8048ad47f7470d24d3ea5f28b2b1b2778c5c6c110e6918b2b8bf8",
+      "taille": 225585
     },
     {
       "chemin": "web\\data\\decor\\interlagos.png",
@@ -1494,18 +1764,18 @@
     },
     {
       "chemin": "web\\data\\decor\\laguna-seca.png",
-      "sha256": "4cbe49e8e5bbd99e7aabf999e2a811f370ce9adc4b2b4b796432fa2b732ae424",
-      "taille": 305009
+      "sha256": "b3b55bc5d44353e6d10ad1c0a3b6db7e38bb8c683121708ff74d89166f9169bc",
+      "taille": 289280
     },
     {
       "chemin": "web\\data\\decor\\le-mans.json",
-      "sha256": "fba653fe44c0964354474771241b0555b4dc9bd49c607c27e5b4143c7209b3a9",
-      "taille": 835961
+      "sha256": "edf47e2665ec59aef3c9394444ddbcb3b82b30d9c093a8d2de41f55ab15ea2c3",
+      "taille": 835966
     },
     {
       "chemin": "web\\data\\decor\\le-mans.png",
-      "sha256": "9eb8b928fdef8e029ce69c169b864bfc266054f6bdcfb7614beaa6ff76ea9950",
-      "taille": 1585456
+      "sha256": "870b59e69ba4eea0ffbc007c7a77aff6f5e374d6b5d2bae4973a4f6377b47d03",
+      "taille": 1506775
     },
     {
       "chemin": "web\\data\\decor\\long-beach.json",
@@ -1514,8 +1784,8 @@
     },
     {
       "chemin": "web\\data\\decor\\long-beach.png",
-      "sha256": "47cb2499a8ca98bb23d1512a579d040c689f4418501bc5b15766d12184726eab",
-      "taille": 187849
+      "sha256": "dde095f63b833436798fceabf2a6fff7dbb6548af6fd4c2d14bc11712a399662",
+      "taille": 190347
     },
     {
       "chemin": "web\\data\\decor\\lusail.json",
@@ -1534,8 +1804,8 @@
     },
     {
       "chemin": "web\\data\\decor\\monza.png",
-      "sha256": "fd4a2450b5c3e37339cc106a7305d2d4db3697249849158da5e8c86ad29e862b",
-      "taille": 469616
+      "sha256": "328be7e8808eae09d71733b44342cfee048af510e4758f822da7f1f2e74e3bb5",
+      "taille": 444483
     },
     {
       "chemin": "web\\data\\decor\\portimao.json",
@@ -1544,8 +1814,8 @@
     },
     {
       "chemin": "web\\data\\decor\\portimao.png",
-      "sha256": "add2a910325f00f8bbed262bfbe1800f7e36e256f595ee19d44af9fdc3bf909f",
-      "taille": 254602
+      "sha256": "b281334ca4bba50d7949294076727d4350d755adcf34e9dcf6c4d759d3e4d262",
+      "taille": 237308
     },
     {
       "chemin": "web\\data\\decor\\reperes.json",
@@ -1559,8 +1829,8 @@
     },
     {
       "chemin": "web\\data\\decor\\road-atlanta.png",
-      "sha256": "0f53ed7d67bd559f1ef43c0897da82d14316de22002ab2b418de53f85f31bab2",
-      "taille": 251908
+      "sha256": "f333757bdf027656f64a4c6a672ab76f5afde963f4cdc14af5782ddeb75e6b60",
+      "taille": 254529
     },
     {
       "chemin": "web\\data\\decor\\sebring.json",
@@ -1569,8 +1839,8 @@
     },
     {
       "chemin": "web\\data\\decor\\sebring.png",
-      "sha256": "6fdc87e23222917cba156cf970b95d5406dda5a9370ff45385cdbdaa294ab87d",
-      "taille": 309116
+      "sha256": "8baceda24aecabb0ad4995c577d49519cafeae8c5b2ef676f27534b002db587a",
+      "taille": 309129
     },
     {
       "chemin": "web\\data\\decor\\silverstone.json",
@@ -1589,8 +1859,8 @@
     },
     {
       "chemin": "web\\data\\decor\\spa.png",
-      "sha256": "fadf4d6d638e88b2530f7daa765d0d612a5a0aa6b39e333e50a38c3ebd7027a8",
-      "taille": 479393
+      "sha256": "5279d8e7c73e2b68888fed2dc206ad2be5aab49c58e605c98111b0cd4c1c0ca7",
+      "taille": 436871
     },
     {
       "chemin": "web\\data\\decor\\watkins-glen.json",
@@ -1599,108 +1869,108 @@
     },
     {
       "chemin": "web\\data\\decor\\watkins-glen.png",
-      "sha256": "8aeb8330df30d182557bd2ae5ec52fe954ce808844d3652b6a60749246c6ccbe",
-      "taille": 520963
+      "sha256": "1ffa2e7ea232504c1b1097633f3c887db4321e225bf9717879243b79d9b7ab16",
+      "taille": 477678
     },
     {
       "chemin": "web\\data\\decor\\net\\bahrein.png",
-      "sha256": "c0f45d6bf0906a1383854308425d11a30a69b94b38a653f0f7ffdfb6089fcc60",
-      "taille": 393527
+      "sha256": "7532f2b8a785d1c34160eca778d54152ba694545acc1d11cc024f0b4a1594e67",
+      "taille": 168653
     },
     {
       "chemin": "web\\data\\decor\\net\\barcelone.png",
-      "sha256": "cb8716241631163891f4517dad0359559c892d883747cc22abba2fcb0997c7c7",
-      "taille": 425193
+      "sha256": "efd5392f8f4af1cf7d8aff2be39d385777c10cc419e103f9a5eb48ea0df44061",
+      "taille": 210480
     },
     {
       "chemin": "web\\data\\decor\\net\\castellet.png",
-      "sha256": "773f75e68a4fb158a2df33d2bb905cf3cd6e99a81a243323b8517857fc679e2e",
-      "taille": 803383
+      "sha256": "7b05510bad3b978b0714225389b0fe42bc0033ffa7ee643f9ab025ebc08cc2bc",
+      "taille": 455873
     },
     {
       "chemin": "web\\data\\decor\\net\\cota.png",
-      "sha256": "88a90ad566cacaf76caa6a8447643a1c300499b007503d394539fb9294317d53",
-      "taille": 499008
+      "sha256": "5bc55750760ce475bbb0211c6ec84d8ceaf86138215dd196e43c41747ec98b11",
+      "taille": 257831
     },
     {
       "chemin": "web\\data\\decor\\net\\daytona.png",
-      "sha256": "75fac0778f5e4a69fb2069f54b8527c238c6865c95e23293b321abd011c9de40",
-      "taille": 418419
+      "sha256": "1a2b0ab5726cfc8c268c5acbaf73fb4061dda5bf30cc63b06ec1903f2011ff53",
+      "taille": 193050
     },
     {
       "chemin": "web\\data\\decor\\net\\fuji.png",
-      "sha256": "ac5e93c7c8c695ae63da3c8e74994be4eb0aedcf6f4b1eab196692a8356ea27e",
-      "taille": 418014
+      "sha256": "8aef1a8da70e0f3911c89aa2f35feaaf2f66ed80acbe80b41899ad75ff1c26a4",
+      "taille": 208962
     },
     {
       "chemin": "web\\data\\decor\\net\\imola.png",
-      "sha256": "675f405b5d6d909e848a11b65e3a972133c6a3cf5f3d49029f0ce6422a568f2c",
-      "taille": 510350
+      "sha256": "1bf9f37649c80ad33949a2ec6ab3b71c3f0232d867a5f329c0ae98dcafed5ab4",
+      "taille": 278243
     },
     {
       "chemin": "web\\data\\decor\\net\\indianapolis.png",
-      "sha256": "edfa547d37c78f5970e2bd760db57a7f6e29dc244760d7736bc89e3516b2b116",
-      "taille": 428451
+      "sha256": "48749b0acb43e8f8d315ded75878bf55f503c30ca7aa994b0c08f4cd614965e7",
+      "taille": 191292
     },
     {
       "chemin": "web\\data\\decor\\net\\interlagos.png",
-      "sha256": "eb783a901bf89c9ee0958c0f38eff48bf29a3f4ce5deb748a11dfb5f9c1b83fb",
-      "taille": 372500
+      "sha256": "b1f457b793a97244db5001e3e01e139a22e11333942fe1f51ddb221883f05572",
+      "taille": 194499
     },
     {
       "chemin": "web\\data\\decor\\net\\laguna-seca.png",
-      "sha256": "ddb5d508edbb2f5771490ebf33dba076c3d8be05c8cbaca7de50e8ec75f5bb3a",
-      "taille": 291914
+      "sha256": "5312bd8914d8c00782a90bfc575754b42b809e518ecf353aa2bbbbc4a9608110",
+      "taille": 151588
     },
     {
       "chemin": "web\\data\\decor\\net\\le-mans.png",
-      "sha256": "a8cc4d113095eb33c70e9caf0dbcd4776a728a815da3476a090f64e59852b443",
-      "taille": 1432043
+      "sha256": "1fecb94417db5df235e43aa2eb8e3166f8d63f4a17792bbbcd996143fe5eb9c0",
+      "taille": 825161
     },
     {
       "chemin": "web\\data\\decor\\net\\long-beach.png",
-      "sha256": "7a96c9c562402494f60cc1b6d8fca42060e3c821a670a63db66f3841ad287a61",
-      "taille": 145747
+      "sha256": "bd3ff88a5a6168b201df418255bc0ea1a7658592d0a60e9749558f8555641755",
+      "taille": 80916
     },
     {
       "chemin": "web\\data\\decor\\net\\lusail.png",
-      "sha256": "5cde9f023d057e09841bf11bdbd6cd9da90fc02e65738227fb9915ccff4d5ad1",
-      "taille": 675461
+      "sha256": "a30f4f6ac6ef3d40dcd515da60563c473ade01e9dde8486f55137f785ebf6037",
+      "taille": 308448
     },
     {
       "chemin": "web\\data\\decor\\net\\monza.png",
-      "sha256": "7cd5870979fc192fcdfa85cf921bc7607a73ea141f154a488190061891456f2b",
-      "taille": 383002
+      "sha256": "6648942ad34bb2e61e8917c7c970ba90953096d59394f54a398019ed83fdde7a",
+      "taille": 190126
     },
     {
       "chemin": "web\\data\\decor\\net\\portimao.png",
-      "sha256": "4ea9bf89be5a489f83a63f42660b59abc83c50361b68c4c3ee988453d86f84c2",
-      "taille": 257072
+      "sha256": "cd580a4ad47f2ace3f678e59f7944729d6b4f39b9b3fd3ae3cd84cb2dd8d7642",
+      "taille": 122469
     },
     {
       "chemin": "web\\data\\decor\\net\\road-atlanta.png",
-      "sha256": "366a5ee44614d025848f6b66114b75b8a8de1720fdbbbb208abd28e3b892dc18",
-      "taille": 205855
+      "sha256": "bee906b235304a766a3af576945b42f62842aa8f4910fd8e055e6c880f535750",
+      "taille": 96923
     },
     {
       "chemin": "web\\data\\decor\\net\\sebring.png",
-      "sha256": "d5cbd79598683dc7a07fa93c008a7904d6169c7ea5cee0a028398c1980f91bd9",
-      "taille": 272644
+      "sha256": "0c0ff909beedb193917ffbcd0c3d6110f592c08962e43ddc9bcfb7ce18c693e8",
+      "taille": 136828
     },
     {
       "chemin": "web\\data\\decor\\net\\silverstone.png",
-      "sha256": "8c78af23eebc57ad74fe5f7901c04541b040ae6e700c861bba077e2d0507d613",
-      "taille": 657455
+      "sha256": "fd978bc7a43c02456000aef733dab795f7d9326623ae1d3c2f8ea76ebc24f138",
+      "taille": 280009
     },
     {
       "chemin": "web\\data\\decor\\net\\spa.png",
-      "sha256": "1e5b4c770829b11e769793c9770973c412e15d31007f078177711914e92e9972",
-      "taille": 456323
+      "sha256": "7eee125881acba91b233d7dca849cfb5d6ce54c51bf52720a354e4e836613320",
+      "taille": 214920
     },
     {
       "chemin": "web\\data\\decor\\net\\watkins-glen.png",
-      "sha256": "d8a833db22af05be3d22e89dc52c290b1b0bf370d767503d05ebdc2167b68176",
-      "taille": 517723
+      "sha256": "a04ccf7e85c0c61453a72aa9e9b357cb43cd9a6530f2b79219cb54d2064d38a5",
+      "taille": 265921
     },
     {
       "chemin": "web\\data\\relief\\bahrein.json",
@@ -2018,6 +2288,11 @@
       "taille": 7445
     },
     {
+      "chemin": "web\\js\\abords.js",
+      "sha256": "ca97d3b8c3a6c860791a9736261eb60603abd02b57081e91fecca7aa3efb8bea",
+      "taille": 37790
+    },
+    {
       "chemin": "web\\js\\accueil-choix.js",
       "sha256": "484c17187f2d7e0763b81ae552492b3d08b6aa4ed77ef96533e0beab58f94ee1",
       "taille": 5453
@@ -2039,8 +2314,8 @@
     },
     {
       "chemin": "web\\js\\analyse.js",
-      "sha256": "9c70bb8b34452aebdd31bebfab2cb4675bbade29da02a288ea3b6dcd0deb6f2a",
-      "taille": 17677
+      "sha256": "f0c45f0222a09f3b4a32f9e095f54ae5c169965d6ca2eaf4fdf6816d4fdaecd7",
+      "taille": 18120
     },
     {
       "chemin": "web\\js\\app.js",
@@ -2054,13 +2329,23 @@
     },
     {
       "chemin": "web\\js\\autos3d.js",
-      "sha256": "acaece3cad5efd4a2570057c422fc583d9cb1a3122c1afb4c4b98caea2f28924",
-      "taille": 60028
+      "sha256": "fe84a73edc4d24253ce5d48572aa699207dfa7ae0f355be572400a527b87a43d",
+      "taille": 60922
+    },
+    {
+      "chemin": "web\\js\\barrieres.js",
+      "sha256": "22ade98ff7d71177701ec8f33c199246bab37db198375f47844246af9a1a86bf",
+      "taille": 23904
     },
     {
       "chemin": "web\\js\\batailles.js",
-      "sha256": "6940bcdacb059e8002f075d94598c461346cb84a76853c95ad2d9ce94de949ad",
-      "taille": 3487
+      "sha256": "50eec2061d3f8573bdf3befb3f3e87009e8eee7e34a81acb2d32efc26ba5e798",
+      "taille": 3495
+    },
+    {
+      "chemin": "web\\js\\beau3d.js",
+      "sha256": "60fdb18312d446411cf72dbe44de8d41d89674cb7b1f1e219169169fc6ac4538",
+      "taille": 6806
     },
     {
       "chemin": "web\\js\\bilans.js",
@@ -2089,8 +2374,13 @@
     },
     {
       "chemin": "web\\js\\bord.js",
-      "sha256": "a647137cf3a457c4734c45f2f9799190cfa99f6d5329c1be6afa4cc3e7662f3a",
-      "taille": 16058
+      "sha256": "556bc9989d879e922d51f0f3ef96e37d9abb556e096e2a420f6204aed41a1351",
+      "taille": 22682
+    },
+    {
+      "chemin": "web\\js\\bords.js",
+      "sha256": "de64d04db2f0360cae9232562ac4f3d1f6b94ece1b4a972756fca07c4ea1e675",
+      "taille": 3722
     },
     {
       "chemin": "web\\js\\calculs-course.js",
@@ -2111,6 +2401,11 @@
       "chemin": "web\\js\\calme.js",
       "sha256": "02c52344847e56b1bb70b13c17beb2c6c7f8b784874e037a11a21c9f6bfed7e9",
       "taille": 2773
+    },
+    {
+      "chemin": "web\\js\\camera.js",
+      "sha256": "eea59e913b6112cde6443a930e5e60a90cd2ecf5bcec30a1d386e42a5f350a70",
+      "taille": 5967
     },
     {
       "chemin": "web\\js\\casques.js",
@@ -2148,14 +2443,19 @@
       "taille": 2939
     },
     {
+      "chemin": "web\\js\\cinema.js",
+      "sha256": "b9b8176f3a17aa928cb02393967249272afefa4e75e9108ec513f55b7fb8e265",
+      "taille": 15768
+    },
+    {
       "chemin": "web\\js\\circuit3d.js",
-      "sha256": "ec0d63d4c40e74d75be89ecd244159cfc82ad07448360aa40265a9202693b0ca",
-      "taille": 65953
+      "sha256": "a18cf7ac17822f36f900bb797fe5cbbc4e29776ea9fbb33ed26928757ec60682",
+      "taille": 77897
     },
     {
       "chemin": "web\\js\\coach-3d.js",
-      "sha256": "53ba639a1b617fee8f27b6d285b9bea864a65b6df439f628db42336ce28c1903",
-      "taille": 8398
+      "sha256": "ac691bdd48bfb9b0013e0852b20112856b148fbf9af398433dcc8452096bcb32",
+      "taille": 8395
     },
     {
       "chemin": "web\\js\\coach-bruit.js",
@@ -2166,6 +2466,11 @@
       "chemin": "web\\js\\coach-calculs.js",
       "sha256": "6ee2e505b7a15ea88ea697573a004207ba75343e6165d08f0a9066bc13b6f22f",
       "taille": 21153
+    },
+    {
+      "chemin": "web\\js\\coach-conditions.js",
+      "sha256": "4239b360812314c312a3da23588fc09aaabd50aa4f34165a907ebef59e87d7cd",
+      "taille": 8635
     },
     {
       "chemin": "web\\js\\coach-essais.js",
@@ -2184,8 +2489,8 @@
     },
     {
       "chemin": "web\\js\\coach-outils.js",
-      "sha256": "72605b82cfa9d55c8c90b56d9ef27ec36690f274390412861eba6b1cb2cab2be",
-      "taille": 28676
+      "sha256": "963ad660459e77c0a695b38b7b1146832d6971ff65d66929f1336c6020c36045",
+      "taille": 31297
     },
     {
       "chemin": "web\\js\\coach-preuves.js",
@@ -2193,9 +2498,19 @@
       "taille": 9430
     },
     {
+      "chemin": "web\\js\\coach-suites.js",
+      "sha256": "40dd20246e20402803846dfb40cbb47b5e740ae2c1010f76487dad86c07dcda3",
+      "taille": 5400
+    },
+    {
+      "chemin": "web\\js\\coach-trois.js",
+      "sha256": "a15e72b801fcd2dc89a7afc02dc1331371372f8ad7cdcce1a960003db6cfb72b",
+      "taille": 19488
+    },
+    {
       "chemin": "web\\js\\coach.js",
-      "sha256": "527317a763c79d1665c239d1d017532e14be73736572a42c6e163315fde24770",
-      "taille": 57486
+      "sha256": "92c58ba5bff2eb9b32db56b965c8877b2eaf6fe1e5f55d71ea6f618990d82cc7",
+      "taille": 58546
     },
     {
       "chemin": "web\\js\\contacts-calculs.js",
@@ -2204,13 +2519,13 @@
     },
     {
       "chemin": "web\\js\\contacts.js",
-      "sha256": "1991a975de7432d01d71665e4555419c0fc55e82608daae28157d7d26379d6a6",
-      "taille": 14821
+      "sha256": "d202178bfe8a7bcd46b0a26821c8a62f775fd9a6e375fc3a1ba4d064ae15d9ba",
+      "taille": 16141
     },
     {
       "chemin": "web\\js\\contacts3d.js",
-      "sha256": "aa21d88f3bf1bb3f3d6080adbafa54768abb414672786a749803bad6075d0656",
-      "taille": 17579
+      "sha256": "7034c889bac4f97c614c19bef400dd552b73ecf5f793992abbcdc5a93ca30962",
+      "taille": 18981
     },
     {
       "chemin": "web\\js\\couleurs.js",
@@ -2244,13 +2559,18 @@
     },
     {
       "chemin": "web\\js\\decor.js",
-      "sha256": "c63f6f6ec9444fa12c630ffba24a51e652e57d00a28c609f325105eef3a40409",
-      "taille": 10897
+      "sha256": "54267cd32575cdd336271254823de7251ae043ad8596153bb69d6320b7102ea8",
+      "taille": 12702
     },
     {
       "chemin": "web\\js\\decouverte.js",
       "sha256": "f48c15f83ff4ee5efaa0680bc5094f3d0546b33b2219a42507b85f2454bd50d8",
       "taille": 17002
+    },
+    {
+      "chemin": "web\\js\\depassements.js",
+      "sha256": "acdc520ec346e72f6b25fff0d0024c8e4ba6970d58cd7b75b0af124b1ff6147b",
+      "taille": 7597
     },
     {
       "chemin": "web\\js\\devers.js",
@@ -2264,8 +2584,8 @@
     },
     {
       "chemin": "web\\js\\duel-calculs.js",
-      "sha256": "76a714773ed31b0242ee737dd9f4f6775cb9792929ebecf7f2576d741b8f2b23",
-      "taille": 11053
+      "sha256": "30876961e6eb7233939341e6bca3cfafdef5b2079e27612bf5d6b23b67c2a9ba",
+      "taille": 11111
     },
     {
       "chemin": "web\\js\\duel-donnees.js",
@@ -2279,13 +2599,13 @@
     },
     {
       "chemin": "web\\js\\duel.js",
-      "sha256": "0cd34f1e3dd390ecc375e105b0d90f4e52e02acdee52a49bd9075eced890d5ee",
-      "taille": 13942
+      "sha256": "ef571938ae1871411e25069dcb57f31d707c8ce498063958e8a3cd5ed621e07c",
+      "taille": 14043
     },
     {
       "chemin": "web\\js\\duel3d.js",
-      "sha256": "58fb905fc5c3e8b01d23649863327ab4238d03f3eb737714cfda68855c6a3990",
-      "taille": 47070
+      "sha256": "7028940d62b712c70dcd49d3e81eca9d28b5c9a355d2a48e7432f413e90ab4c2",
+      "taille": 52334
     },
     {
       "chemin": "web\\js\\eclate.js",
@@ -2303,19 +2623,34 @@
       "taille": 13450
     },
     {
+      "chemin": "web\\js\\equilibre.js",
+      "sha256": "3f619f51812ed3835f3a610f9086851c894f022c7bdc9100f02953b3045b4893",
+      "taille": 2320
+    },
+    {
       "chemin": "web\\js\\equipiers.js",
       "sha256": "828dac3f54ff52c7e85efda7f704f84cdab5cbd296be348c1b06917478fce2d8",
       "taille": 11210
     },
     {
+      "chemin": "web\\js\\facades.js",
+      "sha256": "bbc83ae7160b04b8cbb6b8510092fd5f6495f99a0424740c2981aa62967683c2",
+      "taille": 16200
+    },
+    {
       "chemin": "web\\js\\face.js",
-      "sha256": "23084688804ee41db432d85d7f425d79013e33cf62fe4dfe9e52f06f4c81502a",
-      "taille": 39763
+      "sha256": "dad93155504fc441d05692fd38424b2446afeaed52ece9ec2c723b88a3f112c1",
+      "taille": 40106
     },
     {
       "chemin": "web\\js\\film.js",
       "sha256": "f60ec6836492e5d99e21bb53506eaf224b4131ee0b970d7afc3af18fbcbb5778",
       "taille": 6194
+    },
+    {
+      "chemin": "web\\js\\foret.js",
+      "sha256": "1803ced3de95c3457dd408f2286138b316cc4d98485c0b5c60dbab2b76c3d356",
+      "taille": 21397
     },
     {
       "chemin": "web\\js\\freinages.js",
@@ -2331,6 +2666,11 @@
       "chemin": "web\\js\\glisser.js",
       "sha256": "99e9c34f4b8fde3ed59450b028b751b0f3be96cad3a9539f6efe9a75e0cb401a",
       "taille": 3221
+    },
+    {
+      "chemin": "web\\js\\grain.js",
+      "sha256": "7a4a1228d5c8be354716bd7bddda29aa77e468b6fe2d4e980843ba04783b43e7",
+      "taille": 755
     },
     {
       "chemin": "web\\js\\graphique.js",
@@ -2379,8 +2719,13 @@
     },
     {
       "chemin": "web\\js\\livrees.js",
-      "sha256": "61f5f7a5a3e6d790cbeed2f020af498d3d0f151c0898150e75781d44dba6fd56",
-      "taille": 23117
+      "sha256": "a4670299c29e2fda5908deccaf4b05e65862f9579fc170df0d203a037f46fde5",
+      "taille": 24267
+    },
+    {
+      "chemin": "web\\js\\lointain.js",
+      "sha256": "334a24d54a446c6c14bfe26e70b539247c39b8a46381a09f5e7510a27568e929",
+      "taille": 9557
     },
     {
       "chemin": "web\\js\\ma-course.js",
@@ -2389,13 +2734,13 @@
     },
     {
       "chemin": "web\\js\\maquette.js",
-      "sha256": "c125e24fa511f9955c29bc4a95cde947c9e525c9b7d637a34f424ab04610f25b",
-      "taille": 10789
+      "sha256": "58d85767d1375a8b41cddad2313b8264d385067705161cdeef4d69e4a21aa131",
+      "taille": 12614
     },
     {
       "chemin": "web\\js\\matieres.js",
-      "sha256": "2b5184a084529fb66cdb287b9d9d5cc43eacb2a2ef531c0e6934b0b43ad36c6b",
-      "taille": 11458
+      "sha256": "5548c6273477f12045f5af8cb0c1d607f60a691e1a508a09ccee57d130bd698c",
+      "taille": 8125
     },
     {
       "chemin": "web\\js\\mecanique.js",
@@ -2414,18 +2759,18 @@
     },
     {
       "chemin": "web\\js\\monuments.js",
-      "sha256": "25c56f24683324cbd6f4c60e798dd6ec5c16d81f6b18e9b75f32efb596fe3453",
-      "taille": 16798
+      "sha256": "7f1a87f8a3899aa987b7b51b1a5ce280c103d794d0a03ad1d66b3000f82c904c",
+      "taille": 23974
     },
     {
       "chemin": "web\\js\\nature.js",
-      "sha256": "e8a72302fadbc46df01bcf1509243d726e3cb14427b115875c93f98fabe15579",
-      "taille": 17968
+      "sha256": "1c1d044677ca50019cb085eb1a1f73295b8d59d792b37d5cbd169d91f88fd58f",
+      "taille": 24348
     },
     {
       "chemin": "web\\js\\neuf.js",
-      "sha256": "0cf3b8b3cda99ca6e5a5d59a21e6229e54f860c8a0b8017ab00c3a1178850e30",
-      "taille": 11027
+      "sha256": "31aca553e6c9a737b5c9cb7d6c1f42a99012572de3d3fa1ebd426f13598957e0",
+      "taille": 12701
     },
     {
       "chemin": "web\\js\\nouveautes-circuit.js",
@@ -2443,14 +2788,19 @@
       "taille": 4877
     },
     {
+      "chemin": "web\\js\\ombres.js",
+      "sha256": "f29b40ad2730dfc81fedef762152b54eee321f47e44e45b068c0a6da6e71af31",
+      "taille": 1494
+    },
+    {
       "chemin": "web\\js\\ouverture.js",
       "sha256": "ff53e05c1f794cbce22799ed39079ffef94c495e6fc18969c462c4d9eadbdf78",
       "taille": 9499
     },
     {
       "chemin": "web\\js\\palette.js",
-      "sha256": "7ad355e1ea51d0caa6269200bf15bd8570851a48a0dd17de513b4e61f7b0d823",
-      "taille": 6096
+      "sha256": "ead8eff7ec1e07f4a39aaa733edb21713eec22dd0f41952a1de89d0cd847c9b9",
+      "taille": 6160
     },
     {
       "chemin": "web\\js\\passages.js",
@@ -2464,13 +2814,13 @@
     },
     {
       "chemin": "web\\js\\peloton.js",
-      "sha256": "3e85d6ffed033ce5038310ac32b2a72535793e76e20bf522c4f610f419443b62",
-      "taille": 13092
+      "sha256": "bdfb3d34d7d3467f318bd1b54d218a9a470e841f1d8bb5b7d858588b34d99d80",
+      "taille": 14084
     },
     {
       "chemin": "web\\js\\perso.js",
-      "sha256": "de428bfcf1819f33b1c3f434eac6fc8949b82ec4542276813b9b5109e434929a",
-      "taille": 15004
+      "sha256": "e59f4dd8d86836fbc8d53346138e1227b297daa7d38148a0566e065b7c22fb4e",
+      "taille": 15012
     },
     {
       "chemin": "web\\js\\personnaliser.js",
@@ -2488,6 +2838,16 @@
       "taille": 8748
     },
     {
+      "chemin": "web\\js\\pluie.js",
+      "sha256": "ce75f950ee218e25cc357e577cf180a02205439b75fcc12d93ce1516543e1666",
+      "taille": 3926
+    },
+    {
+      "chemin": "web\\js\\poids.js",
+      "sha256": "29aad56b86cddd2c65bf5b825aeefdada6be3d0a52634a657530620a88c3d188",
+      "taille": 7154
+    },
+    {
       "chemin": "web\\js\\poste3d.js",
       "sha256": "2dba1aad5754986e6f309797f0080bae886a68cd3e1e411e3d5ee977b7355fa2",
       "taille": 14778
@@ -2503,14 +2863,29 @@
       "taille": 4752
     },
     {
+      "chemin": "web\\js\\reflets-vifs.js",
+      "sha256": "c3e4b33e57a6a767a1983308d1e15e1b0cdba99dd9ee03cc2ed85179cb1ea663",
+      "taille": 3675
+    },
+    {
+      "chemin": "web\\js\\regie.js",
+      "sha256": "0f397d7e1652169a2e4cd89f10e8a60d4a97bc1bee966ee8dfd29b9bbfc72900",
+      "taille": 2747
+    },
+    {
+      "chemin": "web\\js\\rendu3d.js",
+      "sha256": "d711fd4d1048f863dfd25e13a917c454e79ee15efd09fed9da77bf408cc1959f",
+      "taille": 9831
+    },
+    {
       "chemin": "web\\js\\reperes-virages.js",
       "sha256": "d71df6f17db97853f871aa4d557bd938c8267f637a0deb9a4a75bd6975a5479a",
       "taille": 2760
     },
     {
       "chemin": "web\\js\\reperes.js",
-      "sha256": "622175b96601e8a2e9b07f0f8f0fb8359fc9bc76acddd76cdb627873fd47a4a0",
-      "taille": 12072
+      "sha256": "89e0e58ac1d0abb61dc39ce1d3ad3bf96c3b781b4179b403a9821d859383cf2f",
+      "taille": 13185
     },
     {
       "chemin": "web\\js\\saisie.js",
@@ -2543,19 +2918,29 @@
       "taille": 27865
     },
     {
+      "chemin": "web\\js\\signatures.js",
+      "sha256": "57a4b718d86865c4d41cce3d89be4f399abbc834d7cdecf70fbe0cc3236918c6",
+      "taille": 8161
+    },
+    {
       "chemin": "web\\js\\souvenir.js",
       "sha256": "44eca47ee524ac75ecb544fcfd5e806c6f26af748e2a3bb1fa6211e753474b88",
       "taille": 3240
     },
     {
       "chemin": "web\\js\\spectacle.js",
-      "sha256": "2419cb9ab768ca6c552fd5b8dac30557c6e87b21700670634ce130c8160e041c",
-      "taille": 16295
+      "sha256": "9535ad84dad8754dfb341bde15ece8750249f00d408f9e608d3c1555ac51b7c5",
+      "taille": 16492
     },
     {
       "chemin": "web\\js\\stand.js",
       "sha256": "3b299e0db35da21ab0961086d3dba09c003732cdec26b29d94686a25533bc4e0",
       "taille": 10102
+    },
+    {
+      "chemin": "web\\js\\stands.js",
+      "sha256": "89eb1d48e8946a3ec8098fc481b44078e2eac2205e6abad73308d60f28cc4fa5",
+      "taille": 16749
     },
     {
       "chemin": "web\\js\\strategie-exemple.js",
@@ -2564,13 +2949,18 @@
     },
     {
       "chemin": "web\\js\\strategie.js",
-      "sha256": "606d1fa94ce2de3e82de4166d4f58cb9f03467e89662ee640518b6b72ad682c3",
-      "taille": 37059
+      "sha256": "5f552270b2d2d88bef6b4d0e91b5b5d521b6374c943f064338c30aa68c7c27d9",
+      "taille": 37865
     },
     {
       "chemin": "web\\js\\telemetrie.js",
       "sha256": "637f12dfa7a8bd22017c0bf03523c4cf64f3d00578f013450a23f9fcf73935e7",
       "taille": 1187
+    },
+    {
+      "chemin": "web\\js\\tour3d.js",
+      "sha256": "f1638c1fd3eee08ce30a342ec3ccf40fb573ec3ef95cba7a12fbe9f382cb4d4a",
+      "taille": 18149
     },
     {
       "chemin": "web\\js\\toutes-les-voitures.js",
@@ -2613,9 +3003,19 @@
       "taille": 10885
     },
     {
+      "chemin": "web\\js\\vivant.js",
+      "sha256": "70c703b6b9bed8dc175d4259633093ef7080d88b97ac2f9d90270476887e8b17",
+      "taille": 11607
+    },
+    {
+      "chemin": "web\\js\\voie.js",
+      "sha256": "e6d7c39324ab9c5f0519a01da43db3df716c8e4a6a863641be165de885c4c49a",
+      "taille": 8834
+    },
+    {
       "chemin": "web\\js\\vues.js",
-      "sha256": "f2573174bd4591085039d9288bf37a8e80f4172922485d35b1a95db307b6ae8c",
-      "taille": 53764
+      "sha256": "ee15b2cfca147658eb8b446f1719c4913d2774a9daa1adb7bf4e7bf77b3e7ce4",
+      "taille": 57556
     },
     {
       "chemin": "web\\js\\three\\BufferGeometryUtils.js",
@@ -2714,203 +3114,203 @@
     },
     {
       "chemin": "web\\maquettes\\bahrein.webp",
-      "sha256": "229e6c174c769e6ec52679afb16ac3171aa9c0c050e818c8a3cc8cba0d36188c",
-      "taille": 251846
+      "sha256": "c4a8f87f4a7677e182cab33690885176f6b8dfbb16e2a61ca81c02474647eed9",
+      "taille": 261760
     },
     {
       "chemin": "web\\maquettes\\barcelone.webp",
-      "sha256": "7f7fbc71ba9a1b431622d3b2b2d799a0266cf208565858ce899b43e86049fcde",
-      "taille": 258672
+      "sha256": "fd2b39f6fc4e76e2b0de8d1dbaead3ab8bf678ee040bcede57cd9c784b945346",
+      "taille": 269294
     },
     {
       "chemin": "web\\maquettes\\castellet.webp",
-      "sha256": "6a63cdd720adcc66f61de1c9ad176960068ea5ce6f2a9845fcd322c534feefb4",
-      "taille": 301708
+      "sha256": "22466039923c0a7146b09b866e5eed6723c5d969bd8be873977bd6e1b61deaf2",
+      "taille": 308136
     },
     {
       "chemin": "web\\maquettes\\cota.webp",
-      "sha256": "44d2725ddc4618b72a19177494dfff65d45d4a45aec5d974d9c3ceb6b1f6261b",
-      "taille": 207384
+      "sha256": "3fef78f6639648566520009e30c054acf6eb89e80ed13887f32374d09bbb7622",
+      "taille": 218270
     },
     {
       "chemin": "web\\maquettes\\daytona.webp",
-      "sha256": "07ec21c0b1e15eabf5da64679e716d4bfc01b056eb8f447137e90e59ed07ffa8",
-      "taille": 145034
+      "sha256": "841e379646a0070f70d2ab399b903a656c86acd34a7eee41b2987427314830b3",
+      "taille": 176396
     },
     {
       "chemin": "web\\maquettes\\fuji.webp",
-      "sha256": "291bc926ddd4604897ad60e10428b59b027f3418b8d368891df3f8c7b395ffe5",
-      "taille": 383204
+      "sha256": "14528334675b02970ad07e0eeb39cfbc679df83f52eb569657ea4f060424f368",
+      "taille": 394036
     },
     {
       "chemin": "web\\maquettes\\imola.webp",
-      "sha256": "c8f037ef02f6698b01f22f687055a66048aecf9e732a5e0f156a758c2bbd6053",
-      "taille": 265268
+      "sha256": "c1bc97c11b46ab54270e192ea1c83377827c9abaf944b5942caddf8e3b5a4825",
+      "taille": 302390
     },
     {
       "chemin": "web\\maquettes\\indianapolis.webp",
-      "sha256": "914d89e058ed02dcb45c3f2a3cee00edb9e6ca7398ef18ec4ff862913449a3a3",
-      "taille": 212458
+      "sha256": "7934975ddf78c46bee151a14fe67338e298ff458a133f7d81f9d8a6bceaf9e10",
+      "taille": 231876
     },
     {
       "chemin": "web\\maquettes\\interlagos.webp",
-      "sha256": "fd3fdc3ac355cc4c5865716a624c660bc0814e8b2ba039b1e880351596e55834",
-      "taille": 318200
+      "sha256": "ca920b57780b454d198b2d409f3b6775954e03369529a2f5dff04090fe49c6b4",
+      "taille": 332698
     },
     {
       "chemin": "web\\maquettes\\laguna-seca.webp",
-      "sha256": "3544633c21f4d2810b327ab3e1e86ddd5f9f8bfc228f1b3d2c612e53384bb714",
-      "taille": 240408
+      "sha256": "bd9ee767e89af2098e676bc9969439ef9982b94689587250745b916b3ebcc751",
+      "taille": 253554
     },
     {
       "chemin": "web\\maquettes\\le-mans.webp",
-      "sha256": "b9ff8c81a0881bd1e3ae02195d712aadc1589084cdd4dca1a3db30984ed8ce5b",
-      "taille": 329724
+      "sha256": "90b20181625ec4bde56f5c282fa6767c1ab50f44e51863c6202f4901b1997520",
+      "taille": 369776
     },
     {
       "chemin": "web\\maquettes\\long-beach.webp",
-      "sha256": "e8e8cb57fd6a7edc20efb4b23462c4c1cbeeb30acaf0caf170f056f645275718",
-      "taille": 168560
+      "sha256": "1b568f714a357bf54e4372a59d6e7a6335e8b1f1c0a5fa606480da791ca57696",
+      "taille": 193818
     },
     {
       "chemin": "web\\maquettes\\lusail.webp",
-      "sha256": "c9f6e032db8ef0380fbc14e41258c7acad10cf941a3367dfc770785014b6409e",
-      "taille": 234222
+      "sha256": "7d0686d67d74447550424b0c789826fa6ccf239e1a178f3dcbdf8b276daef596",
+      "taille": 251830
     },
     {
       "chemin": "web\\maquettes\\monza.webp",
-      "sha256": "ba38d237eab78e11d98e9f683d49b9ae20ed202ab73d7a17f8131c540480d0a0",
-      "taille": 331272
+      "sha256": "8d94a4c56159f86deebba625940beab25694de8b4a86e74fcfb6b0652ed5d153",
+      "taille": 377784
     },
     {
       "chemin": "web\\maquettes\\portimao.webp",
-      "sha256": "37c895560d92d78fed22b5e02977e2ca6b15234354c2f2ad9d851d9d74329259",
-      "taille": 220476
+      "sha256": "23c41bcdbdd44d2bbd59a558df9754cee5f094131d08606f4c760e4d75dd6d6e",
+      "taille": 212898
     },
     {
       "chemin": "web\\maquettes\\road-atlanta.webp",
-      "sha256": "324f08b8baf5bf5d6f0dd9dec42de911f1f982e23a89a3578b0ecf45d7114036",
-      "taille": 331604
+      "sha256": "774632edd7d651a4018749e554f05ec3559ca5f02c7179a862a4dce693aaa97e",
+      "taille": 339386
     },
     {
       "chemin": "web\\maquettes\\sebring.webp",
-      "sha256": "998c86a7ddbca3b30927f5a0cdc29c7c117f1c0f2808fac45b677340a1eb3206",
-      "taille": 176176
+      "sha256": "83357f83a44cb5d205781d726f0f2b33c8eb0e3583a6c994592c40932f770520",
+      "taille": 213802
     },
     {
       "chemin": "web\\maquettes\\silverstone.webp",
-      "sha256": "e700ba8806e6cfb5ceccd0aed7168ea9c80fce52b678360f295f1158f73bdb3b",
-      "taille": 230744
+      "sha256": "2142bc2a9a362b8e53a07d948aabb081085cd73fdadde49ba4b232b5d06c1d51",
+      "taille": 249614
     },
     {
       "chemin": "web\\maquettes\\spa.webp",
-      "sha256": "b0055dd4b01ac1758b3a7f83aa2e3e2cec62e5b9467f5b07b9d86800c517b0d2",
-      "taille": 291072
+      "sha256": "e4b8ba83f715d4ec59a437b3b3c9b54b7c9c739cd0236b4139aa3ecf1daeb3b7",
+      "taille": 307450
     },
     {
       "chemin": "web\\maquettes\\watkins-glen.webp",
-      "sha256": "c75892ee16b611b6ebef6a90361fb49ae21a87d19cc44ebda7fe1e74023422cd",
-      "taille": 278384
+      "sha256": "b4c0dee071bc71716c8053bf0e22087dba9c990835ede5e15ee9b317376290bc",
+      "taille": 279344
     },
     {
       "chemin": "web\\maquettes\\cartes\\bahrein.webp",
-      "sha256": "01ca928a6b1cdcb8626a8e81d66e483f93cbfbbf6350e670fabfc7ac4dfb1ebe",
-      "taille": 83972
+      "sha256": "ebd606b9c9bfb980cdfffab9d0258c9fc5cfaca59e73707c23d7a3ae0309dad2",
+      "taille": 84952
     },
     {
       "chemin": "web\\maquettes\\cartes\\barcelone.webp",
-      "sha256": "caa6a6f62e845623778d08a834e646499972de6d8f6b42cd284324c1c57c87c9",
-      "taille": 85744
+      "sha256": "5dd7e5bb8ae6dd97d68a207538291853d069dd2273c49e793e469566ce39fa0b",
+      "taille": 86384
     },
     {
       "chemin": "web\\maquettes\\cartes\\castellet.webp",
-      "sha256": "bb03e094756f183721bce0771f653e6e6996b9bac74d371de747cc2f92b511eb",
-      "taille": 92764
+      "sha256": "331bb88782776c9389e84a982a7b7b5418c20c9254271a308f4cfc471b5c56dc",
+      "taille": 90558
     },
     {
       "chemin": "web\\maquettes\\cartes\\cota.webp",
-      "sha256": "7db153dd210ec36b9cf14ba2649dc5c3ab9706bc363cac4945fece514e53d53b",
-      "taille": 71556
+      "sha256": "ca2388c123404fc65dda989e5b12b6024008f495d435e9b1c7bd1b3841bc45d6",
+      "taille": 71790
     },
     {
       "chemin": "web\\maquettes\\cartes\\daytona.webp",
-      "sha256": "91f7fbfbefb746554a926d768d7a05661b014aa2ea7df8f4cd82a71b82d1b2a8",
-      "taille": 56022
+      "sha256": "e783842bf086f21981ecd562d4edeb987e48723fe0f7292a11eadf5fef694610",
+      "taille": 61910
     },
     {
       "chemin": "web\\maquettes\\cartes\\fuji.webp",
-      "sha256": "67a5bc636323ef76b98731e28b00395ded041e102d4fdfac63785eb8047d7913",
-      "taille": 130718
+      "sha256": "881e7ad312a1fcf0d5717abd22c9098672c2eca8edac36ead8c62fe09e508e00",
+      "taille": 130486
     },
     {
       "chemin": "web\\maquettes\\cartes\\imola.webp",
-      "sha256": "b2ee80c498291854d83aec4dc35f1623286599b9db5be93cf7dfcc184d62e177",
-      "taille": 84024
+      "sha256": "baad573dc246da13aa39375e833236130ec56a957fa70ba8d3e78053f5b8c36a",
+      "taille": 95560
     },
     {
       "chemin": "web\\maquettes\\cartes\\indianapolis.webp",
-      "sha256": "8fdc5b048188a90d865a27d2aeec25db1e23a2d5db5d18a5fe276aa83652c792",
-      "taille": 73394
+      "sha256": "1ca960f2b9e4a4cfd98748c2fde2220df5e7135f92cd201b7cf595c2f7711a7c",
+      "taille": 76046
     },
     {
       "chemin": "web\\maquettes\\cartes\\interlagos.webp",
-      "sha256": "976eac0313c24e31920e2c39e09cce39d4861ded58928e921dc30676fd330250",
-      "taille": 103108
+      "sha256": "0fbe40e7941900227bf4daf4940493d313dd19fe5d6d5c746e8a3269d3278396",
+      "taille": 104862
     },
     {
       "chemin": "web\\maquettes\\cartes\\laguna-seca.webp",
-      "sha256": "3bcdc16d219242d0c8ca71a405a0d4b05a5d5bd9c1c919cea138cf9d4fa7e1b7",
-      "taille": 81850
+      "sha256": "87e3c282f4cf3bb1db89fbb7fd861f4b977a80b3f85c05417015641a8cb93ff4",
+      "taille": 84412
     },
     {
       "chemin": "web\\maquettes\\cartes\\le-mans.webp",
-      "sha256": "92c994e440a85aac818318863944f23a4ecd5ab247b357a59f23b2040a7fb598",
-      "taille": 91734
+      "sha256": "0b6915b0e78e80e4872bed9830375b66b7b0f467c26e3f507cf72bfe4c72c16c",
+      "taille": 101780
     },
     {
       "chemin": "web\\maquettes\\cartes\\long-beach.webp",
-      "sha256": "14109109812b86a263be9698b6b1455a0a91e71ca3020983aae8865b9cac27bb",
-      "taille": 62330
+      "sha256": "3ce25bd15cee7604d9e00c9c4f0a7594ecd1dca9668545797db0ef33605a6a6e",
+      "taille": 67638
     },
     {
       "chemin": "web\\maquettes\\cartes\\lusail.webp",
-      "sha256": "6df3203f813fe9311ae2d5274016e7ff87254984c288549009ed7b1777c76738",
-      "taille": 78834
+      "sha256": "fee8bc55fadd655b8156c8f71655fb3c3fa2aefc7408c99bc0a2e1924b48c198",
+      "taille": 81256
     },
     {
       "chemin": "web\\maquettes\\cartes\\monza.webp",
-      "sha256": "d084a3d31a0d06844a4be0b5c28398c26828c37ce4409457ea3bc4f235dd01df",
-      "taille": 96466
+      "sha256": "2bd5c2aa80dc94500a86107b0633664e53a8e3f9a1226dbe097eedd4b9ac70dd",
+      "taille": 111180
     },
     {
       "chemin": "web\\maquettes\\cartes\\portimao.webp",
-      "sha256": "09d7f5a7958544a9276bdc1179e20541662e2e26cb49b06d44956eb4e80520b1",
-      "taille": 73648
+      "sha256": "21af52b2c8e17582bc98eb38d8f4511af387010e4f84ac0190ee4db9035bb94d",
+      "taille": 71772
     },
     {
       "chemin": "web\\maquettes\\cartes\\road-atlanta.webp",
-      "sha256": "f53d961c95dfbc7176f4abf0e5eefb8f4f842c5f487471a0aad2a32deba5e9f0",
-      "taille": 101080
+      "sha256": "e8226edf779ab7737d97d7025877f5716343742ddfce730c5bdcb775f7ee4674",
+      "taille": 100314
     },
     {
       "chemin": "web\\maquettes\\cartes\\sebring.webp",
-      "sha256": "c26afe8e5cdf5174187d8d2385f7b3b518e96d4fb6bb6474bd43c8af1cd6478f",
-      "taille": 65058
+      "sha256": "29b2b4343b16b44c812344396e9d5d99090719da05653d133757d54ea46a4693",
+      "taille": 70834
     },
     {
       "chemin": "web\\maquettes\\cartes\\silverstone.webp",
-      "sha256": "1864279e0e2181cf10c8c36a4d20c2fe56e8aa63330ae78ccf942d896b35699c",
-      "taille": 76600
+      "sha256": "41d1b3e5552b14a6dbc279e2cbe37aabbb54f50ec82c01222b4fa014f70879fa",
+      "taille": 76970
     },
     {
       "chemin": "web\\maquettes\\cartes\\spa.webp",
-      "sha256": "9fc241ebf3eb6408378e8c4a6e85325c3eab9d5f33b6c12414064b5b4914189b",
-      "taille": 90054
+      "sha256": "a2230f0b224ef477df6b8a9938ec60f4e48c4f073a755f970d82d476995fd674",
+      "taille": 93150
     },
     {
       "chemin": "web\\maquettes\\cartes\\watkins-glen.webp",
-      "sha256": "0be650d2953fa7e5a04acd4678fca0e43ab39b9c77058132dbbecc394e0ce429",
-      "taille": 94070
+      "sha256": "ea9c9f18f1db1cce3f2878a4fa06486c8b52a4618d75217449d162f2df0c0685",
+      "taille": 90754
     },
     {
       "chemin": "web\\photos\\adess.webp",

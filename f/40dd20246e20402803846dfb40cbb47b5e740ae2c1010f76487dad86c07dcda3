@@ -1,0 +1,33 @@
+import { mediane } from './calculs-course.js';
+import * as V from './virages-calculs.js';
+import * as N from './coach-preuves.js';
+const moyenne = l => l.reduce((a, b) => a + b, 0) / l.length, somme = (l, f) => l.reduce((a, x) => a + f(x), 0), err = l => { const m = moyenne(l); return somme(l, x => (x - m) ** 2) / Math.max(1, l.length - 1) / l.length; };
+const entre = (P, m, c) => { const x = Math.max(0, Math.min(P.length - 1.001, m / V.PAS)), i = Math.floor(x); return P[i][c] + (P[i + 1][c] - P[i][c]) * (x - i); };
+export const NET = 3.3, MINI = 18;
+export const UTILE = .02;
+export const du = nom => /^Virages /.test(nom) ? `des v${nom.slice(1)}` : /^Virage /.test(nom) ? `du v${nom.slice(1)}` : /^Chicane /.test(nom) ? `de la c${nom.slice(1)}` : /^Esses /.test(nom) ? `des ${nom}` : /^[AEIOUÉÈH]/.test(nom) ? `d'${nom}` : `de ${nom}`;
+export function suite(L, b, c) {
+  const F = L.map(x => x.p.fond).filter(x => x != null), haut = b.a * V.PAS; if (F.length < L.length * .6) return null; const ou = Math.round(Math.max(b.creux * V.PAS + 20, Math.min(haut - 10, mediane(F)))); if (ou <= b.creux * V.PAS) return null;
+  const S = new Map(); for (const { t, p, q } of L) { if (!S.has(t.seance)) S.set(t.seance, []); const P = t.points, x = entre(P, ou, 0); S.get(t.seance).push({ seance: t.seance, n: t.n, v: entre(P, ou, 1) / 10, p, droite: (P[b.a][0] - x) / 1000, virage: q.temps, reste: t.ms / 1000 - (P[c.a][0] - P[b.de][0]) / 1000, avant: (x - P[b.de][0]) / 1000, gene: [p, q].some(k => k.autour && (k.autour[0] < 1.2 || k.autour[1] < .5)) }); }
+  const l = []; for (const s of S.values()) { const k = s.filter(x => !x.gene); if (k.length < 6) continue; const m = f => mediane(k.map(f)), [v, d, w, r, a] = [x => x.v, x => x.droite, x => x.virage, x => x.reste, x => x.avant].map(m); for (const x of k) if (x.avant - a < V.RATE && x.droite - d < V.RATE && x.virage - w < V.RATE) l.push({ p: x.p, seance: x.seance, n: x.n, v: x.v - v, d: x.droite - d, w: x.virage - w, r: x.reste - r, abs: x.v }); }
+  if (l.length < MINI) return null;
+  const bord = 2.965 * mediane(l.map(x => Math.abs(x.r))) || 1e-6, R = l.map(x => Math.max(-bord, Math.min(bord, x.r))), rr = somme(R, x => x * x), pente = f => somme(l.map((x, i) => f(x) * R[i]), x => x) / (rr + bord ** 2), [pd, pw, pv] = [x => x.d, x => x.w, x => x.v].map(pente); l.forEach((x, i) => { x.D = x.d - pd * R[i]; x.W = x.w - pw * R[i]; x.U = x.v - pv * R[i]; });
+  for (const c of ['D', 'W']) { const z = 2.965 * mediane(l.map(x => Math.abs(x[c]))); if (z > 0) for (const x of l) x[c] = Math.max(-z, Math.min(z, x[c])); }
+  const G = [[], [], []]; for (const s of S.keys()) { const o = l.filter(x => x.seance === s).sort((x, y) => x.U - y.U), k = Math.floor(o.length / 3); if (k < 2) continue; o.forEach((x, i) => G[i < k ? 0 : i >= o.length - k ? 2 : 1].push(x)); }
+  if (G.some(g => g.length < 6)) return null; const H = [...G[1], ...G[2]], m = (g, f) => moyenne(G[g].map(f)), perd = f => m(0, f) - moyenne(H.map(f)), z = f => perd(f) / Math.max(1e-9, Math.sqrt(err(G[0].map(f)) + err(H.map(f)))), tout = x => x.D + x.W, moitie = (f, r) => moyenne(G[0].filter((_, i) => i % 2 === r).map(f)) - moyenne(H.filter((_, i) => i % 2 === r).map(f));
+  const sur = f => z(f) >= NET && m(0, f) > m(2, f) && moitie(f, 0) > 0 && moitie(f, 1) > 0;
+  return { ou, n: l.length, seances: new Set(l.map(x => x.seance)).size, v: mediane(L.map(x => entre(x.t.points, ou, 1) / 10)), kmh: moyenne(H.map(x => x.U)) - m(0, x => x.U), causes: causes(G[0], H, S), droite: perd(x => x.D), virage: perd(x => x.W), total: perd(tout), z: z(tout), zVirage: z(x => x.W), netVirage: sur(x => x.W) && perd(x => x.W) >= UTILE, net: sur(tout) && perd(tout) >= UTILE, groupes: G.map((g, i) => ({ n: g.length, v: m(i, x => x.U), droite: m(i, x => x.D), virage: m(i, x => x.W) })) };
+}
+const SENTI = { frein: 4, vmin: 1, corde: .3, gaz: 5 };
+function causes(lents, autres, S) {
+  const M = new Map(); for (const [s, l] of S) M.set(s, Object.fromEntries(Object.keys(SENTI).map(c => { const x = l.map(q => q.p[c]).filter(v => v != null); return [c, x.length >= 5 ? mediane(x) : null]; })));
+  return Object.keys(SENTI).map(c => { const f = l => l.filter(x => x.p[c] != null && M.get(x.seance)[c] != null).map(x => x.p[c] - M.get(x.seance)[c]), a = f(lents), b = f(autres); if (a.length < 6 || b.length < 6) return null; const d = moyenne(a) - moyenne(b); return Math.abs(d) >= SENTI[c] && Math.abs(d) > NET * Math.sqrt(err(a) + err(b)) ? { c, d } : null; }).filter(Boolean);
+}
+export function ensemble(T, b, c, seul = [], ici) {
+  const l = N.peser(T.map(t => N.lire(t, { de: b.de, creux: b.creux, a: c.a })).filter(Boolean)); if (l.length < MINI) return [];
+  return ['frein', 'lache', 'corde', 'gaz', 'sortie'].map(g => N.prouver(l, g, ici)).filter(Boolean).map(p => { const s = seul.find(q => q.c === p.c); return { ...p, seul: s ?? null, inverse: !!s && s.bon !== p.bon, plus: p.gain - (s?.gain ?? 0) }; });
+}
+export function analyser(T, creux) {
+  const B = V.bornes(creux, T.reduce((a, t) => t.ms < a.ms ? t : a).points), Q = B.map(b => T.map(t => N.lire(t, b))), ici = N.recents(T);
+  return B.slice(0, -1).map((b, i) => { const L = T.map((t, k) => ({ t, p: Q[i][k], q: Q[i + 1][k] })).filter(x => x.p && x.q); if (L.length < MINI) return null; const s = suite(L, b, B[i + 1]); return s && { i, vers: i + 1, m: creux[i].m, ...s, b, c: B[i + 1] }; }).filter(Boolean);
+}

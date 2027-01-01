@@ -1,0 +1,18 @@
+let base = null, attente = null, maj = null;
+const lire = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+export const charger = () => attente ??= Promise.all([lire('/data/equilibrage.json'), lire('/api/jeu/version')]).then(([x, v]) => poser(x, v));
+export const poser = (x, v = null) => { base = x; maj = x?.jeu && v?.numero > x.jeu && v.le > x.le ? v.le : null; };
+export const aVerifier = (date, jusque = '9999') => maj && date && date < maj && maj <= jusque ? maj : null;
+const ESSAYES = { 'le-mans/24h': '2026-12-08', 'le-mans/mulsanne': '2026-12-08', 'road-atlanta/gp': '2026-12-08' };
+export function depuis(circuit, trace, voiture, date, jusque = '9999') {
+  if (!base || !date || !trace) return null; const l = (base.voitures[voiture]?.[`${circuit}/${trace}`] ?? []).filter(x => x[0] > date && x[0] <= jusque); if (!l.length) return null;
+  const somme = i => +l.reduce((a, x) => a + (typeof x[i] === 'number' ? x[i] : parseFloat(x[i])), 0).toFixed(2), unite = i => l.some(x => typeof x[i] === 'string') ? 'kW' : '%', r = { kg: somme(1), mj: somme(2), p1: somme(3), p2: somme(4), unite: unite(3) === 'kW' || unite(4) === 'kW' ? 'kW' : '%', dates: l.map(x => x[0]), essaye: l.some(x => x[0] === ESSAYES[`${circuit}/${trace}`]) };
+  return r.kg || r.mj || r.p1 || r.p2 ? r : null;
+}
+export const compte = r => !!r && (Math.abs(r.kg) >= 5 || !!r.p1 || !!r.p2);
+export const meme = (circuit, trace, voiture, a, b) => !compte(depuis(circuit, trace, voiture, a < b ? a : b, a < b ? b : a));
+const nb = v => String(Math.abs(v)).replace('.', ','), signe = v => v > 0 ? '+' : '−';
+export function enClair(r) {
+  const p = v => `${signe(v)}${nb(v)} ${r.unite}`; return [r.kg && `${signe(r.kg)}${nb(r.kg)} kg`, r.mj && `${signe(r.mj)}${nb(r.mj)} MJ d'énergie par relais`, r.p1 && r.p1 === r.p2 ? `${p(r.p1)} de puissance` : [r.p1 && `${p(r.p1)} de puissance`, r.p2 && `${p(r.p2)} de puissance à haute vitesse`].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+}
+export function effet(r) { const dur = [r.kg > 0, r.p1 < 0, r.p2 < 0].filter(Boolean).length, facile = [r.kg < 0, r.p1 > 0, r.p2 > 0].filter(Boolean).length; return !compte(r) ? 'L\'écart est petit.' : dur && !facile ? 'Refaire ce temps est un peu plus dur.' : facile && !dur ? 'Refaire ce temps est un peu plus facile.' : ''; }

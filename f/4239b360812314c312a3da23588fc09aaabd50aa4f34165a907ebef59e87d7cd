@@ -1,0 +1,47 @@
+import { mediane } from './calculs-course.js';
+import * as V from './virages-calculs.js';
+import * as N from './coach-preuves.js';
+import { ecart, SENTIR } from './coach-outils-calculs.js';
+const moyenne = l => l.reduce((a, b) => a + b, 0) / l.length, milieu = l => { const x = l.filter(v => v != null); return x.length ? mediane(x) : null; };
+export const PAREIL = { piste: 5, vent: 3 };
+export const ASSEZ = 8;
+export function meteo(l) { const c = l.map(t => t.cond).filter(x => x?.piste != null); if (!c.length) return null; const P = c.map(x => x.piste); return { piste: mediane(P), bas: Math.min(...P), haut: Math.max(...P), air: milieu(c.map(x => x.air)), vent: milieu(c.map(x => x.vent)), cap: milieu(c.map(x => x.cap)), humide: Math.max(...c.map(x => x.humide ?? 0)) }; }
+export const pareilles = (a, b) => !!a && !!b && Math.abs(a.piste - b.piste) <= PAREIL.piste && Math.abs((a.vent ?? 0) - (b.vent ?? 0)) <= PAREIL.vent && a.humide > 5 === b.humide > 5;
+export function deQui(S, T, creux, k, meme = () => true) {
+  const s = S[k], a = T.filter(t => t.seance === s.fichier), m = meteo(a); if (a.length < 5 || !m) return null;
+  const avant = S.slice(0, k).filter(x => meme(x, s)).map(x => ({ x, l: T.filter(t => t.seance === x.fichier) })).filter(y => y.l.length).map(y => ({ ...y, m: meteo(y.l) })), n = l => l.reduce((q, y) => q + y.l.length, 0), jumelles = avant.filter(y => pareilles(y.m, m)), choisir = l => { const c = l.filter(y => y.x.nature === s.nature); return n(c) >= ASSEZ ? c : n(l) >= ASSEZ ? l : null; };
+  const J = choisir(jumelles), R = J ?? choisir(avant); if (!R) return { m, a: a.length, face: null }; const b = R.flatMap(y => y.l), B = V.bornes(creux, [...T].reduce((x, t) => t.ms < x.ms ? t : x).points);
+  const virages = creux.map((c, i) => {
+    const lire = l => l.map(t => N.lire(t, B[i])).filter(Boolean), A = lire(a), Z = lire(b), f = l => l.map(p => p.frein).filter(x => x != null); if (f(A).length < 5 || f(Z).length < 5 || f(A).length < A.length * .6 || f(Z).length < Z.length * .6) return null;
+    const d = ecart(f(A), f(Z), SENTIR.frein), v = milieu(A.map(p => p.vfrein)) - milieu(Z.map(p => p.vfrein)), va = milieu(Z.map(p => p.vfrein)), vb = milieu(Z.map(p => p.vmin)), D = c.m - mediane(f(Z));
+    const du = vb < va * .7 && D > 0 && Math.abs(v) <= 12 ? -D * ((va + v) ** 2 - va ** 2) / (va ** 2 - vb ** 2) : 0, reste = d == null ? 0 : d - du;
+    return { i, m: c.m, de: B[i].de * V.PAS, a: B[i].a * V.PAS, d, brut: moyenne(f(A)) - moyenne(f(Z)), v, du, vmin: ecart(A.map(p => p.vmin), Z.map(p => p.vmin), SENTIR.vmin), quoi: d == null ? 'rien' : Math.abs(reste) < SENTIR.frein && Math.abs(du) >= 2 ? 'vitesse' : J ? 'toi' : 'melange' };
+  }).filter(Boolean);
+  return { m, a: a.length, face: { meme: !!J, tours: b.length, seances: R.length, m: meteo(b), nature: R.every(y => y.x.nature === s.nature) }, virages };
+}
+function* choix(n, k, de = 0) { if (!k) { yield []; return; } for (let i = de; i <= n - k; i++) for (const r of choix(n, k - 1, i + 1)) yield [i, ...r]; }
+export function hasard(A, B) { const L = [...A, ...B], d = Math.abs(moyenne(A) - moyenne(B)), S = L.reduce((a, b) => a + b, 0); let n = 0, k = 0; for (const c of choix(L.length, A.length)) { const s = c.reduce((q, i) => q + L[i], 0); n++; if (Math.abs(s / A.length - (S - s) / B.length) >= d - 1e-9) k++; } return k / n; }
+export const ECART = 12, SEANCES = 4;
+export function chaleur(S, T, creux, meme = () => true) {
+  const L = S.filter(x => meme(x, S.at(-1))).map(s => { const l = T.filter(t => t.seance === s.fichier); return { s, l, m: meteo(l) }; }).filter(x => x.l.length >= 4 && x.m && x.m.humide <= 5).sort((a, b) => a.m.piste - b.m.piste); if (L.length < 2) return { L, manque: true };
+  let c = null; for (let i = SEANCES; i <= L.length - SEANCES; i++) { const trou = L[i].m.piste - L[i - 1].m.piste; if (!c || trou > c.trou) c = { i, trou }; } const F = c ? L.slice(0, c.i).slice(-9) : [], C_ = c ? L.slice(c.i).slice(0, 9) : [], t = l => mediane(l.map(x => x.m.piste)); if (!c || t(C_) - t(F) < ECART) return { L, manque: true };
+  const B = V.bornes(creux, T.reduce((a, x) => x.ms < a.ms ? x : a).points), lire = L.map(x => B.map(b => x.l.map(y => N.lire(y, b)).filter(Boolean))), rang = new Map(L.map((x, i) => [x, i])), mes = (x, i, f) => milieu(lire[rang.get(x)][i].map(f)), nb = creux.length * 2;
+  const juger = (f, mini) => { const a = F.map(f), b = C_.map(f); if ([...a, ...b].some(v => v == null)) return null; const d = moyenne(b) - moyenne(a), p = hasard(a, b); return { d, p, net: Math.abs(d) >= mini && p * nb <= .1 }; };
+  const partout = (f, mini) => { const v = x => { const l = creux.map((_, i) => mes(x, i, f)); return l; }, A = F.map(v), Z = C_.map(v), ok = creux.map((_, i) => i).filter(i => [...A, ...Z].every(l => l[i] != null)); if (ok.length < 3) return null; const a = A.map(l => moyenne(ok.map(i => l[i]))), b = Z.map(l => moyenne(ok.map(i => l[i]))), d = moyenne(b) - moyenne(a), p = hasard(a, b); return { d, p, n: ok.length, net: Math.abs(d) >= mini && p <= .03, sur: p <= .005 }; };
+  return { L, partout: { frein: partout(p => p.frein, 3), vmin: partout(p => p.vmin, 1) }, fraiches: { n: F.length, piste: t(F) }, chaudes: { n: C_.length, piste: t(C_) }, tour: (() => { const f = x => mediane(x.l.map(y => y.ms)) / 1000, a = F.map(f), b = C_.map(f), p = hasard(a, b), d = moyenne(b) - moyenne(a); return { d, p, net: p <= .05 && Math.abs(d) >= .1 }; })(), virages: creux.map((q, i) => ({ i, m: q.m, frein: juger(x => mes(x, i, p => p.frein), SENTIR.frein), vmin: juger(x => mes(x, i, p => p.vmin), SENTIR.vmin) })) };
+}
+export function blocs(S, T, nom = () => null) {
+  const compte = new Set(T), r = []; for (const s of S) { let b = null; for (const t of [...s.tours].sort((x, y) => x.n - y.n)) { if (!compte.has(t) || t.cond?.avant == null) continue; const n = nom(s), k = n ? `s:${n}` : `f:${t.cond.avant.toFixed(1)}`; if (b?.k !== k) { b = { k, nom: n, avant: t.cond.avant, s, l: [] }; r.push(b); } b.l.push(t); } } return r;
+}
+const MOINS = 4;
+export function parReglage(B, creux, bornes) {
+  const G = new Map(); for (const b of B) { if (!G.has(b.k)) G.set(b.k, { k: b.k, nom: b.nom, blocs: [] }); G.get(b.k).blocs.push(b); }
+  return [...G.values()].map(g => { const l = g.blocs.flatMap(b => b.l), v = l.map(t => Math.max(...t.points.map(p => p[1])) / 10), P = bornes.map(b => milieu(l.map(t => V.passage(t, b)?.vmin))); return { ...g, tours: l.length, seances: new Set(g.blocs.map(b => b.s.fichier)).size, avant: [...new Set(l.map(t => t.cond.avant))].sort((a, b) => a - b), rythme: mediane(l.map(t => t.ms)), mieux: Math.min(...l.map(t => t.ms)), vmax: mediane(v), lents: milieuDe(P.filter(x => x != null && x < 110)), rapides: milieuDe(P.filter(x => x != null && x >= 110)), m: meteo(l), natures: [...new Set(g.blocs.map(b => b.s.nature))], de: g.blocs[0].s.date, a: g.blocs.at(-1).s.date }; }).sort((a, b) => b.tours - a.tours);
+}
+const milieuDe = l => l.length ? moyenne(l) : null;
+export function comparer(a, b, meme = () => true) {
+  const court = g => g.blocs.filter(x => x.l.length >= MOINS).map(x => ({ ...x, m: meteo(x.l), ms: mediane(x.l.map(t => t.ms)) / 1000 })), paires = ['P', 'R', 'Q'].map(n => { const A = court(a).filter(x => x.s.nature === n), Z = court(b).filter(x => x.s.nature === n), va = A.filter(x => Z.some(y => meme(x.s, y.s) && pareilles(x.m, y.m))), vb = Z.filter(y => va.some(x => meme(x.s, y.s) && pareilles(x.m, y.m))); return { n, A: va, B: vb }; }).filter(p => p.A.length && p.B.length).sort((x, y) => Math.min(y.A.length, y.B.length) - Math.min(x.A.length, x.B.length) || y.A.length + y.B.length - x.A.length - x.B.length), p = paires[0];
+  if (!p) return { avis: 'peu', cause: court(a).length && court(b).length ? court(a).some(x => court(b).some(y => x.s.nature === y.s.nature)) ? court(a).some(x => court(b).some(y => x.s.nature === y.s.nature && pareilles(x.m, y.m))) ? 'voiture' : 'meteo' : 'nature' : 'tours', na: 0, nb: 0 };
+  const t = l => l.map(x => x.ms), d = moyenne(t(p.A)) - moyenne(t(p.B)), quand = x => x.s.debut + String(x.l[0].n).padStart(4, '0'), rang = [...p.A.map(x => [quand(x), 0]), ...p.B.map(x => [quand(x), 1])].sort((x, y) => x[0] < y[0] ? -1 : 1).map(x => x[1]).join(''), mele = /01+0/.test(rang) || /10+1/.test(rang), r = { nature: p.n, na: p.A.length, nb: p.B.length, d, mele };
+  if (p.A.length < 3 || p.B.length < 3) return { ...r, avis: 'peu', cause: 'blocs' }; const h = p.A.length + p.B.length > 18 ? hasard(t(p.A).slice(-9), t(p.B).slice(-9)) : hasard(t(p.A), t(p.B)); return { ...r, p: h, avis: h > .1 || Math.abs(d) < .05 ? 'egal' : !mele ? 'ordre' : h <= .03 ? 'sur' : 'probable' };
+}
